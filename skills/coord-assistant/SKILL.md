@@ -59,8 +59,10 @@ the settings file reaches it only through a fresh start (below).
 
 **Wake** (after a restart of the machine, a core update or a pause): settings from before #563 move first
 (below), then a fresh start; otherwise listed and idle - a SendMessage; listed
-as stopped (`done`) - `claude --bg --resume <full sessionId> --permission-mode dontAsk --settings <its settings> "Re-read BRIEF.md and NOTES.md in full, then continue"`
-from the project root (TOOLKIT *Pause and resume*); not listed (a new machine, a removed session), or a
+as stopped (`done`) - `claude --bg --resume <full sessionId> "Re-read BRIEF.md and NOTES.md in full, then continue"`
+from the project root, no flag but the message (any other starts a copy without its settings, #708), then `claude agents --json`
+must list the same `sessionId` with a `status` and its name, its cwd inside the project, else stop the copy by its short id
+and tell the owner (TOOLKIT *Pause and resume*); not listed (a new machine, a removed session), or a
 history so long that a resume would cost more than starting over (on the owner's yes: the old session
 stopped, its spend read and logged and its status file deleted as in Remove, then `claude rm <id>`) - a fresh start as in Create step 5, which reads BRIEF.md and NOTES.md. Its folder is never
 recreated over the old one.
@@ -73,7 +75,8 @@ line. The folder and its settings stay in the state repository unless the owner 
 **Settings from before #563** (the guard's assistant mode, retired): such an assistant is refused every
 edit and shell call by the guard (`an assistant runs only in permission mode dontAsk`), and start-worker refuses its file (no `"defaultMode": "dontAsk"`), until it moves. Ask
 the owner first, naming each assistant; on the owner's yes: fill its settings anew from the example (step 3, its
-own connector rules carried over), commit them, stop it, and start it fresh as in step 5 (its folder kept).
+own connector rules carried over), commit them, remove it as in Remove (spend logged, status file deleted, `claude rm <id>`)
+and start it again by Create step 5 only (its folder, BRIEF.md and NOTES.md kept).
 Never edit the old file to pass the guard, and never start it in another mode.
 
 An assistant's question (SendMessage) is answered from the records - `RUNS.tsv`, `LOG.md`, PRs - in a short
