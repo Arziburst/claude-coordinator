@@ -1406,6 +1406,10 @@ The core's own coordinator moves it after the second machine's check passes (the
   `/config` *Push when Claude decides* and *Push when actions required* true, PushNotification reaches the phone; skipped
   while the terminal is active ("Not sent — this terminal is active"); otherwise "Push not sent - mobile push is disabled in /config".
 - Windows: Claude Code runs Bash tools through Git Bash; PowerShell 7 is a separate tool.
+- macOS: the Bash tool runs the user's login shell (`$SHELL`), zsh by default (measured on 2.1.332, #715), where bash-only
+  syntax (PIPESTATUS, word splitting of unquoted variables, arrays) differs. A multi-step check: in the coordinator's main
+  session `/bin/bash -c '...'` or a script file; in a worktree session (*What the isolation refuses*) `bash <file>` or
+  POSIX only. A `cd` carries to the session (`cwd` follows `cd`): use `git -C` or a subshell.
 - "Could not resolve authentication method" on dispatch → `claude daemon stop --any --keep-workers`, then
   check the login.
 
