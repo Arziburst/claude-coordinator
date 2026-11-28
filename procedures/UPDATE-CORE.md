@@ -120,7 +120,7 @@ Run only on the owner's command ("update the core", "обнови ядро", any
    project's change path and stay on disk).
 6. **Resume** every session paused in step 4, after the self-test: an idle one with a one-line
    "continue", a stopped one with `claude --bg --resume <full session id> "continue"` (TOOLKIT *Pause and
-   resume*); each is told to re-read its brief's rules only where the update changes them. An assistant
+   resume*, and its check after each resume, #708); each is told to re-read its brief's rules only where the update changes them. An assistant
    whose settings moved (step 3) starts fresh instead, by the `coord-assistant` skill.
 7. **Journal** the update: the old and new commits, what the owner decided per item, the sessions paused
    and resumed.
