@@ -4,7 +4,7 @@
 # The margin: a number of words, or a percent of each record with %.
 # Recorded at 25455ca (main, 2026-11-11).
 margin 2%
-CORE.md 14634
+CORE.md 15033
 CORE.md#section-1 1457
 CORE.md#event-table 1155
 roles/assistant.md 941
