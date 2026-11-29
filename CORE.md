@@ -272,10 +272,19 @@ The continuous work:
    scope owner (the owner, or the business analyst where `PROJECT.md` says so); it starts per the
    strictness (§3): queued under swarm's standing approval, otherwise on their yes (§1.11). Split what
    would fill a worker's context into tasks of the board when the pieces can land one by one; when they
-   must land together (one feature across several areas, three or more sub-contracts, more than one
-   worker's context), give the whole task to a **lead** ([roles/lead.md](roles/lead.md)): a background
-   session on an integration branch that splits it into sub-contracts, runs and verifies their
-   workers and returns one PR and one report. Its workers start only on the coordinator's **go**, held by start-worker
+   must land together (one feature across several areas, more than one worker's context), the default is a
+   **coordinator feature branch** (#730): a branch `<n>-…` from main, pushed to origin first; each piece's worker started
+   with `--base <it>`, named `#<n>-<m>` (a `#<n>.<m>` name is a lead's sub-task and meets the go gate), its contract's
+   `outputs` saying "a draft PR into <feature branch>"; each piece verified and merged into it (its PR, by hand or through
+   the merge queue, which keeps a branch other PRs are based on, #229); after the final verifier, one PR from it into main,
+   the parent contract staying at `briefs/<n>-contract.md` so the queue finds that PR's bounds. A piece's `AFTER MERGE`
+   close-issue line waits for the final PR. Where CI runs only on PRs into main a piece PR gets no checks: there the pieces
+   merge locally after their verifiers. A **lead** ([roles/lead.md](roles/lead.md)) only on the owner's word for that task,
+   or by a *Leads* row of `PROJECT.md` the owner changed to say otherwise (a row still holding the template's old default,
+   "for tasks whose pieces must land together …", reads as the new default; the owner's word for a full self-test covers its
+   lead until #731 lands), and the plan then quotes the measured overhead (a lead's own share: 37–110% of its workers'
+   cost, #728). A lead is a background session on an integration branch that splits the task into sub-contracts, runs and
+   verifies their workers and returns one PR and one report. Its workers start only on the coordinator's **go**, held by start-worker
    (#558): the lead sends its plan; the coordinator checks it against the budget and answers with one line, `<time> go:
    <its words>`, into `<the lead's worktree>.lead/go.txt` (the command: TOOLKIT *Working copies*), the same words to the lead. Once the verdict on its PR is given, the lead is closed:
    its session stopped, its spend read and the session removed (TOOLKIT *Usage*); its working copy
@@ -624,7 +633,7 @@ never assumed (below).
   fails its review too (or gets stuck), nothing restarts again: the owner gets both reports and the
   options — split the task, rewrite the contract, the top rung, or drop it (§12).
 - **Run log** `coordinator/RUNS.tsv` (in the coordinator's own git, never in the project's; only the
-  coordinator writes it — a lead's runs come in its report): one line per finished worker, lead,
+  coordinator writes it — a lead's runs come in its report, and when it reports, the coordinator writes each sub-worker's, tester's and verifier's row then, #729): one line per finished worker, lead,
   tester, reviewer or researcher run, a tester or verifier run as a subagent too (its cost `in <the
   parent>`, so it is not counted twice; a lead's `runs` list them, roles/lead.md step 7) — date · task (`37`, or `37.2` under a lead) · role · kind (a row
   of the table by its name, or a project's own kind under one) · model · effort · estimate (the contract's `budget.cost`) · tokens (from the session's transcript, TOOLKIT *Usage*; never
@@ -951,5 +960,5 @@ changes only on the answers:
 | Goal, scope, priorities; look and feel; business values; accepting work | **owner** (or the role `PROJECT.md` names, e.g. a business analyst for scope) |
 | Project rules, change flow, exceeding a budget, outward or irreversible actions, changing or cancelling any rule (§1.16) | **owner** — the coordinator proposes |
 | Breakdown, order, worker / model / effort, review depth within `PROJECT.md`, resources, cleanup, bookkeeping | **coordinator** |
-| Implementation inside a task's contract | **worker**; for a large task the **lead** splits and integrates it |
+| Implementation inside a task's contract | **worker**; a large task is split and integrated by the coordinator, by a **lead** only on the owner's word (§4 step 2) |
 | Technical disagreements a worker cannot settle | coordinator; the owner if it changes the product, budget or rules |

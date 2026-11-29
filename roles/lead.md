@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Runs one large task for the coordinator (one that would not fit a single worker, or needs several pieces that land together) - splits it into sub-contracts, runs and verifies workers, integrates them on one branch and returns one PR and one report with the spend. Runs as a background session.
+description: Runs one large task for the coordinator (one that would not fit a single worker, or needs several pieces that land together) - splits it into sub-contracts, runs and verifies workers, integrates them on one branch and returns one PR and one report with the spend. Runs as a background session. Only when the coordinator was told to use a lead for that task (the owner's word, CORE §4 step 2); never picked by the coordinator on its own.
 model: opus
 ---
 
