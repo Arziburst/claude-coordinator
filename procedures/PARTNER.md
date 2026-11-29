@@ -53,8 +53,21 @@ coordinator moving to another machine is no partner ([HANDOFF.md](HANDOFF.md)).
   another partner changes its line first.
 - **One message hands it over:** the contract path, the sha, the limit (cost and time), the model, what
   must pass, and "answer that you started". No answer → one question; still none → the owner. Never poll.
+- **A partner starts a worker** with both flags at its own files, so nothing it starts writes into a path of
+  `state` (`<state>`: the state folder, start-worker's header): `--runs <state>/partners/<label>/RUNS.tsv`
+  moves the round gate's run log; `--state <state>/partners/<label>` moves the contract's queue copy (made
+  only where its `briefs/` exists, else none) and an assistant's folder.
+- **Before landing a partner's PR** the main copies `partners/contracts/<task>.md` to its own
+  `briefs/<branch, / as ->-contract.md` (merge-queue reads the bounds there; without it the PR lands with no
+  bounds stop) and removes that copy after the merge.
 - **A partner's first step after any pause** (a restart, a compaction, a time offline): fetch and merge
-  `state`, then read its lines of the assignment record — not its messages.
+  `state`, then read its lines of the assignment record — not its messages. Two traps of `git merge origin/state`:
+  - An untracked file `state` adds blocks the merge: compare (`git show origin/state:<path> | cmp -s - <path>`);
+    identical, remove it by its literal path; different, move it into `partners/<label>/` first; then merge.
+  - `state` renames a folder the partner also has: git's directory-rename detection places the partner's files
+    there, so the partner moves its own folder first, then merges.
+- **The partner's watch list** is `partners/<label>/watch.txt`, what it passes to `watch-sessions --list`
+  (start-worker's `watch:` line names `coordinator/watch.txt`).
 - **The report** to the main is one message: the task, the branch or draft PR, its head commit, the
   results; the main verifies and merges (*Who does what*).
 - **An offline partner holds no merge:** the main goes on; a check only that partner's machine runs
@@ -80,7 +93,20 @@ would miss the partner's own rounds; rows written there collide at the next merg
    dropped); the main journals both answers in `LOG.md`.
 4. Then the machine rows of [ONE-TIME.md](../ONE-TIME.md), each line in `partners/<label>/CHECKLIST.md`,
    and the answer to "list what only this machine can run" (an OS-only mode, a device) in its notes: the
-   main hands it those checks and knows what CI lacks.
+   main hands it those checks and knows what CI lacks. The partner also makes `partners/<label>/RUNS.tsv` with
+   the header line of `state`'s `RUNS.tsv`: start-worker refuses a `--state` folder holding neither `RUNS.tsv`
+   nor `briefs/`, and a `--runs` file that does not exist.
+
+## Moving an existing copy onto this procedure
+1. The owner's *Partners* lines come first (*Declaring one*).
+2. The main stops merging the partner's branch into `state`; it reads it (*Who does what*).
+3. Each partner moves its own files under `partners/<label>/` on its branch first, then merges `state`
+   (the traps in *Handing over and reporting*), and makes its `RUNS.tsv` there (*Birth* step 4) if it has none.
+4. A partner's files already merged into `state` stay there as history, never deleted: the partner's rename
+   against a later delete in `state` conflicts at its next merge, however long after.
+5. Lines a partner wrote into the main's shared files (a journal, a run log) stay as history; its new ones
+   go to its own files.
+6. The owner types the standing word in each partner's own session; then "can we talk" both ways (*Birth* step 3).
 
 ## Optional
 - **Self-hosted runners:** GitHub gives a job to any online, idle runner with all its `runs-on` labels;
