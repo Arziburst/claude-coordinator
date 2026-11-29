@@ -281,8 +281,8 @@ The continuous work:
    close-issue line waits for the final PR. Where CI runs only on PRs into main a piece PR gets no checks: there the pieces
    merge locally after their verifiers. A **lead** ([roles/lead.md](roles/lead.md)) only on the owner's word for that task,
    or by a *Leads* row of `PROJECT.md` the owner changed to say otherwise (a row still holding the template's old default,
-   "for tasks whose pieces must land together …", reads as the new default; the owner's word for a full self-test covers its
-   lead until #731 lands), and the plan then quotes the measured overhead (a lead's own share: 37–110% of its workers'
+   "for tasks whose pieces must land together …", reads as the new default), and the plan then quotes the measured
+   overhead (a lead's own share: 37–110% of its workers'
    cost, #728). A lead is a background session on an integration branch that splits the task into sub-contracts, runs and
    verifies their workers and returns one PR and one report. Its workers start only on the coordinator's **go**, held by start-worker
    (#558): the lead sends its plan; the coordinator checks it against the budget and answers with one line, `<time> go:
