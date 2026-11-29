@@ -633,13 +633,13 @@ jobs:
           bash scripts/selftest.sh prepare --project "$t" --state "$s" --core $c | tee "$RUNNER_TEMP/prep.txt"
           grep -qx 'PASS prepare: added .claude/worktrees/ to the project'"'"'s info/exclude' "$RUNNER_TEMP/prep.txt"
           if bash scripts/selftest.sh prepare --project "$t" --state "$s" --core $c; then echo "a tested commit must be refused"; exit 1; fi
-          git -C "$s" worktree add -q -b "selftest/$c/st1" "$w/selftest/$c/st1" "selftest/$c/base"
           echo a > "$w/selftest/$c/st1/a.txt"; git -C "$w/selftest/$c/st1" add a.txt; g -C "$w/selftest/$c/st1" commit -q -m a
+          git -C "$s" branch "selftest/$c/st1.1" "selftest/$c/st1"; git -C "$s" branch "selftest/$c/st1.2" "selftest/$c/st1"
           if bash scripts/selftest.sh verify --project "$t" --state "$s" --core $c; then echo "an unmerged st1 must fail verify"; exit 1; fi
           git -C "$s" worktree add -q "$w/selftest/$c/base" "selftest/$c/base"; g -C "$w/selftest/$c/base" merge -q --no-ff --no-edit "selftest/$c/st1"
           bash scripts/selftest.sh verify --project "$t" --state "$s" --core $c
           [ -z "$(git -C "$t" status --porcelain)" ] || { echo "the project's git sees the test"; exit 1; }
-          [ "$(git -C "$s" branch --list 'selftest/*' | wc -l)" -eq 2 ] || { echo "the evidence branches were deleted"; exit 1; }
+          [ "$(git -C "$s" branch --list 'selftest/*' | wc -l)" -eq 4 ] || { echo "the evidence branches were deleted"; exit 1; }
           printf '| CF-1 | 2026-10-13 | abc | 2 | x | none | weird |\n' >> "$s/CORE-FINDINGS.md"
           if bash scripts/selftest.sh prepare --project "$t" --state "$s" --core other; then echo "an unknown status must fail prepare"; exit 1; fi
       - name: selftest - prepare and verify in a project's state repository (Windows PowerShell 5.1, code page 866, a non-ASCII folder)
@@ -658,9 +658,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { 'prepare failed'; exit 1 }
           Ru; .\scripts\selftest.ps1 prepare -Project $t -State $s -Core $c
           if ($LASTEXITCODE -ne 1) { 'a tested commit must be refused'; exit 1 }
-          git -C $s worktree add -q -b "selftest/$c/st1" "$w/selftest/$c/st1" "selftest/$c/base"
           Set-Content -LiteralPath "$w/selftest/$c/st1/a.txt" -Value a
           git -C "$w/selftest/$c/st1" add a.txt; git -C "$w/selftest/$c/st1" -c user.email=t@t -c user.name=t commit -q -m a
+          git -C $s branch "selftest/$c/st1.1" "selftest/$c/st1"; git -C $s branch "selftest/$c/st1.2" "selftest/$c/st1"
           Ru; .\scripts\selftest.ps1 verify -Project $t -State $s -Core $c
           if ($LASTEXITCODE -ne 1) { 'an unmerged st1 must fail verify'; exit 1 }
           git -C $s worktree add -q "$w/selftest/$c/base" "selftest/$c/base"
@@ -669,7 +669,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { 'verify failed after the merge'; exit 1 }
           if (Test-Path -LiteralPath "$w/selftest/$c/st1") { 'the merged worktree is still there'; exit 1 }
           if (git -C $t status --porcelain) { "the project's git sees the test"; exit 1 }
-          if (@(git -C $s branch --list 'selftest/*').Count -ne 2) { 'the evidence branches were deleted'; exit 1 }
+          if (@(git -C $s branch --list 'selftest/*').Count -ne 4) { 'the evidence branches were deleted'; exit 1 }
           exit 0
       - name: selftest - the scripted steps (Windows PowerShell 5.1, and pwsh)
         if: matrix.shard == 'windows-2'
