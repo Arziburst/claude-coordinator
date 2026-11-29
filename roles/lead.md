@@ -35,7 +35,7 @@ pinned core (`coordinator/core`) where CORE is named (#148).
    findings count, how many you fixed and each rejected one with its reason. Its runs are in your own share of the estimate;
    its run-log row has result `done` whatever its verdict, never `rework`. The coordinator's go stays the only start gate:
    the critic approves nothing. The estimates plus your own share must fit the parent's `budget.cost`; your own session is no small
-   overhead but often 30–100% of your workers' sum (measured, at list price: $14.7 against a $6–8
+   overhead but 37–110% (#728) of your workers' sum (measured, at list price: $14.7 against a $6–8
    guess; $36.7, about all its workers together): plan for it and read it at each stage (step 6). If
    they do not fit, send the plan with the numbers to the coordinator and **start nothing** (no
    worker, no tester) until it answers, even when you expect the real cost to come out lower: going
