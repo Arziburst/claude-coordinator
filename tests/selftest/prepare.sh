@@ -8,6 +8,8 @@
 #     On Windows the .ps1 runs as on a Russian Windows, with the console's code page 866;
 #   - the worktrees in the project's .claude/worktrees, not the state repository's (#260): prepare makes
 #     the base's worktree there, out of the project's git; verify removes an older run's at the old place;
+#   - prepare makes the mini block's st1 from the base, pushed where there is a remote, with its worktree (#731);
+#     verify requires the workers' st1.1 and st1.2 merged into it;
 #   - the self-test sessions still listed by `claude agents` (a stub claude: the real one is never called),
 #     each with its cwd: only the run's own folders count; another folder's session is a SKIP line (#158);
 #     an assistant (`assistant: <name>`, #281) never counts and is never named, whatever its name or cwd;
@@ -16,7 +18,7 @@
 #   tests/selftest/prepare.sh ps pwsh             # selftest.ps1 (or: ps powershell)
 # Exit 1 if any check fails.
 set -u
-[ $# -gt 0 ] || { sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,19s/^# \{0,1\}//p' "$0"; exit 2; }
 kind="$1"; shift; PS=("$@")
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'chmod -R u+w "$tmp"; rm -r "$tmp"' EXIT
@@ -107,6 +109,9 @@ r="$tmp/remote.git"
 git init -q --bare "$r" && git -C "$r" symbolic-ref HEAD refs/heads/state
 git -C "$s" remote add origin "$r" && git -C "$s" push -q -u origin state 2>/dev/null
 prepare c6; expect "prepare with a remote" 0 "PASS prepare: pushed selftest/c6/base"
+expect "prepare with a remote: st1" 0 "PASS prepare: pushed selftest/c6/st1"
+n=$((n + 1)); [ -n "$(git -C "$r" rev-parse -q --verify refs/heads/selftest/c6/st1)" ] ||
+  { echo "FAIL (prepare with a remote: st1): no selftest/c6/st1 on the remote"; fail=1; }
 git clone -q "$r" "$tmp/clone" 2>/dev/null; cp "$f" "$tmp/clone/CORE-FINDINGS.md"
 st prepare --project "$p" --state "$tmp/clone" --core c6
 expect "the base only on the remote" 1 "FAIL prepare: selftest/c6/base exists: core c6 was tested here already - its branches are the evidence, nothing is deleted"
@@ -117,10 +122,11 @@ git init -q -b main "$p2" && g -C "$p2" commit -q --allow-empty -m p
 git init -q -b state "$s2" && g -C "$s2" commit -q --allow-empty -m s
 printf 'coordinator/\n' >> "$p2/.git/info/exclude"; cp "$f" "$s2/CORE-FINDINGS.md"
 st prepare --project "$p2" --state "$s2" --core c7; expect "prepare under a non-ASCII folder" 0 "PASS prepare: branch selftest/c7/base from state"
-git -C "$s2" worktree add -q -b selftest/c7/st1 "$w2/st1" selftest/c7/base
 echo a > "$w2/st1/a.txt"; git -C "$w2/st1" add a.txt 2>/dev/null; g -C "$w2/st1" commit -q -m a
+git -C "$s2" branch selftest/c7/st1.1 selftest/c7/st1; git -C "$s2" branch selftest/c7/st1.2 selftest/c7/st1
 g -C "$w2/base" merge -q --no-ff --no-edit selftest/c7/st1   # the base's worktree, made by prepare
 st verify --project "$p2" --state "$s2" --core c7; expect "verify under a non-ASCII folder" 0 "PASS verify: no worktree left"
+expect "verify: the workers' branches merged" 0 "PASS verify: both mini-block worker branches are merged into selftest/c7/st1"
 n=$((n + 1)); [ ! -e "$w2/st1" ] && [ ! -e "$w2/base" ] || { echo "FAIL (verify under a non-ASCII folder): the merged worktrees are still there"; fail=1; }
 
 # the run's worktrees lie in the project's .claude/worktrees, never in the state repository's, which is
@@ -146,8 +152,16 @@ n=$((n + 1)); [ ! -e "$s3/.claude/worktrees/selftest/c8" ] ||
   { echo "FAIL (prepare: the base's worktree): a worktree at the old place $s3/.claude/worktrees/selftest/c8"; fail=1; }
 n=$((n + 1)); [ -z "$(git -C "$p3" status --porcelain)" ] ||
   { echo "FAIL (prepare: the base's worktree): the project's git sees it:"; git -C "$p3" status --porcelain | sed 's/^/    /'; fail=1; }
-git -C "$s3" worktree add -q -b selftest/c8/st1 "$w3/st1" selftest/c8/base   # as start-worker --worktree-root makes it
+# the mini block's integration branch and its worktree, which the coordinator merges the workers into (#731)
+expect "prepare: st1" 0 "PASS prepare: branch selftest/c8/st1 from selftest/c8/base"
+expect "prepare: st1's worktree" 0 "PASS prepare: worktree of selftest/c8/st1 at $(M "$p3")/.claude/worktrees/selftest/c8/st1"
+n=$((n + 1)); [ "$(git -C "$w3/st1" symbolic-ref -q --short HEAD 2>/dev/null)" = selftest/c8/st1 ] &&
+  [ "$(git -C "$s3" rev-parse -q --verify selftest/c8/st1)" = "$(git -C "$s3" rev-parse selftest/c8/base)" ] ||
+  { echo "FAIL (prepare: st1): no worktree of selftest/c8/st1, made from the base, at $w3/st1"; fail=1; }
+n=$((n + 1)); [ ! -e "$s3/.claude/worktrees/selftest/c8" ] ||
+  { echo "FAIL (prepare: st1's worktree): a worktree at the old place $s3/.claude/worktrees/selftest/c8"; fail=1; }
 echo a > "$w3/st1/a.txt"; git -C "$w3/st1" add a.txt 2>/dev/null; g -C "$w3/st1" commit -q -m a
+git -C "$s3" branch selftest/c8/st1.1 selftest/c8/st1; git -C "$s3" branch selftest/c8/st1.2 selftest/c8/st1
 g -C "$w3/base" merge -q --no-ff --no-edit selftest/c8/st1
 st verify --project "$p3" --state "$s3" --core c8
 expect "verify: the run's worktrees and an older run's at the old place" 0 "PASS verify: no worktree left"
@@ -257,6 +271,14 @@ st verify --project "$p2" --state "$s2" --core c7 --state-repo o/r
 expect "no stray PR" 0 "PASS verify: PR #7 merged into selftest/c7/base"
 n=$((n + 1)); ! printf '%s\n' "$LAST" | grep -q 'st1\.' || { echo "FAIL (no stray PR): a line names a st1.<n> branch"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
 unset STUB_PRS
+
+# a worker's commit st1 does not hold, and a worker's branch that never was: each a FAIL (#731)
+git -C "$s2" branch -f selftest/c7/st1.2 "$(g -C "$s2" commit-tree -p selftest/c7/st1 -m x 'selftest/c7/st1^{tree}')"
+st verify --project "$p2" --state "$s2" --core c7
+expect "a worker's commit not merged" 1 "FAIL verify: selftest/c7/st1.2 is not merged into selftest/c7/st1"
+git -C "$s2" branch -q -D selftest/c7/st1.1
+st verify --project "$p2" --state "$s2" --core c7
+expect "no worker branch" 1 "FAIL verify: selftest/c7/st1.1 is not merged into selftest/c7/st1"
 
 echo "selftest prepare ($kind): $n checks, $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail
