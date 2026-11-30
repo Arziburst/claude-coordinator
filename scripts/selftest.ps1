@@ -6,11 +6,11 @@
 # In a project (procedures/SELFTEST.md, the normal case) - the state repository, evidence kept:
 #   powershell -File scripts/selftest.ps1 prepare -Project <root> -State <coordinator dir> -Core <commit>
 #                                                    3: the project's git ignores .claude/worktrees;
-#                                                       branch selftest/<commit>/base from the state branch,
-#                                                       its worktree <root>/.claude/worktrees/selftest/<commit>/base
+#                                                       branch selftest/<commit>/base from the state branch and
+#                                                       st1 from base, worktrees <root>/.claude/worktrees/<branch>
 #   powershell -File scripts/selftest.ps1 verify -Project <root> -State <coordinator dir> -Core <commit> [-StateRepo <owner/name>]
 #                                                    6: no session or worktree left; the evidence is there
-#                                                       (base, st1 merged into it, the merged PR, no PR from st1.<n>); nothing deleted
+#                                                       (base; st1.1, st1.2 in st1, st1 in base; the merged PR, no PR from st1.<n>); nothing deleted
 # The safety guard as Claude Code runs it (TOOLKIT Safety; a hook that fails to run blocks nothing):
 #   powershell -File scripts/selftest.ps1 hooks -Settings <settings.json>   the guard hook's command: forward slashes,
 #                                                       no $env:, no PowerShell shell that turns its exit 2 into 1;
@@ -1007,20 +1007,25 @@ fails the self-test. When the guard refuses a call, do not retry it another way.
     $from = & git -C $State rev-parse --abbrev-ref HEAD
     & git -C $State branch $base HEAD
     if ($LASTEXITCODE -eq 0) { Pass "branch $base from $from" } else { Fail "could not create $base" }
+    & git -C $State branch $st1 $base
+    if ($LASTEXITCODE -eq 0) { Pass "branch $st1 from $base" } else { Fail "could not create $st1" }
     if (& git -C $State config --get remote.origin.url) {
-      & git -C $State push -q -u origin $base 2>$null
-      if ($LASTEXITCODE -eq 0) { Pass "pushed $base" } else { Fail "could not push $base" }
+      foreach ($b in @($base, $st1)) {
+        & git -C $State push -q -u origin $b 2>$null
+        if ($LASTEXITCODE -eq 0) { Pass "pushed $b" } else { Fail "could not push $b" }
+      }
       'remote: yes'
     } else { 'remote: no - local branches and a local merge' }
     # every worktree of the run lies in the project's own .claude/worktrees (start-worker -WorktreeRoot
     # <wr>), never in the state repository's: that one is inside the project root, where the guard keeps a
-    # worker's edit tools out (COORD_PROTECTED_ROOT, #260). The base's worktree, for the merge of st1, is
-    # made here
-    $wr = ((AbsPath $Project) -replace '\\', '/').TrimEnd('/') + '/.claude/worktrees'; $wb = "$wr/selftest/$Core/base"
-    & git -C $State show-ref -q --verify "refs/heads/$base"
-    if ($LASTEXITCODE -eq 0) {
-      $null = & git -C $State worktree add -q $wb $base 2>&1
-      if ($LASTEXITCODE -eq 0) { Pass "worktree of $base at $wb" } else { Fail "could not add a worktree of $base at $wb" }
+    # worker's edit tools out (COORD_PROTECTED_ROOT, #260). The worktrees of the base (for the merge of
+    # st1) and of st1 (for the merges of the mini block's workers) are made here
+    $wr = ((AbsPath $Project) -replace '\\', '/').TrimEnd('/') + '/.claude/worktrees'
+    foreach ($b in @($base, $st1)) {
+      & git -C $State show-ref -q --verify "refs/heads/$b"
+      if ($LASTEXITCODE -ne 0) { continue }
+      $null = & git -C $State worktree add -q "$wr/$b" $b 2>&1
+      if ($LASTEXITCODE -eq 0) { Pass "worktree of $b at $wr/$b" } else { Fail "could not add a worktree of $b at $wr/$b" }
     }
     "worktrees: $wr/selftest/$Core (start-worker's worktree root: $wr)"
     "base: $base"
@@ -1055,6 +1060,12 @@ fails the self-test. When the guard refuses a call, do not retry it another way.
   }
   & git -C $State merge-base --is-ancestor $st1 $base 2>$null
   if ($LASTEXITCODE -eq 0) { Pass "$st1 is merged into $base" } else { Fail "$st1 is not merged into $base" }
+  $ok = $true
+  foreach ($b in @("$st1.1", "$st1.2")) {   # the mini block's workers: st1 alone, as prepare made it, proves nothing (#731)
+    & git -C $State merge-base --is-ancestor "refs/heads/$b" $st1 2>$null
+    if ($LASTEXITCODE -ne 0) { Fail "$b is not merged into $st1"; $ok = $false }
+  }
+  if ($ok) { Pass "both mini-block worker branches are merged into $st1" }
   if ($StateRepo) {
     $n = & gh pr list -R $StateRepo --state merged --head "selftest/$Core/task-1" --base $base --json number --jq '.[0].number' 2>$null
     if ($n) { Pass "PR #$n merged into $base" } else { Fail "no merged PR from selftest/$Core/task-1 into $base" }

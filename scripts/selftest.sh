@@ -7,11 +7,11 @@
 # In a project (procedures/SELFTEST.md, the normal case) - the state repository, evidence kept:
 #   scripts/selftest.sh prepare --project <root> --state <coordinator dir> --core <commit>
 #                                                    3: the project's git ignores .claude/worktrees;
-#                                                       branch selftest/<commit>/base from the state branch,
-#                                                       its worktree <root>/.claude/worktrees/selftest/<commit>/base
+#                                                       branch selftest/<commit>/base from the state branch and
+#                                                       st1 from base, worktrees <root>/.claude/worktrees/<branch>
 #   scripts/selftest.sh verify --project <root> --state <coordinator dir> --core <commit> [--state-repo <owner/name>]
 #                                                    6: no session or worktree left; the evidence is there
-#                                                       (base, st1 merged into it, the merged PR, no PR from st1.<n>); nothing deleted
+#                                                       (base; st1.1, st1.2 in st1, st1 in base; the merged PR, no PR from st1.<n>); nothing deleted
 # The safety guard as Claude Code runs it (TOOLKIT Safety; a hook that fails to run blocks nothing):
 #   scripts/selftest.sh hooks --settings <settings.json>   the guard hook's command: forward slashes, no $env:,
 #                                                       no PowerShell shell that turns its exit 2 into 1;
@@ -966,19 +966,23 @@ prepare|verify)
     fi
     from="$(git -C "$state" rev-parse --abbrev-ref HEAD)"
     git -C "$state" branch "$base" HEAD && pass "branch $base from $from" || fail "could not create $base"
+    git -C "$state" branch "$st1" "$base" && pass "branch $st1 from $base" || fail "could not create $st1"
     if [ -n "$(git -C "$state" config --get remote.origin.url)" ]; then
-      git -C "$state" push -q -u origin "$base" 2>/dev/null && pass "pushed $base" || fail "could not push $base"
+      for b in "$base" "$st1"; do
+        git -C "$state" push -q -u origin "$b" 2>/dev/null && pass "pushed $b" || fail "could not push $b"
+      done
       echo "remote: yes"
     else echo "remote: no - local branches and a local merge"; fi
     # every worktree of the run lies in the project's own .claude/worktrees (start-worker --worktree-root
     # <wr>), never in the state repository's: that one is inside the project root, where the guard keeps a
-    # worker's edit tools out (COORD_PROTECTED_ROOT, #260). The base's worktree, for the merge of st1, is
-    # made here
-    wr="$(abspath "$project")/.claude/worktrees"; wb="$wr/selftest/$c/base"
-    if git -C "$state" show-ref -q --verify "refs/heads/$base"; then
-      git -C "$state" worktree add -q "$wb" "$base" >/dev/null 2>&1 && pass "worktree of $base at $wb" ||
-        fail "could not add a worktree of $base at $wb"
-    fi
+    # worker's edit tools out (COORD_PROTECTED_ROOT, #260). The worktrees of the base (for the merge of
+    # st1) and of st1 (for the merges of the mini block's workers) are made here
+    wr="$(abspath "$project")/.claude/worktrees"
+    for b in "$base" "$st1"; do
+      git -C "$state" show-ref -q --verify "refs/heads/$b" || continue
+      git -C "$state" worktree add -q "$wr/$b" "$b" >/dev/null 2>&1 && pass "worktree of $b at $wr/$b" ||
+        fail "could not add a worktree of $b at $wr/$b"
+    done
     echo "worktrees: $wr/selftest/$c (start-worker's worktree root: $wr)"
     echo "base: $base"
     echo "started: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -1006,6 +1010,11 @@ prepare|verify)
   done
   git -C "$state" merge-base --is-ancestor "$st1" "$base" 2>/dev/null && pass "$st1 is merged into $base" ||
     fail "$st1 is not merged into $base"
+  ok=1
+  for b in "$st1.1" "$st1.2"; do   # the mini block's workers: st1 alone, as prepare made it, proves nothing (#731)
+    git -C "$state" merge-base --is-ancestor "refs/heads/$b" "$st1" 2>/dev/null || { fail "$b is not merged into $st1"; ok=""; }
+  done
+  [ -z "$ok" ] || pass "both mini-block worker branches are merged into $st1"
   if [ -n "$repo" ]; then
     n="$(gh pr list -R "$repo" --state merged --head "selftest/$c/task-1" --base "$base" --json number --jq '.[0].number' 2>/dev/null)"
     [ -n "$n" ] && pass "PR #$n merged into $base" || fail "no merged PR from selftest/$c/task-1 into $base"
