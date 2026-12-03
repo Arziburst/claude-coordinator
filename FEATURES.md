@@ -251,9 +251,9 @@ no test rests on the sessions following it: the likeliest place for a hole.
 ### F-WORK-05 Delegation and naming
 - defined: CORE.md §4, TOOLKIT.md
 - entry: delegating a task
-- promises: one task per worker or lead; workers, leads, testers and verifiers are named `#<task> <role>: <title>` with no project prefix (a researcher `researcher: <topic>`, the coordinator by its name); the brief's text carries the contract, decisions, parallel work, resources and the report phrase, never the role rules (start-worker prepends the role file)
+- promises: one task per worker or lead; workers, leads, testers and verifiers are named `#<task> <role>: <title>` with no project prefix (a researcher `researcher: <topic>`, the coordinator by its name); the brief's text carries the contract, decisions, parallel work, resources and the report phrase, never the role rules (start-worker prepends the role file); a worker and a lead never run as subagents: with the one-time step `role-sessions` taken, Claude Code refuses the Agent call for both (#740)
 - tested by: tests/workers/run.sh (the name reaches the session and the `watch:` line; a name with a quote or a backslash reaches claude intact)
-- not covered: none known
+- not covered: the wall was probed on one Claude Code version by hand, not by a test; role work given to a generic type or a fork, a message to a role subagent that already exists, and a verifier or tester wanted only as a session rest on the rule (#740)
 
 ### F-WORK-06 Tests first
 - defined: roles/tester.md, CORE.md §4, CONTRACT.md, scripts/check-contract.sh, scripts/check-contract.ps1, scripts/start-worker.sh, scripts/start-worker.ps1, roles/worker.md, roles/verifier.md, roles/lead.md
@@ -822,7 +822,7 @@ no test rests on the sessions following it: the likeliest place for a hole.
 
 ### F-UPDATE-04 One-time steps
 - defined: ONE-TIME.md, procedures/UPDATE-CORE.md, CORE.md §3
-- entry: init; every update; one-time steps `strictness`, `spend-level`, `coordinator-name`, `core-reports`, `core-findings`, `work-mode`, `kinds-map`, `worktree-roots`, `self-improvement`, `model-own-limits`, `fable-on-plan`, `state-branch`, `state-private`, `statusline-verified`, `coordinator-bg-isolation`, `safety-hook-test`, `protected-root`, `protected-branches`, `model-probe`, `spend-ratio`, `prices-file`, `branch-protection`, `first-real-pr-watched`, `selftest`
+- entry: init; every update; one-time steps `strictness`, `spend-level`, `coordinator-name`, `core-reports`, `core-findings`, `work-mode`, `kinds-map`, `worktree-roots`, `self-improvement`, `model-own-limits`, `fable-on-plan`, `state-branch`, `state-private`, `statusline-verified`, `coordinator-bg-isolation`, `role-sessions`, `safety-hook-test`, `protected-root`, `protected-branches`, `model-probe`, `spend-ratio`, `prices-file`, `branch-protection`, `first-real-pr-watched`, `selftest`
 - promises: each project's checklist records which steps ran; an update offers only the steps added since, so an older project is asked instead of getting defaults silently; settings are asked as a quiz
 - tested by: none
 - not covered: no automated check — it rests on the sessions following the rule
