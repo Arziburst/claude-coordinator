@@ -177,21 +177,28 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   a SendMessage ("continue") wakes it. To stop it outright, first record its **full** session id
   (`sessionId` in `claude agents --json` — a stopped session is listed only with `--all`), then stop it
   by its **short** id: `claude stop <id>` (`id` in the same listing; stop and rm refuse the full id,
-  *Workers*). Resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
-  untrusted one is refused: "Workspace not trusted"; a session not stopped but still idle in the
-  background is not resumed but copied under a new id — stop it first): the same id,
+  *Workers*). **The stop and the resume are two calls:** between them `claude agents --json --all` is read until the row
+  has no `status`. Resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
+  untrusted one is refused: "Workspace not trusted"): the same id,
   worktree, name, model, permission mode, settings (the guard) and history — its watch-list line stays
   (the watcher started again if it ended), a subscription is renewed (SendMessage `notify_when_idle`) only
   where one is used (*Messages between sessions*), and its cost read by the same id.
   **A resume passes no flag but the message** (#708; probe on 2.1.332, Windows: the flagless resume kept the `sessionId`, name,
   folder and `respawnFlags`, and the guard blocked a Write at the project root; with `--effort low` it started a copy under
   a new id whose `respawnFlags` were `["--effort","low"]` alone: no `--settings`, so no guard, the project root as `cwd`, a new
-  name). A change of model, effort, mode or settings is a new session through start-worker, never a resume. **After any
-  resume** `claude agents --json` must list the same full `sessionId` with a `status` and its `name`, its `cwd` inside the
-  project; a copy shows a new `sessionId` without that name: stop it at once by its short id and tell the owner.
+  name). A change of model, effort, mode or settings is a new session through start-worker, never a resume.
+  **A removed session is never resumed** (no row in `claude agents --json --all`, or `claude rm` was run on it): its
+  next round is a fresh worker through start-worker on the same branch. **After any resume the printed line is the
+  check:** `note: woke session <id> with its saved options (...)`, with `--settings` named in it for a session started
+  with one. `started a copy`, only `backgrounded · <id>`, or a `woke` line without `--settings`: stop it at once by the
+  short id it printed, read in its transcript what it did, tell the owner, and never resume it again — its round is a
+  fresh session through start-worker (an assistant: coord-assistant's fresh start). Measured (#741; macOS, 2.1.335):
+  stopped and resumed flagless woke with everything (5 of 5; Windows, 2.1.332, #708: too); removed with `claude rm` first (1 probe) it printed only
+  `backgrounded`, `respawnFlags` `[]`, no guard (Windows, 2.1.335: a stop and resume in one command printed `started a
+  copy`); not measured: a session that ended by itself, a stop during a running turn.
   **Before any resume**, read `claude agents --json --all`: a session that still has a `status` field (its process lives, idle
   or busy) is sent a SendMessage, never resumed — resuming it starts a copy; only one with no `status`
-  (its process exited, `done`) or one stopped is resumed (#334). Never a short id (it starts a
+  (its process exited, `done`) is resumed (#334). Never a short id (it starts a
   **copy** under a new id in the current folder, without the name: in the owner's working copy, that is a
   session working there) and never `claude resume <id>` (no such command — the id becomes a new
   session's prompt). After a pause over an hour the prompt cache is gone and the resumed session pays its
@@ -340,7 +347,7 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
 - **Wake after a restart** (of the machine, after a core update or a pause): record its full `sessionId`
   at the start (the journal line). Listed and idle: a SendMessage. Listed as stopped (`done`): `claude --bg
   --resume <full sessionId> "<re-read BRIEF.md and NOTES.md, then continue>"` from the project root, the message only,
-  with the check after it (*Pause and resume*: the same name, settings and history). Settings that must change (the #563
+  with the check of its printed line (*Pause and resume*). Settings that must change (the #563
   move): never by a resume; it is removed as an assistant is (spend logged, status file deleted, `claude rm <id>`) and
   started again by **Start** alone, its BRIEF.md and NOTES.md kept. Not listed, or a history so long that a
   resume would pay more than a fresh start (after a pause over an hour the cache is gone): a fresh start

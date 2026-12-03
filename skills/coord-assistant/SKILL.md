@@ -60,9 +60,8 @@ the settings file reaches it only through a fresh start (below).
 **Wake** (after a restart of the machine, a core update or a pause): settings from before #563 move first
 (below), then a fresh start; otherwise listed and idle - a SendMessage; listed
 as stopped (`done`) - `claude --bg --resume <full sessionId> "Re-read BRIEF.md and NOTES.md in full, then continue"`
-from the project root, no flag but the message (any other starts a copy without its settings, #708), then `claude agents --json`
-must list the same `sessionId` with a `status` and its name, its cwd inside the project, else stop the copy by its short id
-and tell the owner (TOOLKIT *Pause and resume*); not listed (a new machine, a removed session), or a
+from the project root, no flag but the message (any other starts a copy without its settings, #708), then check the line it
+printed (TOOLKIT *Pause and resume*); not listed (a new machine) or removed (never resumed), or a
 history so long that a resume would cost more than starting over (on the owner's yes: the old session
 stopped, its spend read and logged and its status file deleted as in Remove, then `claude rm <id>`) - a fresh start as in Create step 5, which reads BRIEF.md and NOTES.md. Its folder is never
 recreated over the old one.
