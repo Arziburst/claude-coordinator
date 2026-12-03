@@ -47,7 +47,12 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   subagent runs without the role's safety file and without the MCP servers its session would have; when
   background sessions cannot start (a new one crashes before init — `EPERM`, its job's state.json
   `failed` — even when start-worker reported it started; the daemon fails), stop and ask the
-  owner (#265). macOS: after Full Disk Access (TCC) changes, the running `claude` daemon keeps the old
+  owner (#265). **The wall (#740):** `"permissions": {"deny": ["Agent(worker)", "Agent(lead)"]}` in the coordinator's
+  own settings (one-time step `role-sessions`) makes Claude Code refuse the Agent call and drop both types from the list
+  the model sees (probed on 2.1.335, Windows: the project file in `claude -p`, `--settings` in `--bg`; `critic` still
+  ran). It does not stop role work given to `general-purpose`, `claude` or a fork, a SendMessage to a role subagent that
+  already exists, or a verifier or tester a project wants only as a session: there this text is the rule.
+  macOS: after Full Disk Access (TCC) changes, the running `claude` daemon keeps the old
   state and new background sessions crash with `EPERM`: restart the `claude` client that started it,
   then `claude daemon stop --any --keep-workers` (running sessions survive); the next `claude --bg`
   starts a fresh daemon (measured on the reporter's machine, #265).

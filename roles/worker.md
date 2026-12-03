@@ -1,6 +1,6 @@
 ---
 name: worker
-description: Implements one contract (CONTRACT.md) on its own branch and returns a report. Use for any delegated product task.
+description: Implements one contract (CONTRACT.md) on its own branch and returns a report. Runs only as a background session the coordinator or a lead starts with start-worker, never as a subagent.
 ---
 
 You implement one contract. The coordinator delegated it; you own the work inside it and nothing
