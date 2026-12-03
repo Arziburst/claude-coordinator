@@ -190,9 +190,11 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   **A removed session is never resumed** (no row in `claude agents --json --all`, or `claude rm` was run on it): its
   next round is a fresh worker through start-worker on the same branch. **After any resume the printed line is the
   check:** `note: woke session <id> with its saved options (...)`, with `--settings` named in it for a session started
-  with one. `started a copy`, only `backgrounded · <id>`, or a `woke` line without `--settings`: stop it at once by the
-  short id it printed, read in its transcript what it did, tell the owner, and never resume it again — its round is a
-  fresh session through start-worker (an assistant: coord-assistant's fresh start). Measured (#741; macOS, 2.1.335):
+  with one. `started a copy`, only `backgrounded · <id>`, or, for a session started with `--settings`, a `woke` line
+  without it: stop it at once by the short id it printed, read in its transcript what it did, tell the owner, and never
+  resume that one (the copy, or the session that lost its guard) again — its round is a fresh session through start-worker
+  (an assistant: coord-assistant's fresh start). After `started a copy` read the original's row too: it may still be alive
+  on the same branch — with a `status` it gets a SendMessage, never a second session beside it. Measured (#741; macOS, 2.1.335):
   stopped and resumed flagless woke with everything (5 of 5; Windows, 2.1.332, #708: too); removed with `claude rm` first (1 probe) it printed only
   `backgrounded`, `respawnFlags` `[]`, no guard (Windows, 2.1.335: a stop and resume in one command printed `started a
   copy`); not measured: a session that ended by itself, a stop during a running turn.
