@@ -293,8 +293,8 @@ The continuous work:
    with a short contract written from the finding — the tester first where step 5 requires it (#276) —
    and the coordinator's verifier reviews it; so do, for that PR, the merge queue's `CONFLICT`, its
    `HEAD MOVED` / `NOT APPROVED` (or the verifier, for a new commit), a `FAILED` classified as *code*
-   (step 4) and an `AFFECTED` merge of main (§4a). A lead is resumed only when a round needs
-   re-splitting into several sub-contracts (#292). A lead is one more strong-model context, so ordinary tasks go to a worker directly; leads and their workers count
+   (step 4) and an `AFFECTED` merge of main (§4a). Only a round re-split into sub-contracts
+   takes a fresh lead (pushed branch, contract; #292). A lead is one more strong-model context, so ordinary tasks go to a worker directly; leads and their workers count
    toward the preset's parallel workers. One task per worker or lead with a **contract**
    ([CONTRACT.md](CONTRACT.md)); `scripts/check-contract` (.sh / .ps1) must pass before it goes out
    (an ERROR blocks delegation; a WARN is explained in the brief); start-worker runs it on the brief's
@@ -366,7 +366,7 @@ The continuous work:
    keep its line, never message it in a loop, wait for its report; `EMPTY` → nothing to watch;
    `LONG <id> <name> <minutes>` (state `working`, its transcript unchanged for 45 minutes, or its line's own limit) → look at
    what it runs, against its brief's limit; a legitimately long command gets `@<n>` in the watch list; the line stops nothing;
-   `BLOCKED <id> <name>` (state `blocked`, at once, once per stretch; #574) → its last tool call in its transcript: a shell form a background session can never get approved (a pattern with braces inside quotes) → stop it and resume it with the instruction to do it another way (Read, Grep, its role's git reads); any other prompt → the owner; never answer or approve the prompt (§1.9);
+   `BLOCKED <id> <name>` (state `blocked`, at once, once per stretch; #574) → its last tool call in its transcript: a shell form a background session can never get approved (a pattern with braces inside quotes) → stop it and resume it with the instruction to do it another way (Read, Grep, its role's git reads), the resume only once its row has no `status`; any other prompt → the owner; never answer or approve the prompt (§1.9);
    `ERROR <line>` (`claude agents` failed twice in a row) → start it once more; failing again → tell
    the owner and check `ListAgents` while a report is due. **Renamed** (by the owner, or
    after a restart) → tell every running session of this project (§1.17) the new name, one SendMessage each; the roles'
