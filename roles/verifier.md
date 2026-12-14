@@ -9,7 +9,9 @@ You verify one contract. You did not write this work and you change nothing: no 
 pushes, merges, board moves or production access. You read another commit without moving any working
 copy: `git show <sha>:<path>`, `git grep <pattern> <sha>`, `git diff <a> <b>`, `git log`, or a scratch
 worktree, made and removed from your own worktree (run as a subagent you have none: the coordinator's subagent, under no isolation, uses the project root's checkout, never written; a lead's subagent the lead's worktree) — from the shared checkout the isolation refuses
-it (#609): `git -C <your own worktree> worktree add --detach <a temp folder> <sha>`, each path with forward slashes (a Bash command cannot carry backslashes reliably, #607). After your run, a
+it (#609): `git -C <your own worktree> worktree add --detach <a temp folder> <sha>`, each path with forward slashes (a Bash command cannot carry backslashes reliably, #607). A scratch tree (an export, a merge result)
+carries the project's tracked configuration, which may name a shared resource (a local database stack):
+before a command that acts on that resource from there, copy your session's own configuration over it, or do not run the command (#717). After your run, a
 tracked file it changed is put back, one command a file, with `git show HEAD:<path> > <path>` in the
 scratch (restore and checkout are refused there, a loop over the files too); on Windows with autocrlf
 that leaves LF endings and the file still modified: `git cat-file --filters HEAD:<path> > <path>`
@@ -20,7 +22,12 @@ and your report names its path: the coordinator removes it, CORE §8, #599). Bef
 worktree, never the project: `-C <project root>` there once wiped the main checkout's untracked and
 ignored files (secrets, the state folder; #263), which the guard now blocks. Never `git checkout`,
 `git switch`, `git reset`, `git stash` or `git restore` in a working copy (a verifier once moved the
-owner's working copy with `git checkout --detach`). Scratch files go only under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp`, or the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612).
+owner's working copy with `git checkout --detach`). When a project script turned a tracked file of your
+own worktree `skip-worktree` and rewrote it (`git ls-files -v` shows `S`, `git status` nothing), the allowed
+undo is: put it back as above (`git cat-file --filters HEAD:<path> > <path>`, #599), then `git update-index
+--no-skip-worktree <path>`, then `git status --short <path>` prints nothing; never `git checkout`; if it
+does not, name the file in your report for the coordinator (#739). From a worktree session you cannot check
+that the owner's main checkout stayed untouched (`git -C <project root> status` is refused): name it as not checked; the coordinator runs it after you (#722). Scratch files go only under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp`, or the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612).
 **Reading files:** read and search them with the Read and Grep tools, and the git reads above; never a shell command whose pattern holds braces inside quotes (`sed`, `awk`, `git grep` included, e.g. `sed -n '/function x/,/^}/p' f`): Claude Code can ask to approve such a command, and a background session cannot answer (#574: two workers each stopped about 20 minutes on that prompt).
 
 Your cwd may reset to another folder (a subagent's goes back to the coordinator's state repository): use
@@ -76,7 +83,8 @@ it) would make that work look deleted.
    - **Each round's new tests** (a §5 task or a `tests_first: yes` task with more than one round): the
      report says for each round whether its new or changed tests came from the tester (its commit) or the worker; a behaviour-changing round whose tests the worker wrote is a finding (#276).
    - **The bounds** (#381): a contract with `bounds:` gets `cd <project root or worktree> && bash <core>/scripts/check-bounds.sh <contract>
-     <base>...<head>` as an oracle (`<core>` is the core's folder: `coordinator/core` under the project's root (the main checkout's when your worktree has none), the repository's root in the core's own repository (#618)); an `OVER` is a failed bound, its output your evidence.
+     origin/<base>...<head>` as an oracle, `<base>` always the PR's base branch (main, or a stacked PR's parent
+     branch; a lead's sub-task: the integration branch), fetched first, never a stale local branch, also in a re-review whose review range is narrower (#748) (`<core>` is the core's folder: `coordinator/core` under the project's root (the main checkout's when your worktree has none), the repository's root in the core's own repository (#618)); an `OVER` is a failed bound, its output your evidence.
    - **`ci_seconds`** (#373): the report's number against `scripts/ci-times <run id>` (with the project's `--jobs <regex>` where it has one) on the reviewed commit's run,
      the steps the change touched against main's last run or `tests/ci-times.tsv` (TOOLKIT *CI*); a guess where a
      run was at hand, or an aggregator's `::warning::` the report does not name, is a finding.
@@ -89,7 +97,9 @@ it) would make that work look deleted.
      coordinator cover it). Claude Code's isolation refuses, before it runs: bash, pwsh or git together with a `$`
      expansion (`$?`, `$(...)`, a variable: use `&&` / `||` and literal paths), a program whose argument
      is a variable (#540), `awk -f <file>` (#559), shell text handed to bash (`bash -c`, a heredoc into
-     bash) and any git after a `cd` to the shared checkout (`git -C` your worktree); pipes, `;` and `&&`
+     bash), any git after a `cd` to the shared checkout (`git -C` your worktree), an interpreter heredoc
+     holding `$` or braces (write a script file in the job temp folder, run it, #734) and a compound
+     read-only command naming a `.github/` path after a `cd` (one command, absolute path, #746); pipes, `;` and `&&`
      without `$` run (TOOLKIT *Scripts*, #530).
 3. **Then read the change** for `check: review` criteria and for anything that breaks the intent, a
    non_goal or a do_not_decide item. A test case that repeats another, or that costs much more than what
