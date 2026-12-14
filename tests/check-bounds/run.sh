@@ -103,15 +103,15 @@ rf() { local what="$1" c="$2" out rc x ok=1; shift 2; n=$((n + 1))
   out="$(cb "../c/$c.md" "$R")"; rc=$?; out="$(printf '%s\n' "$out" | tr -d '\r')"; [ "$rc" = 2 ] && [ "$(printf '%s\n' "$out" | grep -c .)" = 1 ] || ok=0
   for x in "$@"; do printf '%s\n' "$out" | grep -qF -- "$x" || ok=0; done
   [ $ok = 1 ] || { echo "FAIL ($what): want exit 2 and one line holding: $*"; echo "  got exit $rc and:"; printf '%s\n' "$out" | sed 's/^/    /'; fail=1; }; }
-mkh tin 'touches: [app/main.c, src/three.txt]'; t "one of the touches is in the folder" tin 0 'src/* 5/6' 'check-bounds: OK'
-mkh tdir 'touches:' '  - app/' '  - docs/   # a folder'; t "touches as a block list, a folder" tdir 0 'src/* 5/6' 'check-bounds: OK'
+mkh tin 'touches: [app/main.c, src/three.txt]'; t "one of the touches is in the folder" tin 0 'check-bounds: WARN touches app/main.c matches nothing' 'src/* 5/6' 'check-bounds: OK'
+mkh tdir 'touches:' '  - app/' '  - docs/   # a folder'; t "touches as a block list, a folder" tdir 0 'check-bounds: WARN touches app/ matches nothing' 'src/* 5/6' 'check-bounds: OK'
 mkh tglob 'touches: [src/**/thr*.txt]'; t "a glob among the touches" tglob 0 'src/* 5/6' 'check-bounds: OK'
 mkh tempty 'touches: []'; t "empty touches: as without them" tempty 0 'src/* 5/6' 'check-bounds: OK'
 mkh tnone 'touches: [app/main.c, web/, lib/*.go]'
 rf "none of the touches is in the folder" tnone "check-bounds: none of the contract's touches" 'app/main.c web/ lib/*.go' '/repo' "$R"
 sed 's#src/\* 6#src/* 4#' "$tmp/c/tnone.md" > "$tmp/c/tover.md"; t "the refusal stands in for an OK only: an OVER there is still said" tover 1 'src/* 5/4' 'check-bounds: OVER src/* 5/4'
 g checkout -q main   # the checkout on the base: a file only the range's head has is still the contract's
-t "a touched file only in the range" tin 0 'src/* 5/6' 'check-bounds: OK'; rf "none of the touches, on the base" tnone "none of the contract's touches"
+t "a touched file only in the range" tin 0 'check-bounds: WARN touches app/main.c matches nothing' 'src/* 5/6' 'check-bounds: OK'; rf "none of the touches, on the base" tnone "none of the contract's touches"
 g checkout -q work
 mkh rin 'repository: acme/front   # the first repository' 'touches: [src/]'; mkh rout 'repository: acme/back'
 rf "a repository named, the folder without an origin" rin 'check-bounds: the origin' 'acme/front' '/repo'

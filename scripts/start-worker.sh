@@ -101,6 +101,7 @@
 # the words. The coordinator's own starts and an assistant: no gate, no line. Limit: the lead could write either itself.
 # The contract's copy (#387): a worker or a lead whose contract (--contract or in the brief) has `bounds:`, where <state>/briefs/ exists (--state, default <repo>/coordinator): just before the launch it is copied to
 # <state>/briefs/<branch, / as ->-contract.md for the merge queue, over an older copy, one line naming it (a dry run says so and writes nothing). Never committed; a copy that fails stops the start.
+# No <state>/briefs/: the copy goes to <config>/coordinator/briefs/contract-<branch>-<time>-<pid>.md. The launch text's line "The contract as a file ... check-bounds" names the copy (#745).
 # Reference script — run it with --dry-run first on a new machine (TOOLKIT.md).
 set -euo pipefail
 
@@ -485,6 +486,17 @@ EOF
 Your notes folder: $notes - the one exception to \"never change files outside it\": beside your worktree, never inside it; your sub-contracts, briefs, run notes, the tester's test copies and evidence go there (roles/lead.md).
 ${first#*"$nl"}"
 fi
+# the contract as a file for the session's check-bounds (#745): the queue's copy (#387), else one in <config>/coordinator/briefs/
+bd="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/coordinator/briefs"
+# the session (a native program on Windows) reads the path it is given: C:/..., not /c/...
+command -v cygpath >/dev/null 2>&1 && bd="$(cygpath -m "$bd")"
+cto="" cdo="copy the contract to" cdid="contract copied for the merge queue:"
+if [ -n "$cfile" ] && case "$crole" in worker|lead|"") [ -n "$(bash "$sd/check-contract.sh" --field bounds "$cfile" 2>/dev/null | tr -d '\r')" ] ;; *) false ;; esac; then
+  cto="$sdir/briefs/$(printf '%s' "$branch" | tr / -)-contract.md"
+  [ -d "$sdir/briefs" ] || { cto="$bd/contract-$(printf '%s' "$branch" | tr -c 'A-Za-z0-9._-' '-')-$(date +%Y%m%d-%H%M%S)-$$.md"; cdo="write the contract for check-bounds to" cdid="contract written for check-bounds:"; }
+  first="$first
+The contract as a file - run check-bounds on it, write no copy of your own: $cto"
+fi
 full="$first
 
 ${roletext:+$roletext
@@ -498,9 +510,6 @@ $(LC_ALL=C sed "1s/^$(printf '\357\273\277')//" "$contract" | tr -d '\r')"
 [ -z "$cadd" ] || full="$full$ctext"
 # characters, not bytes, in any locale: UTF-8 continuation bytes are not counted
 nchars="$(printf '%s' "$full" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d ' ')"
-bd="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/coordinator/briefs"
-# the session (a native program on Windows) reads the path it is given: C:/..., not /c/...
-command -v cygpath >/dev/null 2>&1 && bd="$(cygpath -m "$bd")"
 lfile=""
 [ "$nchars" -le 24000 ] || lfile="$bd/launch-$(printf '%s' "${branch:-assistant-$aname}" | tr -c 'A-Za-z0-9._-' '-')-$(date +%Y%m%d-%H%M%S)-$$.md"
 
@@ -578,15 +587,14 @@ if [ -n "$notes" ]; then
     echo "notes folder: $notes"
   fi
 fi
-# the contract's copy for the merge queue (#387, the header)
-cto="$sdir/briefs/$(printf '%s' "$branch" | tr / -)-contract.md"
-if [ -n "$cfile" ] && [ -d "$sdir/briefs" ] && case "$crole" in worker|lead|"") [ -n "$(bash "$sd/check-contract.sh" --field bounds "$cfile" 2>/dev/null | tr -d '\r')" ] ;; *) false ;; esac; then
-  if [ "$dry" = 1 ]; then echo "[dry-run] copy the contract to $cto"
+# the contract's copy, named above (#387, #745, the header)
+if [ -n "$cto" ]; then
+  if [ "$dry" = 1 ]; then echo "[dry-run] $cdo $cto"
   else
     # read first: --contract may be the copy itself, in any spelling (the x keeps the last line breaks through $(...))
-    cbytes="$(cat "$cfile" && printf x)" && printf '%s' "${cbytes%x}" > "$cto" ||
+    cbytes="$(cat "$cfile" && printf x)" && mkdir -p "$(dirname "$cto")" && printf '%s' "${cbytes%x}" > "$cto" ||
       { echo "cannot copy the contract to $cto. Created: $made - clean it with cleanup-worker (--worktree $wt), or start again with the same branch" >&2; exit 1; }
-    echo "contract copied for the merge queue: $cto"
+    echo "$cdid $cto"
   fi
 fi
 [ -z "$ctmp" ] || { rm -f "$ctmp"; trap - EXIT HUP INT TERM; }
@@ -599,7 +607,8 @@ case "$role" in worker|lead|"")
   # a comment needs a blank before it (docs/c#.md is a path); blank and comment lines inside the list are skipped
   tch() { tr -d '\r' < "$1" | awk '
     !on && /^[ \t]*touches:/ { s = $0; sub(/^[ \t]*touches:[ \t]*/, "", s); sub(/[ \t]+#.*$/, "", s); sub(/^#.*$/, "", s)
-      if (s ~ /^\[/) { sub(/^\[/, "", s); sub(/\].*$/, "", s); print s; exit }
+      # only the outer pair goes: [ ] inside an item stay (#747)
+      if (sub(/^\[/, "", s)) { t = s; u = s; if (gsub(/\]/, "", t) > gsub(/\[/, "", u)) sub(/\][^]]*$/, "", s); print s; exit }
       if (s == "") { on = 1; next }
       exit }
     on && /^[ \t]*(#.*)?$/ { next }

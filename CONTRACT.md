@@ -94,7 +94,7 @@ Free text: context, known traps, parallel work nearby, launch and test limits, t
   `wall:` is one line: what really protects this component, and what this change only filters. **How a bound
   is chosen:** the smallest that can hold the criteria. A bound that cannot carry the criteria is the signal
   to ask what wall would hold, never to widen it silently. `scripts/check-bounds <contract> <base>...<head>`
-  compares the real diff with the bounds: the worker and the tester run it before reporting, the verifier as
+  compares the real diff with the bounds (`<merge>^!`: only the lines a merge itself added, #738; `[` `]` are literal, #747; a touches item found nowhere is a WARN): the worker and the tester run it before reporting, the verifier as
   an oracle, and `scripts/merge-queue land` on the contract it finds at `coordinator/briefs/<head branch>-contract.md`
   (a branch's `/` as `-`), then by the id the PR's branch starts with, `coordinator/briefs/<id>-contract.md`.
   Run in a folder that is not the contract's repository it refuses (exit 2), never OK (#615): none of `touches` is among the folder's
@@ -103,7 +103,7 @@ Free text: context, known traps, parallel work nearby, launch and test limits, t
   any other OVER prints one line (`bounds over, not important: <pr> <glob> <added>/<max>`) and the PR goes on. The worker
   still stops and asks past any bound, and the verifier still reads it.
   `scripts/start-worker` saves that copy when a worker or a lead starts, in a repository with `coordinator/briefs/`,
-  over an older copy and never committed (#387), for the queue; the session gets the contract in its brief, or in its launch text when its brief holds none (#504); a contract of a task with no `bounds:` needs no copy. A contract written before this change is not rejected at a merge:
+  over an older copy and never committed (#387), for the queue; the session gets the contract in its brief, or in its launch text when its brief holds none (#504); a contract of a task with no `bounds:` needs no copy. Without `coordinator/briefs/` the copy goes to `<config>/coordinator/briefs/`; the launch text names the copy as the file to run check-bounds on (#745). A contract written before this change is not rejected at a merge:
   no `bounds:` is `check-bounds: no bounds`, exit 0. **What it does not stop:** a wrong bound, or a component
   left off the list, slips through; a glob that only overlaps an important one (`*.sh` over `scripts/hooks/x.sh`) stays
   ordinary at the queue; `--over-bounds-ok` for two PRs goes in two runs (`.ps1 -File` does not
