@@ -38,6 +38,8 @@ if ($env:OS -eq 'Windows_NT') {   # the .sh runs sed, awk and the like: Git's us
 }
 # this script's own output is written as UTF-8 whatever the console's code page; the caller's comes back on every way out
 $enc0 = $null; try { $enc0 = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
+# 5.1 writes the console's input encoding's BOM into a redirected stdin (code page 65001): no BOM while it starts
+$ie = $null; try { $ie = [Console]::InputEncoding; [Console]::InputEncoding = New-Object Text.UTF8Encoding $false } catch { }
 try {
   try { $p = [Diagnostics.Process]::Start($psi) } catch { "${name}: $bash did not start: $($_.Exception.Message)"; exit 2 }
   $te = $p.StandardError.ReadToEndAsync()
@@ -46,4 +48,4 @@ try {
   $p.WaitForExit(); $e = $te.Result
   if ($e) { foreach ($l in (($e -replace '\r?\n\z', '') -split '\r?\n')) { [Console]::Error.WriteLine($l) } }
   exit $p.ExitCode
-} finally { if ($enc0) { try { [Console]::OutputEncoding = $enc0 } catch { } } }
+} finally { if ($enc0) { try { [Console]::OutputEncoding = $enc0 } catch { } }; if ($ie) { try { [Console]::InputEncoding = $ie } catch { } } }
