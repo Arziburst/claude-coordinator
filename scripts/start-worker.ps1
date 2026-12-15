@@ -24,8 +24,9 @@
 #          Launched from the root without env COORD_PROTECTED_ROOT in it: a notice (edit tools can reach
 #          the working copy).
 # The session starts in the repository root (-LaunchFrom overrides it), which the owner trusts once:
-# Claude Code refuses --bg in a folder nobody trusted, and a new worktree never is (trust is not
-# inherited from a parent). The brief's first line sends it into its worktree (EnterWorktree).
+# Claude Code refuses --bg in a folder nobody trusted; a new worktree was not trusted on 2.1.296, but
+# started without a prompt under the root on 2.1.347 (Windows; outside the root and macOS not measured:
+# TOOLKIT Directory and trust). The root start worked on both. The brief's first line sends it into its worktree (EnterWorktree).
 # -WorktreeRoot puts the worktree elsewhere (default <repo>/.claude/worktrees). Launched from a folder
 # that is not the repository's root (the self-test: the state repository's worktrees under the trusted
 # project), the brief says to work in the worktree by absolute path instead. A repository without an

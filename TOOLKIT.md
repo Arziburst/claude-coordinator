@@ -131,9 +131,12 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   section of CLAUDE.md reaches a background session's precomputed summary is not measured: the
   checkpoint does not depend on it, and no template gets such a section until it is.
 - **Directory and trust:** the folder a session starts in must already be trusted, or `--bg` fails with
-  "Workspace not trusted". Trust is **not inherited** from a parent folder, so a new worktree is never
-  trusted (confirmed on Claude Code 2.1.296, Windows). start-worker therefore starts the session in
-  the **repository root**, which the owner trusts once, and the brief's first line enters the worktree
+  "Workspace not trusted". On Claude Code 2.1.296 (Windows) trust was **not inherited** from a parent
+  folder: a new worktree was never trusted. On 2.1.347 (Windows, one probe, #724) a fresh worktree under
+  the trusted root's `.claude/worktrees/` started with no prompt; the cause (inherited trust, or no
+  check for `--bg`) is not measured; a folder outside the root and macOS are not measured.
+  start-worker still starts the session in the **repository root**, which the owner trusts once (it
+  worked on both versions; a `--worktree-root` outside the root and macOS are not measured), and the brief's first line enters the worktree
   with the `EnterWorktree` tool (`path` of a worktree of that repository — no prompt; a worktree of
   another repository asks for permission and the session waits). Trusting a folder is the **owner's**
   step — never written into config by the coordinator.
