@@ -103,15 +103,15 @@ rf() { local what="$1" c="$2" out rc x ok=1; shift 2; n=$((n + 1))
   out="$(cb "../c/$c.md" "$R")"; rc=$?; out="$(printf '%s\n' "$out" | tr -d '\r')"; [ "$rc" = 2 ] && [ "$(printf '%s\n' "$out" | grep -c .)" = 1 ] || ok=0
   for x in "$@"; do printf '%s\n' "$out" | grep -qF -- "$x" || ok=0; done
   [ $ok = 1 ] || { echo "FAIL ($what): want exit 2 and one line holding: $*"; echo "  got exit $rc and:"; printf '%s\n' "$out" | sed 's/^/    /'; fail=1; }; }
-mkh tin 'touches: [app/main.c, src/three.txt]'; t "one of the touches is in the folder" tin 0 'src/* 5/6' 'check-bounds: OK'
-mkh tdir 'touches:' '  - app/' '  - docs/   # a folder'; t "touches as a block list, a folder" tdir 0 'src/* 5/6' 'check-bounds: OK'
+mkh tin 'touches: [app/main.c, src/three.txt]'; t "one of the touches is in the folder" tin 0 'check-bounds: WARN touches app/main.c matches nothing' 'src/* 5/6' 'check-bounds: OK'
+mkh tdir 'touches:' '  - app/' '  - docs/   # a folder'; t "touches as a block list, a folder" tdir 0 'check-bounds: WARN touches app/ matches nothing' 'src/* 5/6' 'check-bounds: OK'
 mkh tglob 'touches: [src/**/thr*.txt]'; t "a glob among the touches" tglob 0 'src/* 5/6' 'check-bounds: OK'
 mkh tempty 'touches: []'; t "empty touches: as without them" tempty 0 'src/* 5/6' 'check-bounds: OK'
 mkh tnone 'touches: [app/main.c, web/, lib/*.go]'
 rf "none of the touches is in the folder" tnone "check-bounds: none of the contract's touches" 'app/main.c web/ lib/*.go' '/repo' "$R"
 sed 's#src/\* 6#src/* 4#' "$tmp/c/tnone.md" > "$tmp/c/tover.md"; t "the refusal stands in for an OK only: an OVER there is still said" tover 1 'src/* 5/4' 'check-bounds: OVER src/* 5/4'
 g checkout -q main   # the checkout on the base: a file only the range's head has is still the contract's
-t "a touched file only in the range" tin 0 'src/* 5/6' 'check-bounds: OK'; rf "none of the touches, on the base" tnone "none of the contract's touches"
+t "a touched file only in the range" tin 0 'check-bounds: WARN touches app/main.c matches nothing' 'src/* 5/6' 'check-bounds: OK'; rf "none of the touches, on the base" tnone "none of the contract's touches"
 g checkout -q work
 mkh rin 'repository: acme/front   # the first repository' 'touches: [src/]'; mkh rout 'repository: acme/back'
 rf "a repository named, the folder without an origin" rin 'check-bounds: the origin' 'acme/front' '/repo'
@@ -127,6 +127,27 @@ g checkout -q main; mkdir -p "$tmp/repo/keep"; lines keep/same.txt 2; lines keep
 g checkout -q -b del; g rm -q lib/old.txt; g commit -q -m del; R='main...del'
 mk w1 'lib/* 0' 'keep/same.txt 0' 'keep/naïve.txt 0' 'kep/* 0'; t "a deleted path and untouched files are silent, a typo warns" w1 0 'lib/* 0/0' 'keep/same.txt 0/0' 'keep/naïve.txt 0/0' 'check-bounds: WARN kep/* matches no file' 'kep/* 0/0' 'check-bounds: OK'
 R='main...'; t "an empty head reads HEAD" w1 0 'lib/* 0/0' 'keep/same.txt 0/0' 'keep/naïve.txt 0/0' 'check-bounds: WARN kep/* matches no file' 'kep/* 0/0' 'check-bounds: OK'
+
+# #747: `[` and `]` in a touches item and in a bound's glob are literal characters (a Next.js route); on br: the route 3 added lines, src/app/d 1
+g checkout -q main; g checkout -q -b br; mkdir -p "$tmp/repo/src/app/[id]" "$tmp/repo/src/app/d"; lines 'src/app/[id]/page.tsx' 3; lines src/app/d/page.tsx 1; g add -A; g commit -q -m br; R='main...br'
+mkh b1 'touches: [src/app/[id]/page.tsx]'; t "a touches path with [ ] is found" b1 0 'src/* 4/6' 'check-bounds: OK'
+mk b2 'src/app/[id]/page.tsx 2'; t "a bound glob with [ ] is literal, not a character class" b2 1 'src/app/[id]/page.tsx 3/2' 'check-bounds: OVER src/app/[id]/page.tsx 3/2'
+# wn <case> <contract>: OK, the bound checked, and exactly one WARN line, which names nope.c (the one item that matches nothing)
+wn() { local out rc w; n=$((n + 1)); out="$(cb "../c/$2.md" "$R")"; rc=$?; out="$(printf '%s\n' "$out" | tr -d '\r')"; w="$(printf '%s\n' "$out" | grep '^check-bounds: WARN ')"
+  [ "$rc" = 0 ] && [ "$(printf '%s\n' "$w" | grep -c 'nope\.c')" = 1 ] && [ "$(printf '%s\n' "$w" | grep -c .)" = 1 ] && [ "$(printf '%s\n' "$out" | grep -v '^check-bounds: WARN ')" = "$(printf 'src/* 4/6\ncheck-bounds: OK')" ] ||
+    { echo "FAIL ($1): want exit 0, one WARN naming nope.c, 'src/* 4/6', OK; got exit $rc and:"; printf '%s\n' "$out" | sed 's/^/    /'; fail=1; }; }
+mkh b3 'touches: [keep/same.txt, src/app/[id]/page.tsx, nope.c]'; wn "inline: the items after a [ ] path are read, one matching nothing warns" b3
+mkh b4 'touches:' '  - src/app/[id]/page.tsx' '  - nope.c'; wn "a block list: a [ ] path, one item matching nothing warns" b4
+# #738: `<merge>^!` counts only the lines the merge itself added (`++` in the combined patch: in neither parent)
+mkdir -p "$tmp/repo/tests"; g checkout -q main; lines tests/s.txt 2; g add -A; g commit -q -m s
+g checkout -q -b side; printf 'main 1\nmain 2\nmain 3\n' >> "$tmp/repo/tests/s.txt"; lines tests/main.txt 4; g add -A; g commit -q -m side
+g checkout -q -b clean main; lines tests/pr.txt 3; g add -A; g commit -q -m pr; g merge -q --no-ff -m clean side; M1="$(g rev-parse HEAD)"
+g checkout -q -b both main; printf 'pr 1\npr 2\n' >> "$tmp/repo/tests/s.txt"; g add -A; g commit -q -m pr2; g merge -q side >/dev/null 2>&1
+lines tests/s.txt 2; printf 'pr 1\npr 2\nmain 1\nmain 2\nmain 3\nnew 1\nnew 2\n' >> "$tmp/repo/tests/s.txt"; g add -A; g commit -q -m both; M2="$(g rev-parse HEAD)"
+[ "$(g show --format= "$M2" | grep -c '^++[^+]')" = 2 ] || { echo "FAIL: the fixture's merge does not mark exactly its own 2 lines ++"; exit 1; }
+mk m0 'tests/** 0'; mk m1 'tests/** 1'
+R="$M1^!"; t "a merge that adds no line of its own: main's lines are not counted" m0 0 'tests/** 0/0' 'check-bounds: OK'
+R="$M2^!"; t "a merge keeping both sides and adding 2 lines counts exactly 2" m1 1 'tests/** 2/1' 'check-bounds: OVER tests/** 2/1'
 
 echo "check-bounds ($kind): $n cases, $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail

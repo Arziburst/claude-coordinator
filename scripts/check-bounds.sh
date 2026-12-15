@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # A contract's bounds against the real diff (#381; macOS / Linux; Windows: check-bounds.ps1 - the same lines and codes).
-#   scripts/check-bounds.sh <contract> <base>...<head>      run from inside the repository
+#   scripts/check-bounds.sh <contract> <base>...<head>|<merge>^!      run from inside the repository
+# `<merge>^!` (#738, a merge commit): per file only the lines the merge itself added, in neither parent (all `+` columns of
+# the combined patch). In touches and a bound's glob `[` `]` are literal (#747): an inline list drops only its outer pair
+# and splits on `,`; a block item is one item. A touches item found nowhere: `check-bounds: WARN touches <item> ...`.
 # The bounds: the lines `- <glob> <max added lines>` under `bounds:` of the contract's block (its front matter, a
 # top-level `contract:`, else the file, as check-contract reads it). A glob holds the whole path from the root, `*`
 # crosses folders, `**/` is zero or more folders (#529), letter case counts. Per bound the added lines of
@@ -14,16 +17,20 @@
 # the #615 refusal (touches found nowhere, or another repository's origin; with touches found nowhere an OVER is still reported, exit 1).
 usage() { sed -n '2,3s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 # globmatch <path> <glob> [<from>]: the glob matches the path; each `**/` from <from> on: none, or `*/` (one or more folders)
-globmatch() { local f="${3:-0}" r a; r="${2:$f}"; case "$r" in *'**/'*) a="${2:0:$f}${r%%'**/'*}"; r="${r#*'**/'}"
-  globmatch "$1" "$a$r" ${#a} || globmatch "$1" "$a*/$r" $((${#a} + 2)) ;; *) case "$1" in $2) return 0 ;; esac; return 1 ;; esac; }
+globmatch() { local f="${3:-0}" r a e; r="${2:$f}"; case "$r" in *'**/'*) a="${2:0:$f}${r%%'**/'*}"; r="${r#*'**/'}"
+  globmatch "$1" "$a$r" ${#a} || globmatch "$1" "$a*/$r" $((${#a} + 2)) ;; *) e="${2//\[/[[]}"; case "$1" in $e) return 0 ;; esac; return 1 ;; esac; }
 [ $# -eq 2 ] || usage
-c="$1" range="$2"; case "$range" in *...*) ;; *) usage ;; esac
+c="$1" range="$2" m=""; case "$range" in ?*'^!') m="${range%??}" ;; *...*) ;; *) usage ;; esac
 { [ -f "$c" ] && [ -r "$c" ]; } || { echo "check-bounds: cannot read $c"; exit 2; }
 # the bounds as `<glob> <max>`, a malformed line with a leading blank
 b="$(LC_ALL=C awk '
-  # the items of touches (inline or a block list) as `//t <item>`, one with `**/` also without it; repository as `//r <value>`
-  function tks(v,   a, k, m) { sub(/[ \t]#.*$/, "", v); gsub(/[][,"\047]/, " ", v); sub(/^[ \t]*-[ \t]/, " ", v); m = split(v, a, /[ \t]+/)
-    for (k = 1; k <= m; k++) if (a[k] != "") { print "//t " a[k]; if (index(a[k], "**/")) { gsub(/\*\*\//, "", a[k]); print "//t " a[k] } } }
+  # the items of touches (inline, il, or a block list) as `//t <item>`; repository as `//r <value>`
+  function item(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); if (s ~ /^".*"$/ || s ~ /^\047.*\047$/) s = substr(s, 2, length(s) - 2)
+    if (s != "" && s !~ /^#/) print "//t " s }
+  function tks(v,   a, k, m, o, q) { sub(/[ \t]#.*$/, "", v); sub(/[ \t]+$/, "", v)
+    if (!il && v ~ /^[ \t]*-[ \t]/) { sub(/^[ \t]*-[ \t]+/, "", v); item(v); return }
+    o = v; q = v; if (il && gsub(/\]/, "", q) > gsub(/\[/, "", o)) { sub(/\][^]]*$/, "", v); il = 0 }
+    m = split(v, a, ","); for (k = 1; k <= m; k++) item(a[k]) }
   { sub(/\r$/, ""); if (NR == 1 && substr($0, 1, 3) == "\357\273\277") $0 = substr($0, 4); L[++n] = $0 }
   END { s = 1; e = n
     if (L[1] ~ /^---[ \t]*$/) { s = 2; for (i = 2; i <= n; i++) if (L[i] ~ /^---[ \t]*$/) { e = i - 1; break } }
@@ -31,7 +38,7 @@ b="$(LC_ALL=C awk '
       for (j = s; j <= n; j++) if (L[j] ~ /^[^ \t]/) { e = j - 1; break }
       for (j = s; j <= e; j++) sub(/^[ \t]+/, "", L[j]); break }
     for (i = s; i <= e; i++) { l = L[i]
-      if (l ~ /^[a-z_]+:/) { on = 0; tk = (l ~ /^touches:/); if (tk) tks(substr(l, 9))
+      if (l ~ /^[a-z_]+:/) { on = 0; tk = (l ~ /^touches:/); if (tk) { v = substr(l, 9); sub(/^[ \t]+/, "", v); il = sub(/^\[/, "", v); tks(v) }
         if (l ~ /^repository:/) { v = substr(l, 12); sub(/[ \t]#.*$/, "", v); gsub(/[ \t"\047]/, "", v); if (v != "") print "//r " v } }
       if (tk) { if (l !~ /^[a-z_]+:/) tks(l); continue }
       if (l ~ /^[a-z_]+:/) { if (l ~ /^bounds:/) { on = 1; sub(/^bounds:[ \t]*/, "", l); if (l !~ /^(#.*)?$/) print " " L[i] }; continue }
@@ -46,17 +53,37 @@ tch="$(printf '%s\n' "$b" | sed -n 's#^//t ##p')"; repo="$(printf '%s\n' "$b" | 
 bad="$(printf '%s\n' "$b" | sed -n 's/^ //p' | head -n 1)"
 [ -z "$bad" ] || { echo "check-bounds: a malformed bound (- <glob> <max added lines>): $bad"; exit 2; }
 [ -n "$b" ] || { echo "check-bounds: no bounds"; exit 0; }
-nums="$(git -c core.quotePath=false diff --numstat --no-renames "$range" 2>&1)" || { echo "check-bounds: cannot read $range in the repository $(git rev-parse --show-toplevel 2>/dev/null || echo '(none)'): $(printf '%s' "$nums" | head -n 1); run it from the project's root"; exit 2; }
+noread() { echo "check-bounds: cannot read $range in the repository $(git rev-parse --show-toplevel 2>/dev/null || echo '(none)'): $(printf '%s' "$1" | head -n 1); run it from the project's root"; exit 2; }
+if [ -z "$m" ]; then dr="$range"; nums="$(git -c core.quotePath=false diff --numstat --no-renames "$range" 2>&1)" || noread "$nums"
+else
+  pl="$(git rev-list --parents -n 1 "$m" -- 2>&1)" || noread "$pl"
+  np=$(($(printf '%s' "$pl" | wc -w) - 1)); [ $np -ge 2 ] || { echo "check-bounds: $m is not a merge commit"; exit 2; }
+  dr="$m^1..$m"; pt="$(git -c core.quotePath=false diff-tree --cc -p --no-commit-id --no-renames --no-ext-diff --no-textconv "$m" 2>&1)" || noread "$pt"
+  # as numstat: the added lines are those with a `+` in every parent's column
+  nums="$(printf '%s\n' "$pt" | LC_ALL=C awk -v P="$np" 'function fl() { if (p != "") print (bin ? "-" : a) "\t0\t" p }
+    BEGIN { while (length(q) < P) q = q "+" }
+    /^diff --(cc|combined) / { fl(); p = $0; sub(/^diff --[a-z]+ /, "", p); a = 0; bin = 0; h = 0; next }
+    /^@@@/ { h = 1; next }
+    h && substr($0, 1, P) == q { a++ }
+    !h && /^Binary files / { bin = 1 }
+    END { fl() }')"
+fi
 # #615: a folder that is not the contract's repository counts 0 for every bound: its OK is refused (an OVER is still said)
 top="$(git rev-parse --show-toplevel 2>/dev/null)"; lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }; wrong=""
 if [ -n "$repo" ]; then o="$(git remote get-url origin 2>/dev/null)"; u="${o%/}"
   case "$(lc "/${u%.git}")" in *[/:]"$(lc "${repo%.git}")") ;; *) echo "check-bounds: the origin of the repository $top (${o:-none}) is not the contract's repository $repo: run it inside that repository"; exit 2 ;; esac; fi
-if [ -n "$tch" ]; then P=(); while IFS= read -r x; do P+=("$x"); done <<IN
+warn="" any=0 nl=$'\n'
+if [ -n "$tch" ]; then while IFS= read -r x; do
+    P=("$x"); case "$x" in *'**/'*) P+=("${x//\*\*\//}") ;; esac
+    case "$x" in *[*?]*) P=("${P[@]//\[/\\[}") ;; esac   # a glob: git would read [id] as a character class
+    if [ -n "$(git -C "$top" ls-files -- "${P[@]}" 2>/dev/null | head -n 1)$(git -C "$top" diff --name-only --no-renames "$dr" -- "${P[@]}" 2>/dev/null | head -n 1)" ]; then any=1
+    else warn="${warn}check-bounds: WARN touches $x matches nothing$nl"; fi
+  done <<IN
 $tch
 IN
-  [ -n "$(git -C "$top" ls-files -- "${P[@]}" 2>/dev/null | head -n 1)$(git -C "$top" diff --name-only --no-renames "$range" -- "${P[@]}" 2>/dev/null | head -n 1)" ] || wrong="check-bounds: none of the contract's touches ($(printf '%s' "$tch" | tr '\n' ' ' | sed 's/ $//')) is in the repository $top or in $range: run it inside the contract's repository"
+  [ $any = 1 ] || { warn=""; wrong="check-bounds: none of the contract's touches ($(printf '%s' "$tch" | tr '\n' ' ' | sed 's/ $//')) is in the repository $top or in $range: run it inside the contract's repository"; }
 fi
-over="" outl="" nl=$'\n' hd="${range#*...}" trk="" tl=0
+over="" outl="" hd="${m:-${range#*...}}" trk="" tl=0
 while read -r g m; do
   a=0 hit=0
   while IFS="$(printf '\t')" read -r x _ p; do
@@ -75,6 +102,6 @@ check-bounds: OVER $g $a/$m"
 done <<IN
 $b
 IN
-[ -n "$over" ] || [ -z "$wrong" ] || { echo "$wrong"; exit 2; }; printf '%s' "$outl"
+[ -n "$over" ] || [ -z "$wrong" ] || { echo "$wrong"; exit 2; }; printf '%s' "$warn$outl"
 if [ -n "$over" ]; then printf '%s\n' "${over#?}"; exit 1; fi
 echo "check-bounds: OK"

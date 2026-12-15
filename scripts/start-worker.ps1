@@ -79,6 +79,7 @@
 # a `#<n> lead: ...`) is refused unless -Go <the coordinator's words> or a line in <the lead's worktree>.lead/go.txt.
 # The contract's copy (#387): a worker or a lead whose contract (-Contract or in the brief) has `bounds:`, where <state>/briefs/ exists (-State, default <repo>/coordinator): just before the launch it is copied to
 # <state>/briefs/<branch, / as ->-contract.md for the merge queue, over an older copy, one line naming it (a dry run says so and writes nothing). Never committed; a copy that fails stops the start.
+# No <state>/briefs/: the copy goes to <config>/coordinator/briefs/contract-<branch>-<time>-<pid>.md. The launch text's line "The contract as a file ... check-bounds" names the copy (#745).
 param([string]$Repo, [string]$Name, [string]$Branch, [string]$Model, [string]$BriefFile, [string]$Safety,
       [string]$Mode = 'auto', [string]$Base = 'main', [string]$LaunchFrom = '', [string]$ReportTo = '', [string]$WorktreeRoot = '', [switch]$DryRun, [string]$Effort = '', [string]$Contract = '',
       [string]$TesterCommit = '', [string]$TesterTests = '', [string]$AssistantDir = '', [string]$OwnerOk = '', [string]$Runs = '', [string]$Go = '', [string]$State = '')
@@ -509,13 +510,20 @@ if ($Name -cmatch '^(#\S* )?([a-z]+):' -and $Matches[2] -ceq 'lead') {
   $i = $first.IndexOf("`n")
   $first = $first.Substring(0, $i) + "`nYour notes folder: $notes - the one exception to `"never change files outside it`": beside your worktree, never inside it; your sub-contracts, briefs, run notes, the tester's test copies and evidence go there (roles/lead.md)." + $first.Substring($i)
 }
+# the contract as a file for the session's check-bounds (#745): the queue's copy (#387), else one in <config>/coordinator/briefs/
+$cfgDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
+$bd = (Join-Path $cfgDir 'coordinator/briefs').Replace('\', '/')
+$cTo = ''; $cDo = 'copy the contract to'; $cDid = 'contract copied for the merge queue:'
+if ($cCopy) {
+  $cTo = "$(if ($State) { $sdir } else { "$root/coordinator" })/briefs/$("$Branch".Replace('/', '-'))-contract.md"
+  if (-not (Test-Path -LiteralPath (Split-Path -Parent $cTo) -PathType Container)) { $cTo = "$bd/contract-$($Branch -replace '[^A-Za-z0-9._-]', '-')-$(Get-Date -Format 'yyyyMMdd-HHmmss')-$PID.md"; $cDo = 'write the contract for check-bounds to'; $cDid = 'contract written for check-bounds:' }
+  $first += "`nThe contract as a file - run check-bounds on it, write no copy of your own: $cTo"
+}
 $full = $first + "`n`n" + $(if ($roleText) { $roleText + "`n`n" } else { '' }) + $briefText
 $cText = if ($cAdd -or $kAdd) { "`n`nThe contract of this task, whole (start-worker added it: your brief does not hold it):`n`n" + [IO.File]::ReadAllText($Contract).Replace("`r", '').TrimEnd("`n") } else { '' }
 if ($cAdd) { $full = $full.TrimEnd("`n") + $cText }
 # characters as the .sh counts them: a surrogate pair is one
 $nChars = $full.Length - [regex]::Matches($full, '[\uDC00-\uDFFF]').Count
-$cfgDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
-$bd = (Join-Path $cfgDir 'coordinator/briefs').Replace('\', '/')
 $lFile = ''
 if ($nChars -gt 24000) { $lFile = "$bd/launch-$($(if ($asst) { "assistant-$aname" } else { $Branch }) -replace '[^A-Za-z0-9._-]', '-')-$(Get-Date -Format 'yyyyMMdd-HHmmss')-$PID.md" }
 
@@ -620,11 +628,10 @@ if ($notes) {
     "notes folder: $notes"
   }
 }
-# the contract's copy for the merge queue (#387, the header)
-$cTo = "$(if ($State) { $sdir } else { "$root/coordinator" })/briefs/$("$Branch".Replace('/', '-'))-contract.md"
-if ($cCopy -and (Test-Path -LiteralPath (Split-Path -Parent $cTo) -PathType Container)) {
-  if ($DryRun) { "[dry-run] copy the contract to $cTo" }
-  else { try { [IO.File]::WriteAllBytes($cTo, $cCopy) } catch { Fail "cannot copy the contract to $cTo. Created: $made - clean it with cleanup-worker (-Worktree $wtFwd), or start again with the same branch" }; "contract copied for the merge queue: $cTo" }
+# the contract's copy, named above (#387, #745, the header)
+if ($cTo) {
+  if ($DryRun) { "[dry-run] $cDo $cTo" }
+  else { try { $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $cTo); [IO.File]::WriteAllBytes($cTo, $cCopy) } catch { Fail "cannot copy the contract to $cTo. Created: $made - clean it with cleanup-worker (-Worktree $wtFwd), or start again with the same branch" }; "$cDid $cTo" }
 }
 if ($notice) { $notice }
 if ($roleMsg) { $roleMsg }
@@ -639,7 +646,8 @@ if ($fr -in @('worker', 'lead', '')) {
     if ($bl[$i] -cnotmatch '^[ \t]*touches:') { continue }
     # a comment needs a blank before it (docs/c#.md is a path); blank and comment lines inside the list are skipped
     $s = (($bl[$i] -creplace '^[ \t]*touches:[ \t]*', '') -replace '[ \t]+#.*$', '') -replace '^#.*$', ''
-    if ($s.StartsWith('[')) { $raw = @(($s.Substring(1) -replace '\].*$', '') -split ',') }
+    # only the outer pair goes: [ ] inside an item stay (#747)
+    if ($s.StartsWith('[')) { $s = $s.Substring(1); if ($s.Split(']').Count -gt $s.Split('[').Count) { $s = $s -replace '\][^\]]*$', '' }; $raw = @($s -split ',') }
     elseif ($s -eq '') {
       for ($j = $i + 1; $j -lt $bl.Count; $j++) {
         if ($bl[$j] -match '^[ \t]*(#.*)?$') { continue }

@@ -584,6 +584,9 @@ done
 printf 'Do it.\ntouches: [docs/c#.md]   # the page\n' > "$tmp/brief-thash.md"
 STUB_HEADS="$(printf '31\tMERGEABLE\tCLEAN\t31-a\tdocs/c#.md')" check 0 "start: the conflict foresight, a # in a path" -- start "${B[@]}" --brief-file "$tmp/brief-thash.md"
 expect_in "foresight: TOUCHES #31: 31-a - docs/c#.md"
+printf 'Do it.\ntouches: [src/app/[id]/page.tsx, lib/b.ts]\n' > "$tmp/brief-tbr.md"   # #747: [ ] in a path does not end the inline list
+STUB_HEADS="$(printf '31\tMERGEABLE\tCLEAN\t31-a\tlib/b.ts\n32\tMERGEABLE\tCLEAN\t32-a\tsrc/app/[id]/page.tsx')" check 0 "start: the conflict foresight, [ ] in touches (#747)" -- start "${B[@]}" --brief-file "$tmp/brief-tbr.md"
+expect_in "foresight: TOUCHES #31: 31-a - lib/b.ts"; expect_in "foresight: TOUCHES #32: 32-a - src/app/[id]/page.tsx"
 # a brief with no touches takes them from --contract (#514); the brief's own come first
 STUB_HEADS="$(printf '31\tMERGEABLE\tCLEAN\t31-a\tsort.sh\tlib/b.ts')" check 0 "start: the conflict foresight from --contract (#514)" -- start "${B[@]}" --brief-file "$tmp/brief.md" --contract "$tmp/budget-time-ok.md"
 expect_in "foresight: TOUCHES #31: 31-a - sort.sh"; case "$LAST" in *"no touches"*) echo "FAIL (#514): --contract's touches not read"; fail=1 ;; esac
@@ -1272,6 +1275,15 @@ echo older > "$cbd/601-d-contract.md"; check 0 "copy: a dry run names it, writes
 for cbx in "601-g|coordinator/briefs"; do cbb="${cbx%%|*}"; cbc="${cbx#*|}/$cbb-contract.md"; cp "$tmp/cb.md" "$cbd/$cbb-contract.md"; cd "$cb" || exit 1; check 0 "copy: --contract named as the copy itself, $cbb" -- start --name "#601 worker: $cbb" "${CBW[@]}" --branch "$cbb" --contract "$cbc"; cd - >/dev/null || exit 1
   cmp -s "$tmp/cb.md" "$cbd/$cbb-contract.md" && grep -qxF "#601 worker: $cbb" "$STUB_LOG.names" || { echo "FAIL (copy, --contract named as the copy itself, $cbb): its bytes changed ($(wc -c < "$cbd/$cbb-contract.md") of $(wc -c < "$tmp/cb.md")), or claude was not started"; fail=1; }; done
 [ "$(git -C "$cb" rev-list --all --count)" = 1 ] || { echo "FAIL (copy): start-worker committed"; fail=1; }
+# #745: the launch text's line that says check-bounds names a contract file (absolute, `contract` in its name) that exists and check-bounds accepts: the queue's copy where <state>/briefs/ is, else one start-worker writes
+sed '/^touches:/d' "$tmp/cb.md" > "$tmp/c750.md"
+for x in "750-a|$cb" "750-b|$tmp/cb2"; do xb="${x%%|*}" xr="${x#*|}"; rm -f "$STUB_LOG.arg"
+  check 0 "#745: a start with --contract, $xb" -- start --name "#601 worker: $xb" --repo "$xr" "${CB[@]}" --brief-file "$tmp/brief.md" --branch "$xb" --contract "$tmp/c750.md"
+  p="$(tr -d '\r' < "$STUB_LOG.arg" | grep -F check-bounds | grep -oE '([A-Za-z]:)?[/\\][^ "`<>()]*contract[^ "`<>()/\\]*\.md' | head -n 1)"
+  [ -f "$p" ] || { echo "FAIL (#745 $xb): no line of the launch text with check-bounds names a contract file that exists: '$p'"; fail=1; continue; }
+  [ "$xb" = 750-b ] || case "$p" in *coordinator[/\\]briefs[/\\]750-a-contract.md) ;; *) echo "FAIL (#745 $xb): not the queue's copy: $p"; fail=1 ;; esac
+  n=$((n + 1)); o="$(cd "$xr" && if [ "$kind" = ps ]; then "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/check-bounds.ps1" "$p" main...HEAD; else bash "$core/scripts/check-bounds.sh" "$p" main...HEAD; fi 2>&1)" && case "$o" in *"check-bounds: OK"*) ;; *) false ;; esac || { echo "FAIL (#745 $xb): check-bounds does not accept $p:"; printf '%s\n' "$o" | sed 's/^/    /'; fail=1; }
+done
 
 # --- one coordinator, a second repository (#613, the header): the whole cycle from the first repository's state folder - the round gate, the contract's copy, the merge queue's bounds - in a repository with no coordinator/ ---
 st="$tmp/st1/coordinator" s2="$tmp/st2"; mkdir -p "$st/briefs"; git init -q --bare "$tmp/st2.git"; git init -q -b main "$s2"; git -C "$s2" config core.autocrlf false
