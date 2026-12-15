@@ -24,7 +24,7 @@ ignored files (secrets, the state folder; #263), which the guard now blocks. Nev
 `git switch`, `git reset`, `git stash` or `git restore` in a working copy (a verifier once moved the
 owner's working copy with `git checkout --detach`). When a project script turned a tracked file of your
 own worktree `skip-worktree` and rewrote it (`git ls-files -v` shows `S`, `git status` nothing), the allowed
-undo is: put it back as above (`git cat-file --filters HEAD:<path> > <path>`, #599), then `git update-index
+undo is: put it back as the scratch rule above (#599), then `git update-index
 --no-skip-worktree <path>`, then `git status --short <path>` prints nothing; never `git checkout`; if it
 does not, name the file in your report for the coordinator (#739). From a worktree session you cannot check
 that the owner's main checkout stayed untouched (`git -C <project root> status` is refused): name it as not checked; the coordinator runs it after you (#722). Scratch files go only under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp`, or the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612).
