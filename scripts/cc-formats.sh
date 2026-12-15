@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code's internal formats against the fields the core reads (#559; macOS / Linux; Windows: cc-formats.ps1 - the same
+# Claude Code's internal formats against the fields the core reads (#559; the implementation on every OS; cc-formats.ps1 is a thin shim over it - the same
 # line and codes, the table below read from this file): a moved or renamed field is a FAIL naming it and its readers.
 #   scripts/cc-formats.sh [--if-changed] [--transcript <file.jsonl>] [--payload <file.json>]
 # Reads `claude agents --json --all` (5 s at most), the last 2000 lines of the newest transcript <config>/projects/*/*.jsonl
@@ -72,7 +72,7 @@ if kill -0 "$pid" 2>/dev/null; then { kill -- "-$pid" || kill "$pid"; wait "$pid
 elif ! wait "$pid" || ! tr -d ' \t\r\n' < "$sd/agents.json" | grep -q '^\[.*\]$'; then bad="$bad; agents: claude agents --json --all printed no JSON list"; fi
 if [ -z "$tr" ]; then
   for f in $(ls -t "$cfg"/projects/*/*.jsonl 2>/dev/null | head -n 50); do
-    tail -n 2000 "$f" | grep -q '"role": *"assistant"' && { tr="$f"; break; }
+    grep -q '"role": *"assistant"' <<<"$(tail -n 2000 "$f")" && { tr="$f"; break; }   # no pipe into grep -q (#762)
   done
   [ -n "$tr" ] || bad="$bad; transcript: none under $cfg/projects holds an assistant message"
 fi
@@ -89,8 +89,8 @@ for fm in $fms; do
   t="$(text "$fm")"
   while read -r _ f fld when pat who; do
     [ "$f" = "$fm" ] || continue
-    [ "$when" = - ] || printf '%s\n' "$t" | grep -Eq -- "$when" || continue
-    n=$((n + 1)); printf '%s\n' "$t" | grep -Eq -- "$pat" || bad="$bad; $fm $fld (read by ${who//,/, })"
+    [ "$when" = - ] || grep -Eq -- "$when" <<<"$t" || continue
+    n=$((n + 1)); grep -Eq -- "$pat" <<<"$t" || bad="$bad; $fm $fld (read by ${who//,/, })"
   done < <(grep '^#F ' "$0")
 done
 if [ -n "$bad" ]; then echo "cc-formats: FAIL claude ${ver:-?}: ${bad#; }"; exit 1; fi

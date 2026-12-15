@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The forecast numbers from a run log (CORE §7a; macOS / Linux, no dependencies; Windows: run-stats.ps1).
+# The forecast numbers from a run log (CORE §7a; the implementation on every OS, no dependencies; run-stats.ps1 is a thin shim over it).
 #   scripts/run-stats.sh <RUNS.tsv>                                 per kind and model, over TASKS
 #   scripts/run-stats.sh <RUNS.tsv> --kind <kind> --model <model>   that pair's line only (a contract's estimate)
 #   scripts/run-stats.sh <RUNS.tsv> --per-run                       per kind, role and model, over single rows

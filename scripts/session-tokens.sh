@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What a Claude Code session used (macOS / Linux, no dependencies; Windows: session-tokens.ps1).
+# What a Claude Code session used (the implementation on every OS, no dependencies; session-tokens.ps1 is a thin shim over it).
 #   scripts/session-tokens.sh <session-id | id prefix | a subagent's agentId | transcript.jsonl>
 #   scripts/session-tokens.sh --since <UTC time 2026-10-05T17:00:00Z, or Unix seconds as resets_at>
 #                             every session on the account (all projects: the limits are per account)
