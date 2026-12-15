@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # #373: the CI shards keep every step, scripts/ci-times, a failing guard case keeps its stderr. Exit 1 if any check fails.
 #   tests/ci-times/run.sh sh                  # all three parts: the workflow, ci-times.sh, the guard set's fixture hook
-#   tests/ci-times/run.sh ps pwsh             # ci-times.ps1 only (or: ps powershell)
+#   (ci-times.ps1 is a shim over the .sh, #705: tests/check-shims/run.sh)
 #   tests/ci-times/run.sh parts sh            # #405, by hand, never a CI step (the worker and the verifier on the PR, a CI audit): workers and report-issue, the whole set and every part really run (or: parts ps pwsh, parts ps powershell): the counts; under sh the negative controls too
 # steps-main.txt: `<os> <shell> <step name>`, every step of check-core.yml on main at a4e608f but the checkout and the #need step. fixture-run-main.json:
 # cut from main's run 41584645981; fixture-run-shards.json: made up, a sharded run's shape. The access points, implemented as written:
@@ -44,7 +44,7 @@
 #    parts `- part <k>/3`, one command each with no RI_PART (`bash tests/report-issue/run.sh sh`, `... ps powershell`, `... ps pwsh`). The #need citimes line holds ^tests/workers/ ^tests/report-issue/ (the lists read them).
 set -u
 [ $# -gt 0 ] || { sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 2; }; kind="$1"; shift; PS=("$@")
-case "$kind" in sh) ;; ps) [ ${#PS[@]} -gt 0 ] || { echo "ps needs powershell or pwsh" >&2; exit 2; } ;; parts) case "${PS[*]:-}" in sh|"ps powershell"|"ps pwsh") ;; *) echo "parts needs: sh, ps powershell or ps pwsh" >&2; exit 2 ;; esac ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
+case "$kind" in sh) ;; parts) case "${PS[*]:-}" in sh|"ps powershell"|"ps pwsh") ;; *) echo "parts needs: sh, ps powershell or ps pwsh" >&2; exit 2 ;; esac ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fail=0; bad() { echo "FAIL ($1) $2"; fail=1; }; m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 check_wf() {   # check_wf <workflow>: one line per thing wrong, none when right
@@ -168,13 +168,13 @@ if [ "$kind" = parts ]; then   # #405: nothing lost, not vacuous: the whole set 
     fi; echo "controls $v: $((SECONDS - t0)) s"; done
   [ "$fail" = 0 ] && echo "ci-times (parts ${PS[*]}): all pass" || echo "ci-times (parts ${PS[*]}): FAILURES"; exit "$fail"
 fi
-ct() { if [ "$kind" = ps ]; then "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$(m "$core")/scripts/ci-times.ps1" "$@"; else bash "$core/scripts/ci-times.sh" "$@"; fi; }
+ct() { bash "$core/scripts/ci-times.sh" "$@"; }
 same() {   # same <what> <expected exit> <expected output, or -> <arguments>
   local what="$1" rc="$2" want="$3" out got; shift 3; out="$(ct "$@" 2>&1)"; got=$?; out="$(printf '%s' "$out" | tr -d '\r')"
   [ "$got" = "$rc" ] || bad ci-times "$what: expected exit $rc, got $got: $(printf '%s' "$out" | head -n 3)"
   [ "$want" = - ] || [ "$out" = "$want" ] || { bad ci-times "$what: the output differs:"; printf '%s\n' "--- expected" "$want" "--- got" "$out"; }
 }
-script="$core/scripts/ci-times.sh"; [ "$kind" = ps ] && script="$core/scripts/ci-times.ps1"
+script="$core/scripts/ci-times.sh"
 if [ ! -f "$script" ]; then bad ci-times "no $script"
 else
   e() { tr -d '\r' < "$here/fixture-expected-$1.txt"; }; real="$(e real)"; shards="$(e shards)"; over="$shards"$'\n'"$(e over)"; r="$(m "$here/fixture-run-main.json")"; s="$(m "$here/fixture-run-shards.json")"; b="$(m "$here/fixture-baseline.tsv")"
@@ -182,7 +182,6 @@ else
   awk '{ gsub(/,"/, ",\r\n  \""); print }' "$here/fixture-run-main.json" > "$tmp/pretty.json"; same "other line ends and spacing" 0 "$real" "$(m "$tmp/pretty.json")"
   same "--baseline: a line per step over, none at the line, exit 0" 0 "$over" --baseline "$b" "$s"; same "the same, the run first" 0 "$over" "$s" --baseline "$b"
   mkdir "$tmp/bin"; printf '%s\n' '#!/usr/bin/env bash' '[ "$*" = "run view 123 --json jobs" ] || exit 1' 'cat "$CT_RUN"' > "$tmp/bin/gh"; chmod +x "$tmp/bin/gh"
-  printf '%s\n' "& bash (Join-Path \$PSScriptRoot 'gh') @args" 'exit $LASTEXITCODE' > "$tmp/bin/gh.ps1"
   oldpath="$PATH"; export PATH="$tmp/bin:$PATH" CT_RUN="$here/fixture-run-main.json"; same "a run id, through gh" 0 "$real" 123; same "gh failing" 1 "ci-times: cannot read 999" 999; PATH="$oldpath"
   same "a missing file" 1 "ci-times: cannot read no-such-file.json" no-such-file.json; same "a missing baseline" 1 "ci-times: cannot read no-such-file.tsv" --baseline no-such-file.tsv "$s"
   jr="$(m "$here/fixture-run-jobs.json")"; jb="$(m "$here/fixture-baseline-jobs.tsv")"; jobs="$(e jobs)"   # #580: --jobs <regex>, a group per job name, spaces made _, by first appearance

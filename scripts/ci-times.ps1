@@ -1,70 +1,41 @@
-# Seconds per step per OS of a check-core run (#373; Windows PowerShell 5.1 and pwsh; macOS / Linux: ci-times.sh - the same lines and codes).
-#   scripts/ci-times.ps1 [--baseline <file>] [--jobs <regex>] <run id | file>     the JSON of `gh run view <id> --json jobs`, or a file holding it
-# Lines: `wall <s>` (the latest job's end - the earliest job's start), `total <os> <s>` (the sum of its counted steps), `shard <name> <s>` (#555:
-# a `shard-<os> (<name>)` job's end - its start, by OS, then by appearance; none for a job not finished),
-# `step <os> <s> <name>` (a step completed and not skipped; the shards of an OS summed, by first appearance); with
-# --baseline `over <os> <s> <limit> <name>` for a step over max(floor(b * 1.3), b + 60) of its line `<os><TAB><b><TAB><name>`
-# (# lines ignored). A job counts when named `shard-<os> (...)`, or `check (<os>-latest)` when the run has no shard-<os>
-# job; every job counts for wall. Exit 0 (also with over lines), 2 usage, 1 `ci-times: cannot read <what>` (a missing
-# run or baseline, gh failing). --jobs <regex> (#580; ERE, case-sensitive, no lookaround or backreferences): a job counts when
-# its name matches, its group (where <os> stands, also in the baseline) the name with each space made _, groups by first
-# appearance, no shard lines; none matching: the wall line and `ci-times: no job matches <regex>`, exit 0.
+# ci-times.ps1 - a thin shim over ci-times.sh beside it (#705): seconds per step per OS of a check-core run; the rules,
+# usage, output and exit codes live in ci-times.sh; read its header. This runs it in Git Bash (Windows; bash on PATH under
+# pwsh on macOS / Linux) in the caller's current folder with its arguments as given.
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-times.ps1 [--baseline <file>] [--jobs <regex>] <run id | file>
+# Its stdout comes back as UTF-8 text lines, its stderr as lines on stderr, its exit code as this script's; its stdin is
+# empty; the console encoding is restored. No bash found (WSL's bash.exe is never taken): one line and exit 2.
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
-function Usage { (Get-Content -LiteralPath $PSCommandPath)[1..2] -replace '^# ?', '' | ForEach-Object { [Console]::Error.WriteLine($_) }; exit 2 }
-$base = ''; $run = ''; $jset = $false; $jre = ''; $a = @($Rest | Where-Object { $null -ne $_ })
-for ($i = 0; $i -lt $a.Count; $i++) {
-  if ($a[$i] -eq '--baseline') { if ($i + 1 -ge $a.Count) { Usage }; $base = $a[$i + 1]; $i++ }
-  elseif ($a[$i] -eq '--jobs') { if ($i + 1 -ge $a.Count -or $jset) { Usage }; $jset = $true; $jre = $a[$i + 1]; $i++ }
-  elseif ($a[$i] -like '-*') { Usage } elseif ($run -ne '') { Usage } else { $run = $a[$i] }
+$name = 'ci-times'; $a = @($Rest | Where-Object { $null -ne $_ })
+# Git Bash: Claude Code's own setting, else the one beside git, else bash on PATH (as safety-guard.ps1 finds it)
+$cand = @(); if ($env:CLAUDE_CODE_GIT_BASH_PATH) { $cand += $env:CLAUDE_CODE_GIT_BASH_PATH }
+if ($env:OS -eq 'Windows_NT') { foreach ($g in @(Get-Command git -CommandType Application -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })) {
+  $cand += (Join-Path (Split-Path $g) '..\bin\bash.exe'), (Join-Path (Split-Path $g) '..\..\bin\bash.exe') } }
+$cand += @(Get-Command bash -CommandType Application -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
+$bash = $null
+foreach ($b in $cand) {
+  if (-not $b -or -not (Test-Path -LiteralPath $b -PathType Leaf)) { continue }
+  if ($env:OS -eq 'Windows_NT' -and $b -match '\\(system32|sysnative|WindowsApps)\\bash\.exe$') { continue }
+  $bash = [IO.Path]::GetFullPath($b); break
 }
-if ($run -eq '') { Usage }
-if ($run -match '^[0-9]+$') {
-  try { $raw = (& gh run view $run --json jobs 2>$null) -join "`n" } catch { $raw = '' }
-  if ($LASTEXITCODE -ne 0 -or -not $raw) { "ci-times: cannot read $run"; exit 1 }
-} elseif (Test-Path -LiteralPath $run -PathType Leaf) { $raw = [IO.File]::ReadAllText((Convert-Path -LiteralPath $run)) } else { "ci-times: cannot read $run"; exit 1 }
-if ($base -ne '' -and -not (Test-Path -LiteralPath $base -PathType Leaf)) { "ci-times: cannot read $base"; exit 1 }
-# a time stays a string (pwsh would read an ISO date as a local DateTime): its T becomes a space, read below as UTC
-$raw = $raw -replace '"(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)[^"]*"', '"$1 $2"'
-try { $d = $raw | ConvertFrom-Json } catch { "ci-times: cannot read $run"; exit 1 }
-function Sec($t) {   # "YYYY-MM-DD HH:MM:SS" as UTC seconds; $null when not set (0001-01-01) or absent
-  if ("$t" -eq '' -or "$t" -like '0001-*') { return $null }
-  $p = [datetime]::ParseExact("$t", 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal')
-  return [int64]($p - [datetime]::new(1970, 1, 1)).TotalSeconds
+if (-not $bash) { "${name}: no bash found to run $name.sh - install Git for Windows (Git Bash), or set CLAUDE_CODE_GIT_BASH_PATH"; exit 2 }
+$psi = New-Object Diagnostics.ProcessStartInfo; $psi.FileName = $bash
+# every argument quoted (Git Bash expands an unquoted * or ?), a quote and the backslashes before it escaped
+$psi.Arguments = (@((Join-Path $PSScriptRoot "$name.sh").Replace('\', '/')) + $a | ForEach-Object { '"' + (("$_" -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' }) -join ' '
+$psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardInput = $true
+$psi.StandardOutputEncoding = New-Object Text.UTF8Encoding $false; $psi.StandardErrorEncoding = $psi.StandardOutputEncoding
+$psi.WorkingDirectory = (Get-Location -PSProvider FileSystem).ProviderPath
+if ($env:OS -eq 'Windows_NT') {   # the .sh runs sed, awk and the like: Git's usr\bin on the child's PATH
+  foreach ($d in @((Split-Path $bash), (Join-Path (Split-Path (Split-Path $bash)) 'usr\bin'))) {
+    if (Test-Path -LiteralPath $d -PathType Container) { $psi.EnvironmentVariables['PATH'] = $d + [IO.Path]::PathSeparator + $psi.EnvironmentVariables['PATH'] } }
 }
-$jobs = @($d.jobs); $shard = @{}; $jos = @{}; $kind = @{}; $first = $null; $last = $null; $G = New-Object Collections.Generic.List[string]
-for ($i = 0; $i -lt $jobs.Count; $i++) { $j = $jobs[$i]; $jos[$i] = ''; $kind[$i] = ''
-  if ($jset) { if ("$($j.name)" -cmatch $jre) { $jos[$i] = "$($j.name)".Replace(' ', '_'); $kind[$i] = 'job'; if (-not $G.Contains($jos[$i])) { $G.Add($jos[$i]) } } }
-  elseif ("$($j.name)" -match '^shard-(ubuntu|macos|windows) ') { $jos[$i] = $Matches[1]; $kind[$i] = 'shard'; $shard[$Matches[1]] = 1 }
-  elseif ("$($j.name)" -match '^check \((ubuntu|macos|windows)-latest\)$') { $jos[$i] = $Matches[1]; $kind[$i] = 'check' }
-  $s = Sec $j.startedAt; $e = Sec $j.completedAt
-  if ($null -ne $s -and ($null -eq $first -or $s -lt $first)) { $first = $s }
-  if ($null -ne $e -and ($null -eq $last -or $e -gt $last)) { $last = $e }
-}
-$sum = @{}; $ord = @{}; $tot = @{}; $counted = @{}
-for ($i = 0; $i -lt $jobs.Count; $i++) { $o = $jos[$i]
-  if ($o -eq '' -or ($kind[$i] -eq 'check' -and $shard.ContainsKey($o))) { continue }
-  $counted[$o] = 1; if (-not $ord.ContainsKey($o)) { $ord[$o] = New-Object Collections.Generic.List[string] }
-  foreach ($st in @($jobs[$i].steps)) {
-    if ($null -eq $st -or "$($st.status)" -ne 'completed' -or "$($st.conclusion)" -eq 'skipped') { continue }
-    $s = Sec $st.startedAt; $e = Sec $st.completedAt; if ($null -eq $s -or $null -eq $e) { continue }
-    $key = "$o`t$($st.name)"; if (-not $sum.ContainsKey($key)) { $sum[$key] = [int64]0; $ord[$o].Add("$($st.name)") }
-    $sum[$key] += $e - $s; $tot[$o] = [int64]$tot[$o] + ($e - $s)
-  }
-}
-$bl = @{}
-if ($base -ne '') { foreach ($l in [IO.File]::ReadAllLines((Convert-Path -LiteralPath $base))) {
-  if ($l -match '^#') { continue }; $f = $l.Split("`t"); if ($f.Count -ge 3 -and $f[1] -match '^[0-9]+$') { $bl["$($f[0])`t$($f[2])"] = [int64]$f[1] } } }
-$out = New-Object Collections.Generic.List[string]; $L = 'ubuntu', 'macos', 'windows'; if ($jset) { $L = $G }
-if ($null -ne $first -and $null -ne $last) { $out.Add("wall $($last - $first)") }
-if ($jset -and $G.Count -eq 0) { $out.Add("ci-times: no job matches $jre") }
-foreach ($o in $L) { if ($counted.ContainsKey($o)) { $out.Add("total $o $([int64]$tot[$o])") } }
-foreach ($o in $L) { for ($i = 0; $i -lt $jobs.Count; $i++) { if ($kind[$i] -ne 'shard' -or $jos[$i] -ne $o) { continue }
-  $s = Sec $jobs[$i].startedAt; $e = Sec $jobs[$i].completedAt; $nm = "$($jobs[$i].name)" -replace '^[^(]*\(', '' -replace '\)$', ''
-  if ($null -ne $s -and $null -ne $e) { $out.Add("shard $nm $($e - $s)") } } }
-foreach ($o in $L) { if ($ord.ContainsKey($o)) { foreach ($nm in $ord[$o]) { $out.Add("step $o $($sum["$o`t$nm"]) $nm") } } }
-foreach ($o in $L) { if (-not $ord.ContainsKey($o)) { continue }
-  foreach ($nm in $ord[$o]) { $key = "$o`t$nm"; if (-not $bl.ContainsKey($key)) { continue }
-    $b = $bl[$key]; $lim = [int64][math]::Floor($b * 13 / 10); if ($b + 60 -gt $lim) { $lim = $b + 60 }
-    if ($sum[$key] -gt $lim) { $out.Add("over $o $($sum[$key]) $lim $nm") } } }
-$out | ForEach-Object { $_ }
-exit 0
+# this script's own output is written as UTF-8 whatever the console's code page; the caller's comes back on every way out
+$enc0 = $null; try { $enc0 = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
+try {
+  try { $p = [Diagnostics.Process]::Start($psi) } catch { "${name}: $bash did not start: $($_.Exception.Message)"; exit 2 }
+  $te = $p.StandardError.ReadToEndAsync()
+  try { $p.StandardInput.Close() } catch { }
+  while ($null -ne ($l = $p.StandardOutput.ReadLine())) { $l }
+  $p.WaitForExit(); $e = $te.Result
+  if ($e) { foreach ($l in (($e -replace '\r?\n\z', '') -split '\r?\n')) { [Console]::Error.WriteLine($l) } }
+  exit $p.ExitCode
+} finally { if ($enc0) { try { [Console]::OutputEncoding = $enc0 } catch { } } }

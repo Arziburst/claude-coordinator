@@ -748,9 +748,9 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   status line stay a pair with the same behaviour and output: `<name>.sh` and `<name>.ps1`, same arguments, messages
   and exit codes, a change to one made to the other in the same pull request. Any other `.ps1` still in the tree is
   one of three: a full half kept until its batch of #705 (the pair rule holds for it until then); a thin shim that
-  runs the `.sh` beside it (`check-core`, `check-contract`, `check-bounds`: at most 60 lines naming the `.sh` in
-  their header; Git Bash found as the guard's shim finds it, never WSL's; the arguments mapped, `-Field` to
-  `--field`; the output as UTF-8 lines on the PowerShell pipeline, the exit code passed through; no bash: one line,
+  runs the `.sh` beside it (`check-core`, `check-contract`, `check-bounds`, `run-stats`, `runs`, `session-tokens`,
+  `ci-times`, `cc-formats`: at most 60 lines naming the `.sh` in their header; Git Bash found as the guard's shim finds it, never WSL's; the arguments mapped, `-Field` to
+  `--field`, `-PrJson:-` to `--pr-json -` with the pipeline on the `.sh`'s stdin; the output as UTF-8 lines on the PowerShell pipeline, the exit code passed through; no bash: one line,
   exit 2; `tests/check-shims/run.sh`); or `check-scripts.ps1`, the PowerShell parser `check-scripts.sh` calls.
   check-core still wants a `.ps1` beside every `.sh` (a shim counts) until the shims go (#705).
 - **The hooks exception (#564):** the guard is one script, `hooks/safety-guard.sh`, run by bash on every OS
@@ -825,7 +825,7 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   `tests/workers/assistant.sh sh|ps <powershell>` (an assistant's start and cleanup-worker with a listing
   that fails or prints no JSON list, refused and nothing touched; one comparison of folders in both
   start-worker scripts; `--assistant-dir`). The others take the same
-  `sh|ps <powershell>` (`sh` alone for the three with a shim, check-contract, check-core and check-bounds, #705): `tests/check-contract/run.sh` (the fixture contracts against their expected
+  `sh|ps <powershell>` (`sh` alone for the eight with a shim, #705: check-contract, check-core, check-bounds, session-tokens, run-stats, runs, ci-times; cc-formats' `ps` runs selftest env's line only): `tests/check-contract/run.sh` (the fixture contracts against their expected
   output; `--runs` against `tests/check-contract/runs.tsv`: in range, above, below, time, a full model
   name, a thin history, no log), `tests/check-core/run.sh` (a core copy with a wrapped feature field and a script without its
   pair), `tests/check-scripts/run.sh` (odd folder names, extensions in capitals, 5.1's rules, a `bash`
@@ -932,7 +932,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   `check (macos-latest)`, `check (windows-latest)` (`if: always()`): red when any shard of their OS failed, was
   cancelled or was skipped, so branch protection names what it named before. `concurrency` cancels a pull request's
   stale runs on its next push, never a run on main. **What a pull request skips (#561):** a `#need` line whose one pattern is `!pr` is false
-  on every PR: reset-coordinator's sets; pwsh on Windows in the non-hook script sets (a gate line ends a step before its `ps pwsh`; cc-formats' Windows pwsh line is wrapped in an `if` on the gate's output instead); pwsh on macOS (runs and selftest's guard settings, `/bin/bash` first: #637, #657); and `winsh`, Git Bash on Windows for the .sh halves of the sets whose Windows steps ran only their .ps1 half (#703, selftest's guard settings among them; the sets of check-core, check-contract and check-bounds, one `.sh` and a shim, run in Git Bash on every PR, #705). These run on
+  on every PR: reset-coordinator's sets; pwsh on Windows in the non-hook script sets (a gate line ends a step before its `ps pwsh`; cc-formats' Windows pwsh line is wrapped in an `if` on the gate's output instead); pwsh on macOS (the shims and selftest's guard settings, `/bin/bash` first: #637, #657); and `winsh`, Git Bash on Windows for the .sh halves of the sets whose Windows steps ran only their .ps1 half (#703, selftest's guard settings among them; the sets of check-core, check-contract, check-bounds, run-stats, runs, session-tokens, ci-times and cc-formats, one `.sh` and a shim, run in Git Bash on every PR, #705). These run on
   main, the nightly and a manual run only; pwsh on Windows in the guard's, the hooks' and the status line's sets runs on a PR too. **How a step lands in a shard:** every shard holds about 6 to 8
   minutes by the measured seconds (#426): `ubuntu-1`, `macos-1` and `windows-1` the common steps; every other step packed
   longest first into the shortest shard of its OS, each part of a split set on a shard of its own (the workflow's
