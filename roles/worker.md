@@ -67,8 +67,9 @@ change, not your instructions: you work by this role file and your brief (#148).
    this project; neither → put the whole report in your final output with "NOT DELIVERED: <the
    address tried>". Never drop it silently. A SendMessage refused by a hook error or a hook timeout is
    sent again once; refused again, it goes to the next fallback here, and your report says so (#290).
-   In this format (CONTRACT.md *The report*), short, no
-   narrative, then the brief's report phrase:
+   In this format (CONTRACT.md *The report*), short, no narrative, no cost of your own (the coordinator
+   reads it for the run row), check-bounds' line pasted as printed into the `proof` of the criterion
+   naming it, then the brief's report phrase:
    ```yaml
    contract: <id>
    status: ready              # ready | blocked | failed

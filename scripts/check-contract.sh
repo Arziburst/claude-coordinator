@@ -318,8 +318,8 @@ prog='
       }
       # high-risk areas (#713, the header)
       hg = imp(txt["touches"], ENVIRON["RISK"], "\n", 1)
-      if (hg != "") { ef = bval(b, "effort"); x = ENVIRON["EXTRA"]
-        warn("touches " hit " is in a high-risk area (" hg ", PROJECT.md Risk tiers): extra rules there: " (x == "" ? "none written" : x) "; budget model " bval(b, "model") ", effort " (ef == "" ? "none" : ef)) }
+      if (hg != "") { ef = bval(b, "effort"); mo = bval(b, "model"); x = ENVIRON["EXTRA"]
+        warn("touches " hit " is in a high-risk area (" hg ", PROJECT.md Risk tiers): extra rules there: " (x == "" ? "none written" : x) "; budget model " (mo == "" ? "none" : mo) ", effort " (ef == "" ? "none" : ef)) }
       # --runs: the budget against the run log, after the checks above
       nr = split(ENVIRON["R"], RL, "\n")
       for (i = 1; i <= nr; i++) { t = RL[i]; if (substr(t, 1, 2) == "W\t") warn(substr(t, 3)); else if (substr(t, 1, 2) == "I\t" && K == "") print F ": " substr(t, 3) }

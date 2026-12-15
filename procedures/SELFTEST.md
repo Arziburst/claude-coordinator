@@ -306,6 +306,10 @@ with the sandbox's `main` as the base. No `prepare` runs there, so `st1` is made
 worktree add -b selftest/<c>/st1 <dir>/repo/.claude/worktrees/selftest/<c>/st1 main`, then `git -C <dir>/repo
 push -u origin selftest/<c>/st1`.
 
+- **Step 4's workers cannot SendMessage the coordinator here** (the guard's cross-project rule: their folder is the
+  sandbox repository, the coordinator's is not): each follows roles/worker.md step 5 (one retry, then "NOT
+  DELIVERED" in its final output) and ends its turn (BLOCKED, #719). The coordinator reads that final output from
+  the worker's transcript and does not wait for a message.
 - **Step 6 keeps the sandbox by default:** `selftest clean --sandbox <dir> --keep`. It refuses as a
   full clean does — a worktree not clean, a branch not merged into the repo's main (in the repo, or
   on the origin: both are deleted), a self-test session still listed → FAIL, the sandbox kept for
