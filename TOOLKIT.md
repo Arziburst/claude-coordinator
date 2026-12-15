@@ -178,7 +178,9 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   (`sessionId` in `claude agents --json` — a stopped session is listed only with `--all`), then stop it
   by its **short** id: `claude stop <id>` (`id` in the same listing; stop and rm refuse the full id,
   *Workers*). **The stop and the resume are two calls:** between them `claude agents --json --all` is read until the row
-  has no `status`. Resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
+  has no `status` — read again in later turns, or in one `run_in_background` loop, for about two minutes (never a
+  foreground sleep); a status that stays means the session is alive: a SendMessage, never a resume, and the owner told
+  if it does not answer. Resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
   untrusted one is refused: "Workspace not trusted"): the same id,
   worktree, name, model, permission mode, settings (the guard) and history — its watch-list line stays
   (the watcher started again if it ended), a subscription is renewed (SendMessage `notify_when_idle`) only
@@ -193,7 +195,9 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   with one. `started a copy`, only `backgrounded · <id>`, or, for a session started with `--settings`, a `woke` line
   without it: stop it at once by the short id it printed, read in its transcript what it did, tell the owner, and never
   resume that one (the copy, or the session that lost its guard) again — its round is a fresh session through start-worker
-  (an assistant: coord-assistant's fresh start). After `started a copy` read the original's row too: it may still be alive
+  (an assistant: coord-assistant's fresh start). The stopped one gets its run row (`runs add`, result `dropped`; refused
+  because a copy's transcript repeats the original's history and so its start → no row is forced: its cost goes into the
+  journal line and the task's report), then is removed with `claude rm` by the short id it printed. After `started a copy` read the original's row too: it may still be alive
   on the same branch — with a `status` it gets a SendMessage, never a second session beside it. Measured (#741; macOS, 2.1.335):
   stopped and resumed flagless woke with everything (5 of 5; Windows, 2.1.332, #708: too); removed with `claude rm` first (1 probe) it printed only
   `backgrounded`, `respawnFlags` `[]`, no guard (Windows, 2.1.335: a stop and resume in one command printed `started a
@@ -393,7 +397,7 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   coordinator\core\scripts\watch-sessions.ps1 -List coordinator\watch.txt`), with `run_in_background`.
   It polls `claude agents --json --all` every `--interval` seconds (default 120), reads the list again
   on every poll, prints nothing while every listed session is at work and its transcript moves (LONG, below), and ends with one line per
-  finding: `STOPPED <id> <name>`, `GONE <id or name as listed>`, `QUIET <id> <name> <minutes>`, `LONG <id> <name> <minutes>`, `BLOCKED <id> <name>` (state `blocked`, any status but `busy`: on the first poll, once per stretch, the stretch kept in `<temp>/watch-sessions-blocked/<sessionId>` until the session is seen at work, then quiet; #574)
+  finding: `STOPPED <id> <name>`, `GONE <id or name as listed>`, `QUIET <id> <name> <minutes>`, `LONG <id> <name> <minutes>`, `BLOCKED <id> <name>` (state `blocked`, any status but `busy`: on the first poll, once per stretch, the stretch kept in `<temp>/watch-sessions-blocked/<sessionId>` until the session is seen at work, then quiet; #574; a finished turn's question marks it too, #719)
   (exit 0); `EMPTY` when the list is missing or holds no session (exit 0 — with nothing to watch it does
   not run); `ERROR <first line>` when `claude agents` failed on two polls in a row (exit 1) — a call
   past `--agents-timeout` (default 60 s) is a failed poll: the watcher kills only the listing process
@@ -410,7 +414,7 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   `waiting` — a permission prompt or a limit) = quiet: QUIET after `--quiet-minutes` (default 20),
   counted by the watcher from the first poll that saw it quiet and started again after a poll that saw
   it at work. `blocked` with any status but `busy` is BLOCKED at once (#574), once per stretch, QUIET
-  only afterwards. A list line is the session's short id (`id` in the listing) or its whole name, with an
+  only afterwards; a push only for a real prompt or a stuck tool call, never for a question the coordinator answers. A list line is the session's short id (`id` in the listing) or its whole name, with an
   optional limit of its own at its end, ` @<n>` minutes (a lead waiting for its workers: `<id> @120`);
   a UTF-8 BOM, blank lines and comments (`# …`, a `#` followed by a blank or the line's end) are
   skipped, `#12 worker: Fix` is a name. The only files it writes, all temp: `watch-sessions-long/<sessionId>` (LONG's last time), `watch-sessions-blocked/<sessionId>` (BLOCKED's stretch) and the listing's output, in a fresh
