@@ -4,11 +4,12 @@
 # removes it; a run removes several and its one FAIL line must name each, nothing more), all present (one PASS line,
 # nothing written outside the scratch folder), --if-changed against the stub's `claude --version`, a listing that never
 # answers (5 s), no status line (the payload part one SKIP line), and the line of selftest env.
-#   tests/cc-formats/run.sh sh                  # cc-formats.sh, selftest.sh
-#   tests/cc-formats/run.sh ps pwsh             # cc-formats.ps1, selftest.ps1 (or: ps powershell)
+#   tests/cc-formats/run.sh sh                  # cc-formats.sh, selftest.sh (Git Bash on Windows)
+#   tests/cc-formats/run.sh ps pwsh             # selftest.ps1 env's line only (or: ps powershell); cc-formats.ps1 is a shim
+#                                               # over the .sh (#705): tests/check-shims/run.sh
 # Exit 1 if any check fails.
 set -u
-[ $# -gt 0 ] || { sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2; }
 kind="$1"; shift; PS=("$@")
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -r "$tmp"' EXIT
@@ -23,12 +24,7 @@ command -v cygpath >/dev/null 2>&1 && printf '%s\n' "& bash (Join-Path \$PSScrip
 chmod +x "$bin/claude"; export PATH="$bin:$PATH"
 fails=0; bad() { echo "FAIL: $1 - exit $rc: $out"; fails=$((fails + 1)); }
 # cc [args]: the probe of this shell, its output (no CR) in $out, its exit code in $rc
-cc() {
-  if [ "$kind" = sh ]; then out="$(bash "$core/scripts/cc-formats.sh" "$@" 2>&1)"; rc=$?
-  else local a=() x; for x in "$@"; do case "$x" in --if-changed) x=-IfChanged ;; --payload) x=-Payload ;; esac; a+=("$x"); done
-    out="$("${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/cc-formats.ps1" ${a[@]+"${a[@]}"} 2>&1)"; rc=$?; fi
-  out="${out//$'\r'/}"
-}
+cc() { out="$(bash "$core/scripts/cc-formats.sh" "$@" 2>&1)"; rc=$?; out="${out//$'\r'/}"; }
 setup() { rm -rf "$tmp/cfg" "$STUB_DIR"; mkdir -p "$tmp/cfg/projects/p" "$tmp/cfg/coordinator" "$STUB_DIR"
   cp "$here/transcript.jsonl" "$tmp/cfg/projects/p/s.jsonl"; cp "$here/statusline.json" "$tmp/cfg/coordinator/"
   cp "$here/agents.json" "$here/hook.json" "$STUB_DIR/"; echo 2.1.300 > "$STUB_DIR/version"; }
@@ -88,6 +84,7 @@ named() { local body="${out#cc-formats: FAIL claude $2: }" e k=${#want[@]}; [ -z
   for e in "${want[@]}"; do case "; $body" in *"; $e"*) ;; *) bad "run $1: ${e% (read by } not named" ;; esac; done
   [ -z "${3:-}" ] || case "; $body;" in *"; $3;"*) ;; *) bad "run $1: '$3' not named" ;; esac; }
 
+if [ "$kind" = ps ]; then setup; else   # ps: selftest.ps1 env's line only, below
 # hang: a listing that never answers (its stub's child sleeps on), the payload's fields removed
 setup; : > "$STUB_DIR/hang"; remove hang; s=$SECONDS; cc; named hang 2.1.300 "agents: claude agents --json --all did not answer in 5 s"
 # the behaviour is the check (that line, exit 1, the child below): a probe without its limit waits the stub's 30 s out and
@@ -119,6 +116,7 @@ echo 2.1.301 > "$STUB_DIR/version"; remove new; cc --if-changed; named new 2.1.3
 cp "$here/transcript.jsonl" "$tmp/cfg/projects/p/s.jsonl"; cp "$here/statusline.json" "$tmp/cfg/coordinator/"; cc --if-changed
 [ "$rc" = 0 ] && [ "$out" = "cc-formats: PASS claude 2.1.301, 37 fields" ] || bad "--if-changed on a new version: the PASS"
 [ "$(cat "$tmp/cfg/coordinator/cc-formats/version")" = 2.1.301 ] || bad "the new version recorded"
+fi
 # selftest env on a new version: the probe's one line (gh may be absent here: its lines are not checked)
 echo 2.1.302 > "$STUB_DIR/version"
 if [ "$kind" = sh ]; then out="$(bash "$core/scripts/selftest.sh" env 2>&1)"

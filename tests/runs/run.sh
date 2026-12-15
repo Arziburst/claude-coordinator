@@ -7,9 +7,8 @@
 # session and a logged one never listed; a worktree outside the root listed; --since; ALL LOGGED; a failed
 # listing), reading only. Fixture transcripts in a temporary config folder (CLAUDE_CONFIG_DIR, never the
 # real ~/.claude) and a stub `claude` first on PATH (the real claude is never called).
-#   tests/runs/run.sh sh                 # scripts/runs.sh, with the bash running this file
-#   tests/runs/run.sh ps pwsh            # scripts/runs.ps1 (or: ps powershell)
-# Exit 1 if any case fails.
+#   tests/runs/run.sh sh                 # scripts/runs.sh, with the bash running this file (Git Bash on Windows)
+# Exit 1 if any case fails. runs.ps1 is a shim over the .sh (#705): tests/check-shims/run.sh.
 #
 # Access points the script implements as written here (#332):
 #   runs.sh  add --log <RUNS.tsv> --session <id> --task <n> --role <role> --kind <kind> --model <m>
@@ -46,7 +45,7 @@
 #     start date is that date or later. Output: `MISSING <id> <name> <start>` per session, exit 0; none:
 #     `ALL LOGGED`, exit 0; claude failing: exit 1, never ALL LOGGED. It writes nothing.
 set -u
-[ $# -gt 0 ] || { sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2; }
 kind="$1"; shift
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -65,30 +64,12 @@ printf '%s\n' "$*" >> "$STUB_D/log"
 [ "$*" = "agents --json --all" ] || { echo "stub: unexpected call: $*" >&2; exit 3; }
 cat "$STUB_D/agents.json"
 EOF
-# PowerShell finds claude.ps1 first on Windows; it hands the arguments to the bash stub
-cat > "$bin/claude.ps1" <<'EOF'
-& bash (Join-Path $PSScriptRoot 'claude') @args
-exit $LASTEXITCODE
-EOF
 chmod +x "$bin/claude"
 export PATH="$bin:$PATH"
 [ "$(command -v claude)" = "$bin/claude" ] || { echo "FAIL: the stub claude is not first on PATH ($(command -v claude))"; exit 1; }
 export STUB_D="$tmp/stub"; mkdir -p "$STUB_D"
 
-case "$kind" in
-  sh) runs() { bash "$core/scripts/runs.sh" "$@"; } ;;
-  ps) ps="${1:-pwsh}"
-      runs() { local a=("$1"); shift
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            --estimate-time) a+=("-EstimateTime:$2"); shift 2 ;;
-            --*) local o="${1#--}"; a+=("-$(printf '%s' "${o:0:1}" | tr a-z A-Z)${o:1}:$2"); shift 2 ;;
-            *) a+=("$1"); shift ;;
-          esac
-        done
-        "$ps" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/runs.ps1" "${a[@]}"; } ;;
-  *) echo "unknown kind: $kind" >&2; exit 2 ;;
-esac
+runs() { bash "$core/scripts/runs.sh" "$@"; }
 
 # ---- fixtures ----
 # tx <folder> <sessionId> <cwd> <t1> <t2> <t3> <cost>: a transcript of three assistant messages at those
@@ -440,7 +421,7 @@ run add --log "$L" --session $W1S "${A[@]}" --result rework; code 2; has "'rewor
 fresh "add --findings under a header naming the column: by the header"; printf '%s\tfix_now\tmachine\n' "$H" > "$L"
 run add --log "$L" --in 12 --tokens 1 --findings "$F" "${V[@]}"; code 0; [ "$(f "$L" 16)" = "$F" ] && [ "$(lastline "$L" | awk -F'\t' '{ print NF }')" = 17 ] && ok || bad "by header: $(lastline "$L")"
 fresh "run-stats: old rows with the new last columns read as without them"; printf '%s\n%s\n' "$H" "$OLD" > "$L"; printf '%s\n%s\t0.5\tmacos\t%s\n' "$H" "$OLD" "$F" > "$L.new"
-stats() { if [ "$kind" = sh ]; then bash "$core/scripts/run-stats.sh" "$1"; else "$ps" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/run-stats.ps1" "$1"; fi; }
+stats() { bash "$core/scripts/run-stats.sh" "$1"; }
 [ "$(stats "$L" 2>&1)" = "$(stats "$L.new" 2>&1)" ] && ok || bad "run-stats differs with new columns"
 
 # #597: a transcript that begins with a file-history-snapshot record. A session's start stays the file's first timestamp,
