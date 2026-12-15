@@ -139,6 +139,8 @@ windows	33	selftest - the scripted steps (Windows PowerShell 5.1, and pwsh)
 windows	79	session-tokens counts the fixture exactly (PowerShell)
 windows	78	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 4/5
 windows	55	check-bounds on a throwaway repository (Git Bash, Windows PowerShell 5.1)
+ubuntu	15	check-shims - the three check shims over their .sh (PowerShell 7, Linux)
+windows	80	check-shims - the three check shims over their .sh (Git Bash, Windows PowerShell 5.1 and pwsh)
 windows	292	runs against fixture transcripts and a stub claude (Git Bash, Windows PowerShell 5.1 and PowerShell 7)
 windows	65	selftest - the guard probes against a stub claude (Windows PowerShell 5.1)
 windows	114	selftest - the throwaway assistant against a stub claude (Windows PowerShell 5.1)
