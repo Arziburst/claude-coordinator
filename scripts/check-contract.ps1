@@ -95,7 +95,7 @@ if (-not $Files.Count -or ($RKind -and -not $HasRuns) -or ($HasRuns -and $Field)
 # error): the body below runs inside try, the encoding is restored in finally.
 $enc0 = $null; try { $enc0 = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
 try {
-if ($usage) { Get-Content -LiteralPath $PSCommandPath -TotalCount 39 | ForEach-Object { $_ -creplace '^# ?', '' }; exit 2 }
+if ($usage) { foreach ($l in @(Get-Content -LiteralPath $PSCommandPath)) { if ($l -notmatch '^#') { break }; $l -creplace '^# ?', '' }; exit 2 }
 
 $sect = [string][char]0x00A7   # not a literal: Windows PowerShell 5.1 reads a BOM-less script as ANSI
 # a value without its comment, blanks and surrounding quotes (double or single)
@@ -318,7 +318,7 @@ foreach ($f in $Files) {
   # high-risk areas (#713, the header)
   $hg = Imp ($txt['touches'] + '') $Risk $true
   if ($hg) {
-    $hm = if ($b -cmatch '\n[ \t]+model:[ \t]*([^ \t\n#]+)') { $Matches[1] } else { '' }
+    $hm = if ($b -cmatch '\n[ \t]+model:[ \t]*([^ \t\n#]+)') { $Matches[1] } else { 'none' }
     $he = if ($b -cmatch '\n[ \t]+effort:[ \t]*([^ \t\n#]+)') { $Matches[1] } else { 'none' }
     $out.Add("WARN  touches $($script:Hit) is in a high-risk area ($hg, PROJECT.md Risk tiers): extra rules there: $RiskExtra; budget model $hm, effort $he"); $nw++ }
   # -Runs: the budget against the run log, after the checks above; a `kind:` field wins over -Kind
