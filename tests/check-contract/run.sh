@@ -147,6 +147,11 @@ for a in none empty; do
   [ "$FRC" = 2 ] && case "$FO" in *"Check a contract"*) true ;; *) false ;; esac ||
     { echo "FAIL: $fopt with key $a: expected the usage and exit 2, got exit $FRC:"; printf '%s\n' "$FO" | tr -d '\r' | sed 's/^/    /'; fail=1; }
 done
+# the usage is the script's whole header, the leading `#` lines after a shebang (#721)
+if [ "$kind" = ps ]; then s="$core/scripts/check-contract.ps1"; FO="$("${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$s" 2>&1)"
+else s="$core/scripts/check-contract.sh"; FO="$(bash "$s" 2>&1)"; fi
+diff <(tr -d '\r' < "$s" | awk 'NR == 1 && /^#!/ { next } !/^#/ { exit } { sub(/^# ?/, ""); print }') <(printf '%s\n' "$FO" | tr -d '\r') ||
+  { echo "FAIL: usage: not the whole header of $s (< header, > usage)"; fail=1; }
 # --runs (#333): the budget against the run log's line (the header: the access point)
 # the variants from an LF copy: a Windows checkout may hold runs-ordinary.md with CRLF, and sed's $ is before the \r
 tr -d '\r' < runs-ordinary.md > runs-lf.md
@@ -413,6 +418,9 @@ hname="the exit with an ERROR"; crun h-nob.md
 hname="touching none"; hnone h-no.md
 hf=--field; [ "$kind" != ps ] || hf="-$fopt"; hname="--field"; crun "$hf" tests_first h-dir.md;[ "$CRC" = 0 ] && [ "$CO" = 'no - tests/sort.sh checks it' ] || hfail "want the value alone"
 hname="--important"; crun --important; [ "$CRC" = 0 ] && [ "$CO" = "$(printf '%s\n' 'scripts/hooks/*' '.github/workflows/*' 'tests/*/run.*')" ] || hfail "want the three defaults alone"
+sed '/^  model: opus$/d' h-file.md > h-nomodel.md; hname="no budget.model (#721)"; crun h-nomodel.md
+printf '%s\n' "$CO" | grep -qxF "h-nomodel.md: WARN  touches src/pay/a.sql is in a high-risk area (src/pay/*.sql, PROJECT.md Risk tiers): extra rules there: $hex; budget model none, effort none" || hfail "want budget model none"
+printf '%s\n' "$CO" | grep -qF 'h-nomodel.md: WARN  budget.model missing' && printf '%s\n' "$CO" | grep -qxF 'h-nomodel.md: OK (0 errors, 2 warnings)' || hfail "want the missing-model WARN and 2 warnings"
 hproj "$hrow"; hname="no Extra rules row"; hwarn h-dir.md scripts/hooks/x.sh scripts/hooks/ 'none written'
 for v in '  ' ' `<fill>` ' ' — '; do hproj "$hrow" "$v"; hname="Extra rules '$v'"; hwarn h-dir.md scripts/hooks/x.sh scripts/hooks/ 'none written'; done
 for v in 'money, roles, scripts/hooks/ (CORE §1)' '`<fill>`'; do hproj "$v" "$hex"; hname="a row without backtick globs: $v"; hnone h-dir.md; done
