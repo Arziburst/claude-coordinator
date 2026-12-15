@@ -21,11 +21,9 @@ ubuntu	9	Every script parses, and a broken one is reported (bash)
 ubuntu	17	selftest - the guard probes against a stub claude (bash)
 ubuntu	36	selftest - the throwaway assistant against a stub claude (PowerShell 7, Linux)
 ubuntu	0	The example contract in CONTRACT.md passes the contract check (bash)
-ubuntu	60	check-contract on the fixture contracts (PowerShell 7, Linux)
 ubuntu	2	check-scripts on temporary folders (bash)
 ubuntu	3	check-scripts on temporary folders (PowerShell 7, Linux)
 ubuntu	6	check-core on a core copy with a wrapped feature field and a script without its pair (bash)
-ubuntu	9	check-core on a core copy with a wrapped feature field and a script without its pair (PowerShell 7, Linux)
 ubuntu	1	check-bounds on a throwaway repository (bash)
 ubuntu	5	runs against fixture transcripts and a stub claude (bash)
 ubuntu	3	reset-coordinator on scratch projects (bash)
@@ -49,12 +47,11 @@ ubuntu	1	session-insights reads the fixture transcripts (bash)
 ubuntu	5	retro measures the fixture weeks (bash)
 ubuntu	125	start-worker and cleanup-worker against temporary repositories (PowerShell 7, Linux) - part 2/3
 ubuntu	26	start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (bash)
-ubuntu	35	check-bounds on a throwaway repository (PowerShell 7, Linux)
 ubuntu	19	selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (PowerShell 7, Linux)
 ubuntu	62	selftest - the guard probes against a stub claude (PowerShell 7, Linux)
 ubuntu	149	start-worker and cleanup-worker against temporary repositories (PowerShell 7, Linux) - part 3/3
 ubuntu	1	selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (bash)
-ubuntu	18	Both variants print the same - check-core and selftest scripts, which read every document (pwsh on Linux)
+ubuntu	18	Both variants print the same - selftest scripts, which reads every document (pwsh on Linux)
 ubuntu	2	check-contract on the fixture contracts (bash)
 ubuntu	38	session-insights reads the fixture transcripts (PowerShell 7, Linux)
 ubuntu	14	compaction keeps the checkpoint through the two hooks (bash)
@@ -112,9 +109,8 @@ macos	28	ci-times - the shards hold every step, ci-times on its fixtures, a fail
 windows	9	Set up job
 windows	54	Run actions/checkout@v4
 windows	19	Which heavy steps run (a pull request - by the files it changes; any other run - all)
-windows	5	Links and section references (PowerShell)
 windows	12	Every script parses, and a broken one is reported (Windows PowerShell 5.1)
-windows	1	The example contract in CONTRACT.md passes the contract check (PowerShell)
+windows	1	The example contract in CONTRACT.md passes the contract check (bash)
 windows	191	compaction keeps the checkpoint through the two hooks (PowerShell)
 windows	200	The status line saves its files and leaves no temp file (PowerShell)
 windows	53	selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (Windows PowerShell 5.1 and pwsh, code page 866)
@@ -138,7 +134,7 @@ windows	75	cc-formats against a stub claude (bash, PowerShell 7; Windows also 5.
 windows	33	selftest - the scripted steps (Windows PowerShell 5.1, and pwsh)
 windows	79	session-tokens counts the fixture exactly (PowerShell)
 windows	78	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 4/5
-windows	55	check-bounds on a throwaway repository (Git Bash, Windows PowerShell 5.1)
+windows	55	check-bounds on a throwaway repository (Git Bash)
 ubuntu	15	check-shims - the three check shims over their .sh (PowerShell 7, Linux)
 windows	80	check-shims - the three check shims over their .sh (Git Bash, Windows PowerShell 5.1 and pwsh)
 windows	292	runs against fixture transcripts and a stub claude (Git Bash, Windows PowerShell 5.1 and PowerShell 7)
@@ -146,7 +142,6 @@ windows	65	selftest - the guard probes against a stub claude (Windows PowerShell
 windows	114	selftest - the throwaway assistant against a stub claude (Windows PowerShell 5.1)
 windows	301	start-worker and cleanup-worker against temporary repositories (Windows PowerShell 5.1) - part 2/3
 windows	17	ci-times on its fixtures (Windows PowerShell 5.1 and pwsh)
-windows	115	check-contract on the fixture contracts (Windows PowerShell 5.1 and pwsh, console code page 866)
 windows	199	retro measures the fixture weeks (PowerShell)
 windows	61	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 3/5
 windows	14	safety-guard.ps1, the shim an older settings file names, hands each call to safety-guard.sh (Windows PowerShell 5.1)

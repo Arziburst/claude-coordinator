@@ -17,7 +17,8 @@ Same authority as `CORE.md`; the hard rules of CORE §1 apply.
   (PowerShell, bash, zsh) on this machine; record them in `BINDINGS.md`. Use that platform's commands,
   paths and tools; never assume another OS. Where a project runs on several machines or OSes, bindings
   give each command per OS, and scripts meant for everyone are written to run on all of them (or say
-  which they need). The core itself stays OS-neutral. Detect too whether the project has git, a code
+  which they need). The core itself stays OS-neutral; on Windows its scripts need Git for Windows (its Git Bash
+  runs their `.sh`, TOOLKIT *Scripts*). Detect too whether the project has git, a code
   host and a tracker; anything missing → say so in one line and use the mode in
   [SOURCES.md](SOURCES.md) §3. Then install the core's roles (TOOLKIT *Workers*, Roles) —
   automatic, no question: a project with the link `.claude/agents` (3.4, one-time step `roles-link`) has

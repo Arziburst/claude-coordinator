@@ -31,7 +31,7 @@ name: check-core
 #need winpwsh    !pr  # pwsh on Windows in a non-hook script set: the gate line before a Windows step's last command, its ps pwsh
 #need macpwsh    !pr  # pwsh on macOS (#657): runs and selftest's guard settings, /bin/bash first on PATH (#637, #651)
 #need winsh      !pr  # Git Bash on Windows (#703, #567 step 1): the .sh halves of the sets whose Windows steps run only their .ps1 half, a measure on main, nightly and a manual run
-#need variants   ^scripts/ ^tests/ ^CONTRACT\.md$ \.(sh|ps1)$  # both variants print the same (pwsh on Linux), all but check-core and selftest scripts: every script, its fixtures, the example contract, every script file check-scripts counts
+#need variants   ^scripts/ ^tests/ ^CONTRACT\.md$ \.(sh|ps1)$  # both variants print the same (pwsh on Linux), all but selftest scripts (check-core, check-contract and check-bounds: one .sh and a shim, #705): every script, its fixtures, the example contract, every script file check-scripts counts
 #need citimes    ^scripts/ci-times\. ^tests/ci-times ^tests/safety-guard/run\.sh$ ^tests/workers/ ^tests/report-issue/  # the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr, the split sets' parts (it lists and runs them)
 on:
   pull_request:
@@ -132,12 +132,8 @@ jobs:
       - name: Links and section references (bash)
         if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
         run: bash scripts/check-core.sh | sed 's/^WARN:/::warning::&/'   # #608: a WARN is an annotation
-      - name: Links and section references (PowerShell)
-        if: matrix.shard == 'windows-1'
-        shell: powershell
-        run: .\scripts\check-core.ps1
       - name: Links and section references (Git Bash)
-        if: matrix.shard == 'windows-1' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-1'
         run: bash scripts/check-core.sh | sed 's/^WARN:/::warning::&/'   # #608: a WARN is an annotation
       - name: Every script parses, and a broken one is reported (bash)
         if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
@@ -256,38 +252,17 @@ jobs:
           .\scripts\selftest.ps1 hooks -Settings "$h/os/gitbashroot.json"; if ($LASTEXITCODE -ne 0) { 'os/gitbashroot.json must pass on Windows'; exit 1 }
           exit 0
       - name: The example contract in CONTRACT.md passes the contract check (bash)
-        if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
+        if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1' || matrix.shard == 'windows-1'
         run: |
           awk '/^```yaml$/ {on = 1; next} on && /^```/ {exit} on' CONTRACT.md > "$RUNNER_TEMP/example.md"
           bash scripts/check-contract.sh "$RUNNER_TEMP/example.md"
           sed "s/^  escalate_to: fable /  escalate_to: opus  /" "$RUNNER_TEMP/example.md" > "$RUNNER_TEMP/same.md"
           bash scripts/check-contract.sh "$RUNNER_TEMP/same.md" | grep -q "is not stronger than budget.model" || { echo "an escalate_to no stronger than the model must warn"; exit 1; }
-      - name: The example contract in CONTRACT.md passes the contract check (PowerShell)
-        if: matrix.shard == 'windows-1'
-        shell: powershell
-        run: |
-          $s = [IO.File]::ReadAllText("$PWD\CONTRACT.md")
-          $m = [regex]::Match($s, '(?s)```yaml\r?\n(.*?)```')
-          [IO.File]::WriteAllText("$env:RUNNER_TEMP\example.md", $m.Groups[1].Value)
-          .\scripts\check-contract.ps1 "$env:RUNNER_TEMP\example.md"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          [IO.File]::WriteAllText("$env:RUNNER_TEMP\same.md", ($m.Groups[1].Value -replace '(?m)^  escalate_to: fable ', '  escalate_to: opus  '))
-          if (-not ((.\scripts\check-contract.ps1 "$env:RUNNER_TEMP\same.md") -match 'is not stronger than budget.model')) { 'an escalate_to no stronger than the model must warn'; exit 1 }
-          exit 0
       - name: check-contract on the fixture contracts (bash)
         if: (matrix.shard == 'ubuntu-8' || matrix.shard == 'macos-2') && steps.need.outputs.contract == 'true'
         run: bash tests/check-contract/run.sh sh
-      - name: check-contract on the fixture contracts (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-1' && steps.need.outputs.contract == 'true'
-        run: bash tests/check-contract/run.sh ps pwsh
-      - name: check-contract on the fixture contracts (Windows PowerShell 5.1 and pwsh, console code page 866)
-        if: matrix.shard == 'windows-10' && steps.need.outputs.contract == 'true'
-        run: |
-          bash tests/check-contract/run.sh ps powershell
-          [ '${{ steps.need.outputs.winpwsh }}' = true ] || exit 0   # pwsh on Windows: not on a pull request (#561)
-          bash tests/check-contract/run.sh ps pwsh
       - name: check-contract on the fixture contracts (Git Bash)
-        if: matrix.shard == 'windows-1' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-10' && steps.need.outputs.contract == 'true'
         run: bash tests/check-contract/run.sh sh
       - name: check-scripts on temporary folders (bash)
         if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
@@ -305,16 +280,9 @@ jobs:
       - name: check-core on a core copy with a wrapped feature field and a script without its pair (bash)
         if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
         run: bash tests/check-core/run.sh sh
-      - name: check-core on a core copy with a wrapped feature field and a script without its pair (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-1'
-        run: bash tests/check-core/run.sh ps pwsh
       - name: check-core on a core copy with a wrapped feature field and a script without its pair (Windows)
         if: matrix.shard == 'windows-3'
-        run: |
-          bash tests/check-core/run.sh sh
-          bash tests/check-core/run.sh ps powershell
-          [ '${{ steps.need.outputs.winpwsh }}' = true ] || exit 0   # pwsh on Windows: not on a pull request (#561)
-          bash tests/check-core/run.sh ps pwsh
+        run: bash tests/check-core/run.sh sh
       - name: session-tokens counts the fixture exactly (bash)
         if: (matrix.shard == 'ubuntu-4' || matrix.shard == 'macos-1') && steps.need.outputs.tokens == 'true'
         run: bash tests/session-tokens/run.sh sh
@@ -524,14 +492,9 @@ jobs:
       - name: check-bounds on a throwaway repository (bash)
         if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2') && steps.need.outputs.bounds == 'true'
         run: bash tests/check-bounds/run.sh sh
-      - name: check-bounds on a throwaway repository (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-5' && steps.need.outputs.bounds == 'true'
-        run: bash tests/check-bounds/run.sh ps pwsh
-      - name: check-bounds on a throwaway repository (Git Bash, Windows PowerShell 5.1)
+      - name: check-bounds on a throwaway repository (Git Bash)
         if: matrix.shard == 'windows-6' && steps.need.outputs.bounds == 'true'
-        run: |
-          bash tests/check-bounds/run.sh sh
-          bash tests/check-bounds/run.sh ps powershell
+        run: bash tests/check-bounds/run.sh sh
       - name: check-shims - the three check shims over their .sh (PowerShell 7, Linux)
         if: matrix.shard == 'ubuntu-5' && steps.need.outputs.shims == 'true'
         run: bash tests/check-shims/run.sh pwsh
@@ -741,11 +704,9 @@ jobs:
       - name: The checks on a project's cloned core copy (Git Bash)
         if: matrix.shard == 'windows-5' && steps.need.outputs.winsh == 'true'
         run: bash tests/selftest/core-copy.sh sh
-      - name: Both variants print the same - check-core and selftest scripts, which read every document (pwsh on Linux)
+      - name: Both variants print the same - selftest scripts, which reads every document (pwsh on Linux)
         if: matrix.shard == 'ubuntu-3'
-        run: |
-          diff <(bash scripts/check-core.sh) <(pwsh -NoProfile -File scripts/check-core.ps1)
-          diff <(bash scripts/selftest.sh scripts) <(pwsh -NoProfile -File scripts/selftest.ps1 scripts)
+        run: diff <(bash scripts/selftest.sh scripts) <(pwsh -NoProfile -File scripts/selftest.ps1 scripts)
       - name: Both variants print the same (pwsh on Linux)
         if: matrix.shard == 'ubuntu-1' && steps.need.outputs.variants == 'true'
         run: |
@@ -755,11 +716,6 @@ jobs:
           for id in probeblk probeqt0 blocked0 nonblock; do diff <(CLAUDE_CONFIG_DIR=tests/selftest/claude bash scripts/selftest.sh hookcheck --session $id --expect probe) <(CLAUDE_CONFIG_DIR=tests/selftest/claude pwsh -NoProfile -File scripts/selftest.ps1 hookcheck -Session $id -Expect probe); done
           diff <(bash scripts/check-scripts.sh scripts tests/check-scripts/broken tests/check-scripts/pwsh7) <(pwsh -NoProfile -File scripts/check-scripts.ps1 scripts tests/check-scripts/broken tests/check-scripts/pwsh7)
           diff <(bash scripts/check-scripts.sh . tests) <(pwsh -NoProfile -File scripts/check-scripts.ps1 . tests)
-          f="$RUNNER_TEMP/example.md"
-          # both scripts print the same `cannot read` on a missing file, so an empty diff there proves nothing: its writer is the example contract's step, on this shard
-          [ -s "$f" ] || { echo "$f is missing or empty: the example contract's step must run first, on this shard"; exit 1; }
-          wc -l "$f"
-          diff <(bash scripts/check-contract.sh "$f") <(pwsh -NoProfile -File scripts/check-contract.ps1 "$f")
           home="$RUNNER_TEMP/home"; mkdir -p "$home"
           for j in \
             '{"model":{"display_name":"Opus 5.5"},"effort":{"level":"high"},"context_window":{"used_percentage":84.2,"context_window_size":1000000,"current_usage":{"input_tokens":800000,"cache_read_input_tokens":37000}},"rate_limits":{"five_hour":{"used_percentage":14.9},"seven_day":{"used_percentage":92}}}' \

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# check-bounds (#381) on a throwaway git repository: the exact lines and exit codes, from either version.
-#   tests/check-bounds/run.sh sh                    # check-bounds.sh, with the bash running this file
-#   tests/check-bounds/run.sh ps pwsh               # check-bounds.ps1 (or: ps powershell)
-# Exit 1 if any case fails.
+# check-bounds (#381) on a throwaway git repository: the exact lines and exit codes.
+#   tests/check-bounds/run.sh sh                    # check-bounds.sh, with the bash running this file (Git Bash on Windows)
+# Exit 1 if any case fails. check-bounds.ps1 is a shim over the .sh (#705): tests/check-shims/run.sh.
 # The access points:
 #   scripts/check-bounds.sh <contract> <base>...<head>   (.ps1: the same two arguments, by position), run from
 #   inside the repository; the bounds are the lines `- <glob> <max added lines>` under `bounds:` of the
@@ -19,9 +18,8 @@
 #   cannot be read, a range git cannot read, a malformed bound line, also beside good ones (never `check-bounds: OK`); malformed too, also on an empty diff, a line holding its `<glob> <max>`: a max too large for a long, an unbalanced `[`.
 # A file in two globs counts in both; a file no bound matches is not limited; removed lines do not count; a renamed file counts by its new path, all its lines added (`git diff --numstat --no-renames`).
 set -u
-[ $# -gt 0 ] || { sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift; PS=("$@")
-case "$kind" in sh) ;; ps) [ ${#PS[@]} -gt 0 ] || { echo "ps needs powershell or pwsh" >&2; exit 2; } ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 2; }
+kind="$1"
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
@@ -46,9 +44,7 @@ g diff --numstat "$R" | grep -qF '{old => new}/moved.txt' || { echo "FAIL: git d
 # mk <name> <bound line>...: a contract with these bounds
 mk() { local f="$tmp/c/$1.md" b; shift
   { printf -- '---\nid: 1\ntitle: t\nbounds:\n'; for b in "$@"; do printf '  - %s\n' "$b"; done; printf 'wall: only a test\n---\n'; } > "$f"; }
-cb() { (cd "$tmp/repo" || exit 9
-  if [ "$kind" = ps ]; then "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/check-bounds.ps1" "$@"
-  else bash "$core/scripts/check-bounds.sh" "$@"; fi) 2>&1; }
+cb() { (cd "$tmp/repo" || exit 9; bash "$core/scripts/check-bounds.sh" "$@") 2>&1; }
 fail=0; n=0
 # t <case> <contract> <exit> <line>...: exactly these lines and this exit code on main...work
 t() { local what="$1" c="$2" want="$3" out rc w; shift 3; n=$((n + 1))

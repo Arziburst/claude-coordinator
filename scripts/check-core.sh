@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check the coordinator core's own references (macOS / Linux, no dependencies; Windows: check-core.ps1).
+# Check the coordinator core's own references (no dependencies; Windows: Git Bash, or check-core.ps1, its shim, #705).
 #   scripts/check-core.sh [repo-root]
 # Fails (exit 1) on:
 #   - a relative Markdown link to a file that does not exist;
@@ -164,7 +164,8 @@ if [ ! -f FEATURES.md ]; then echo "FEATURES.md: missing"; errors=$((errors + 1)
         print "FEATURES.md:" ln[i] ": tested by `" tk[i] "` occurs in none of " w } }')
 fi
 
-# every script under scripts/ is a .sh + .ps1 pair (TOOLKIT Scripts): a half without the other is an error
+# every script under scripts/ is a .sh + .ps1 pair (TOOLKIT Scripts): a half without the other is an error; a shim
+# over its .sh counts as the .ps1 (#705) - this stays until the shims go
 while IFS= read -r f; do
   case "$f" in *.sh) o="${f%.sh}.ps1" ;; *) o="${f%.ps1}.sh" ;; esac
   [ -e "$o" ] || { echo "$f: no $o - every script is a .sh + .ps1 pair (TOOLKIT Scripts)"; errors=$((errors + 1)); }
@@ -198,7 +199,7 @@ done < <([ -d skills ] && find skills -mindepth 2 -maxdepth 2 -name SKILL.md | L
 
 # the start-read texts' sizes (#600): the words of CORE.md, its section 1 (from `## 1. ` to the next `## `), its event
 # table (from `| Event |` to `**Where the topics live`) and each roles/*.md - a word is a run of characters between
-# spaces, tabs and line ends (a CR is a line end), the same in check-core.ps1 - against tests/check-core-sizes.txt.
+# spaces, tabs and line ends (a CR is a line end) - against tests/check-core-sizes.txt.
 # Over its record by more than the margin, or no record: a WARN, never an error (TOOLKIT check-core)
 sz=tests/check-core-sizes.txt
 # One awk: the margin (0 when the file names none) on the first line, then per text "<text> <words> <its record, if any>"
