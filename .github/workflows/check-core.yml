@@ -22,7 +22,7 @@ name: check-core
 #need workers    ^scripts/start-worker\. ^scripts/cleanup-worker\. ^scripts/check-contract\. ^scripts/merge-queue\. ^scripts/hooks/ ^roles/ ^settings\.example ^tests/workers/ ^tests/check-contract/  # start-worker and cleanup-worker: the scripts they run, the guard and its settings examples, the role files, the contract fixtures
 #need mergequeue ^scripts/merge-queue\. ^tests/merge-queue/  # merge-queue against a stub gh
 #need bounds     ^scripts/check-bounds\. ^tests/check-bounds/  # check-bounds on a throwaway repository
-#need shims      ^scripts/check-(core|contract|bounds)\. ^tests/check-shims/  # the three check shims (#705): the .sh they run, the shim test
+#need shims      ^scripts/(check-(core|contract|bounds)|run-stats|runs|session-tokens|ci-times|cc-formats)\. ^tests/check-shims/  # the shims (#705): the .sh they run, the shim test
 #need reportissue ^scripts/report-issue\. ^tests/report-issue/  # report-issue against a stub gh
 #need watch      ^scripts/watch-sessions\. ^tests/watch-sessions/  # watch-sessions against a stub claude
 #need ccformats  ^scripts/cc-formats\. ^tests/cc-formats/ ^scripts/selftest\.  # cc-formats against a stub claude (and selftest env's line)
