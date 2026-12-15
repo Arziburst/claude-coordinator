@@ -20,8 +20,7 @@ foreach ($b in $cand) {
   $bash = [IO.Path]::GetFullPath($b); break
 }
 if (-not $bash) { "${name}: no bash found to run $name.sh - install Git for Windows (Git Bash), or set CLAUDE_CODE_GIT_BASH_PATH"; exit 2 }
-$psi = New-Object Diagnostics.ProcessStartInfo
-$psi.FileName = $bash
+$psi = New-Object Diagnostics.ProcessStartInfo; $psi.FileName = $bash
 # every argument quoted (Git Bash expands an unquoted * or ?), a quote and the backslashes before it escaped
 $psi.Arguments = (@((Join-Path $PSScriptRoot "$name.sh").Replace('\', '/')) + $a | ForEach-Object { '"' + (("$_" -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' }) -join ' '
 $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
