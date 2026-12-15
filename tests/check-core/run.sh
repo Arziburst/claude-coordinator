@@ -12,13 +12,12 @@
 #     code unchanged; the expected counts the copy's own (#600);
 #   - a broken link, a section and a hard rule that do not exist: each reported with its file and line; one in a
 #     fenced block, and a file in a nested repository (a folder that holds .git), not read (#658); a one-time step in no feature, a skill's name past lines 2-6 (#669).
-# The same lines from both versions.
-#   tests/check-core/run.sh sh                  # check-core.sh, with the bash running this file
-#   tests/check-core/run.sh ps pwsh             # check-core.ps1 (or: ps powershell)
+# check-core.ps1 is a shim over the .sh (#705): tests/check-shims/run.sh.
+#   tests/check-core/run.sh sh                  # check-core.sh, with the bash running this file (Git Bash on Windows)
 # Exit 1 if any check fails.
 set -u
-[ $# -gt 0 ] || { sed -n '2,18s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift; PS=("$@")
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 2; }
+kind="$1"
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'chmod -R u+w "$tmp"; rm -r "$tmp"' EXIT
 
@@ -27,9 +26,8 @@ d="$tmp/core"; mkdir -p "$d"
 (cd "$core" && git ls-files --cached --others --exclude-standard | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done |
   tar -cf - -T -) | (cd "$d" && tar -xf -)
 
-run() {   # check-core of this kind on the copy, its output in $LAST, its exit code in $RC
-  if [ "$kind" = ps ]; then "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$d/scripts/check-core.ps1" -Root "$d" > "$tmp/out" 2>&1
-  else bash "$d/scripts/check-core.sh" "$d" > "$tmp/out" 2>&1; fi
+run() {   # check-core on the copy, its output in $LAST, its exit code in $RC
+  bash "$d/scripts/check-core.sh" "$d" > "$tmp/out" 2>&1
   RC=$?; LAST="$(tr -d '\r' < "$tmp/out")"
 }
 fail=0; n=0
@@ -60,9 +58,6 @@ cnt() { printf '%s\n' "$nr" | awk -v t="$1" '$1 == t { print $2 }'; }
 n=$((n + 1)); want="$(printf '%s\n' CORE.md CORE.md#section-1 CORE.md#event-table; cd "$d" && ls roles/*.md | LC_ALL=C sort)"
 [ "$(printf '%s\n' "$nr" | cut -d' ' -f1)" = "$want" ] ||
   { echo "FAIL (a WARN with its count per watched text with no record):"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
-if [ "$kind" = ps ]; then n=$((n + 1)); bash "$d/scripts/check-core.sh" "$d" 2>&1 | tr -d '\r' | grep '^WARN' > "$tmp/sh"
-  printf '%s\n' "$LAST" | grep '^WARN' | diff "$tmp/sh" - > /dev/null ||
-    { echo "FAIL (the same counts in both halves):"; printf '%s\n' "$LAST" | grep '^WARN' | diff "$tmp/sh" -; fail=1; }; fi
 c0="$(cnt CORE.md)" s0="$(cnt CORE.md#section-1)" k0="$(cnt roles/scout.md)" w0="$(cnt roles/worker.md)"
 S=$((${s0:-0} / 10 + 1)) X=$((${c0:-0} / 10 + 1))
 printf '%s\n' "$nr" | awk '$1 == "roles/tester.md" { print $1, 1; next } $1 != "roles/researcher.md"' >> "$sz"

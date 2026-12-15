@@ -296,7 +296,7 @@ The continuous work:
    (step 4) and an `AFFECTED` merge of main (§4a). Only a round re-split into sub-contracts
    takes a fresh lead (pushed branch, contract; #292). A lead is one more strong-model context, so ordinary tasks go to a worker directly; leads and their workers count
    toward the preset's parallel workers. One task per worker or lead with a **contract**
-   ([CONTRACT.md](CONTRACT.md)); `scripts/check-contract` (.sh / .ps1) must pass before it goes out
+   ([CONTRACT.md](CONTRACT.md)); `scripts/check-contract` (.sh; on Windows in Git Bash, or its .ps1 shim) must pass before it goes out
    (an ERROR blocks delegation; a WARN is explained in the brief); start-worker runs it on the brief's
    contract (or `--contract <file>`, which a worker or a lead whose brief does not hold it receives in its launch text, #504) and refuses to start on an ERROR.
    **The critic** ([roles/critic.md](roles/critic.md), #300) reviews every contract whose kind is not `trivial` (the
@@ -853,9 +853,9 @@ The coordinator's job, not a lead's or a worker's: only it sees every task, the 
   this core on the owner's yes (the local copy first, and proposed to claude-coordinator if it helps
   every project). A lesson only in memory is lost.
 - **Layering:** the principle here or in `PROJECT.md`; the command, path or number in `BINDINGS.md`.
-- **A core change passes `scripts/check-core`** (.sh / .ps1: links, § references and the feature map
+- **A core change passes `scripts/check-core`** (.sh, its .ps1 a shim: links, § references and the feature map
   `FEATURES.md`; a new feature gets its block) before it is proposed; CI runs
-  both on every pull request to claude-coordinator. Scripts follow one style (TOOLKIT *Scripts*).
+  it on every pull request to claude-coordinator. Scripts follow one style (TOOLKIT *Scripts*).
 
 ## 11. Bookkeeping
 

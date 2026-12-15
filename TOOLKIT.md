@@ -742,9 +742,17 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
 ## Scripts
 In a command, here and in the procedures, `<core>` is the core's folder: `coordinator/core` under the project's root (the main checkout's when a worktree has none), the repository's root in the core's own repository (#618).
 One style for every script in `scripts/`, so each runs on a bare Mac and a bare Windows machine:
-- **A pair with the same behaviour and output:** `<name>.sh` for macOS / Linux and `<name>.ps1` for
-  Windows. Same arguments, same messages, same exit codes; a change to one is made to the other in the
-  same pull request.
+- **One `.sh` per script; the hooks stay pairs (#705, #567):** a script is one `<name>.sh` (*Nothing to install*
+  below), run on Windows by Git for Windows' bash (Git Bash: a Windows requirement, where Claude Code runs its Bash
+  tool and hooks too). The hooks (`scripts/hooks/*`: the guard as its #564 shim below, the compaction hooks) and the
+  status line stay a pair with the same behaviour and output: `<name>.sh` and `<name>.ps1`, same arguments, messages
+  and exit codes, a change to one made to the other in the same pull request. Any other `.ps1` still in the tree is
+  one of three: a full half kept until its batch of #705 (the pair rule holds for it until then); a thin shim that
+  runs the `.sh` beside it (`check-core`, `check-contract`, `check-bounds`: at most 60 lines naming the `.sh` in
+  their header; Git Bash found as the guard's shim finds it, never WSL's; the arguments mapped, `-Field` to
+  `--field`; the output as UTF-8 lines on the PowerShell pipeline, the exit code passed through; no bash: one line,
+  exit 2; `tests/check-shims/run.sh`); or `check-scripts.ps1`, the PowerShell parser `check-scripts.sh` calls.
+  check-core still wants a `.ps1` beside every `.sh` (a shim counts) until the shims go (#705).
 - **The hooks exception (#564):** the guard is one script, `hooks/safety-guard.sh`, run by bash on every OS
   (Windows: Git Bash, as Claude Code runs hooks there); its other half `hooks/safety-guard.ps1` is a thin shim
   for a settings file written before and not yet moved (the update of the core moves it to `bash …/safety-guard.sh`, UPDATE-CORE step 3, #620), never a second guard: it hands each call to the `.sh` unchanged (stdin's
@@ -796,12 +804,14 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   `[char]0x00A7`: 5.1 reads a BOM-less script as ANSI). In a double-quoted string or here-string,
   a variable followed by `:` is read as a drive-qualified name and the file stops parsing:
   write `"${Issue}: $title"`, not `"$Issue: $title"` (it broke a project's start-worker wrapper).
-  No Python, Node, jq or other runtimes; only `git`, `gh` and `claude`, which the coordinator needs anyway.
+  No Python, Node, jq or other runtimes; only `git`, `gh` and `claude`, which the coordinator needs anyway; on
+  Windows that git is Git for Windows, whose Git Bash runs the `.sh` scripts (#705).
   In a `.sh`, no `case` and no here-document inside `$( )`: bash 3.2 can close the substitution at a pattern's `)`
   (#489) or misread a here-document's lone quote (CF-6); use a function, `if`, or `read` from a file. check-scripts
   refuses both, and a `.ps1` holding a non-ASCII byte without a UTF-8 BOM (CF-7, CF-8; #562).
 - **Top comment** = usage, what it checks or changes, and its exit codes; a usage error prints it.
-- **CI runs both** (`.sh` with bash, `.ps1` with `pwsh`) where the script can run in CI.
+- **CI runs both halves of a pair** (`.sh` with bash, `.ps1` with `pwsh`) where the script can run in CI; a shim's
+  `.sh` runs in Git Bash on Windows too, and the shim by its own test.
 - **Arguments:** the same names, in each shell's own form: `--brief-file` in `.sh`, `-BriefFile` in `.ps1`.
 - **`reset-coordinator`** ([RESET.md](procedures/RESET.md), #446) takes the same double-dash arguments in both files, and runs
   from the folder it replaces. Nobody runs it on a real project to try it: `tests/reset-coordinator/run.sh sh|ps <powershell>`
@@ -815,7 +825,7 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   `tests/workers/assistant.sh sh|ps <powershell>` (an assistant's start and cleanup-worker with a listing
   that fails or prints no JSON list, refused and nothing touched; one comparison of folders in both
   start-worker scripts; `--assistant-dir`). The others take the same
-  `sh|ps <powershell>`: `tests/check-contract/run.sh` (the fixture contracts against their expected
+  `sh|ps <powershell>` (`sh` alone for the three with a shim, check-contract, check-core and check-bounds, #705): `tests/check-contract/run.sh` (the fixture contracts against their expected
   output; `--runs` against `tests/check-contract/runs.tsv`: in range, above, below, time, a full model
   name, a thin history, no log), `tests/check-core/run.sh` (a core copy with a wrapped feature field and a script without its
   pair), `tests/check-scripts/run.sh` (odd folder names, extensions in capitals, 5.1's rules, a `bash`
@@ -922,7 +932,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   `check (macos-latest)`, `check (windows-latest)` (`if: always()`): red when any shard of their OS failed, was
   cancelled or was skipped, so branch protection names what it named before. `concurrency` cancels a pull request's
   stale runs on its next push, never a run on main. **What a pull request skips (#561):** a `#need` line whose one pattern is `!pr` is false
-  on every PR: reset-coordinator's sets; pwsh on Windows in the non-hook script sets (a gate line ends a step before its `ps pwsh`; cc-formats' Windows pwsh line is wrapped in an `if` on the gate's output instead); pwsh on macOS (runs and selftest's guard settings, `/bin/bash` first: #637, #657); and `winsh`, Git Bash on Windows for the .sh halves of the sets whose Windows steps ran only their .ps1 half (#703, selftest's guard settings among them). These run on
+  on every PR: reset-coordinator's sets; pwsh on Windows in the non-hook script sets (a gate line ends a step before its `ps pwsh`; cc-formats' Windows pwsh line is wrapped in an `if` on the gate's output instead); pwsh on macOS (runs and selftest's guard settings, `/bin/bash` first: #637, #657); and `winsh`, Git Bash on Windows for the .sh halves of the sets whose Windows steps ran only their .ps1 half (#703, selftest's guard settings among them; the sets of check-core, check-contract and check-bounds, one `.sh` and a shim, run in Git Bash on every PR, #705). These run on
   main, the nightly and a manual run only; pwsh on Windows in the guard's, the hooks' and the status line's sets runs on a PR too. **How a step lands in a shard:** every shard holds about 6 to 8
   minutes by the measured seconds (#426): `ubuntu-1`, `macos-1` and `windows-1` the common steps; every other step packed
   longest first into the shortest shard of its OS, each part of a split set on a shard of its own (the workflow's
@@ -1005,7 +1015,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   at <R>× their estimates` (R: `run-stats --ratio`), or `… this model has no ratio yet (…)` without one;
   a run log it cannot read, or no kind, is a WARN; never an ERROR, the exit code as without it; not with
   `--field`. `scripts/check-core.sh|.ps1 [repo]` — the core's links and §
-  references (CORE §10), and the feature map [FEATURES.md](FEATURES.md) in sync with the files. Windows: `powershell -File scripts\check-core.ps1`.
+  references (CORE §10), and the feature map [FEATURES.md](FEATURES.md) in sync with the files. Windows: `bash scripts/check-core.sh` in Git Bash (or its `.ps1` shim, #705).
   It also counts the words (runs between spaces, tabs and line ends) of the start-read texts - CORE.md, its §1, its
   event table, each `roles/*.md` - against [tests/check-core-sizes.txt](tests/check-core-sizes.txt) (#600): a text
   over its record by more than the file's `margin`, or with no record, is a WARN that never blocks (in CI a `::warning::` annotation, #608; the exit code
@@ -1431,7 +1441,8 @@ The core's own coordinator moves it after the second machine's check passes (the
 - Push to the phone (CORE §12, one-time step `push-notifications`), measured 2026-10-28 on Claude Code 2.1.310 (#304): with
   `/config` *Push when Claude decides* and *Push when actions required* true, PushNotification reaches the phone; skipped
   while the terminal is active ("Not sent — this terminal is active"); otherwise "Push not sent - mobile push is disabled in /config".
-- Windows: Claude Code runs Bash tools through Git Bash; PowerShell 7 is a separate tool.
+- Windows: Claude Code runs Bash tools through Git Bash; PowerShell 7 is a separate tool. Git for Windows (its Git
+  Bash) is a requirement: the core's scripts are `.sh` and run there (*Scripts*, #705).
 - macOS: the Bash tool runs the user's login shell (`$SHELL`), zsh by default (measured on 2.1.332, #715), where bash-only
   syntax (PIPESTATUS, word splitting of unquoted variables, arrays) differs. A multi-step check: in the coordinator's main
   session `/bin/bash -c '...'` or a script file; in a worktree session (*What the isolation refuses*) `bash <file>` or
@@ -1441,7 +1452,8 @@ The core's own coordinator moves it after the second machine's check passes (the
 
 ## New machine — safe start checklist
 Run in this order; the first work is a **dry run** (CORE §12a).
-1. `claude --version` meets the messaging minimum above; `gh auth status` (or the host's CLI) logged in. For a project whose tasks may touch CI, the owner runs `gh auth refresh -h github.com -s workflow` (without the `workflow` scope a push of a workflow file is refused); never worked around with another credential.
+1. `claude --version` meets the messaging minimum above; `gh auth status` (or the host's CLI) logged in; on Windows
+   Git for Windows installed, its Git Bash running the core's `.sh` scripts (*Scripts*, #705). For a project whose tasks may touch CI, the owner runs `gh auth refresh -h github.com -s workflow` (without the `workflow` scope a push of a workflow file is refused); never worked around with another credential.
 2. The owner trusts the project folder (and accepts any one-time consent) — the owner's own step.
 3. **Worker safety file** from [settings.example.json](settings.example.json) (Windows:
    [settings.example.windows.json](settings.example.windows.json)) with absolute paths — the core copy's

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # check-contract on the contracts in this folder, a UTF-8 BOM copy of tests/selftest/contract.md and a
-# file that does not exist: the output must equal expected.txt, line for line, from either version.
-# On Windows the .ps1 runs as on a Russian Windows, with the console's code page 866: the section signs
-# of its warnings (CORE §7) must still come out as UTF-8, and the caller's 866 must be back afterwards,
-# after a usage error (exit 2) and after a run to the end.
+# file that does not exist: the output must equal expected.txt, line for line. check-contract.ps1 is a shim over
+# the .sh (#705): its arguments, UTF-8 output and the caller's encoding are tests/check-shims/run.sh's.
 # Then --runs (#333) on runs-ordinary.md and its variants against runs.tsv: a budget inside the range, cost
 # above and below, time outside, the kind from --kind, a full model name, a thin history, a missing log, a
 # failing contract, and no --runs as today; round 2: the plan line, full ids in the log (runs-full.tsv) for a
@@ -49,8 +47,7 @@
 #   read for the word list; the other items of touches still are; title and intent as above. A project's own
 #   roles/admin.md (no such core file), src/auth/roles.ts, app/models/role.rb, `roles/` alone still warn;
 #   a core with no roles/ folder leaves nothing out. Checked from copies of the scripts (nocore, onlyworker).
-#   tests/check-contract/run.sh sh                  # check-contract.sh, with the bash running this file
-#   tests/check-contract/run.sh ps pwsh             # check-contract.ps1 (or: ps powershell)
+#   tests/check-contract/run.sh sh                  # check-contract.sh, with the bash running this file (Git Bash on Windows)
 # Exit 1 if the output or the exit code differs.
 # Important components (#381), the access point: a contract one of whose `touches` items (flow or block list, quotes
 # aside) a glob of the list matches - the whole path from the root, `*` crosses folders, `**/` is zero or more folders (#529) - must carry `bounds:` (lines
@@ -70,8 +67,8 @@
 #   <file>: ERROR `tests_first` is yes but `bounds` has no line (`- <glob> <max added lines>`): name the size of the tests this task adds (CONTRACT.md)
 # `tests_first: no ...`: nothing new. A contract touching an important file keeps its own ERROR, beside this one; a malformed line there (`- x lots`) is a line: its own malformed ERROR alone.
 set -u
-[ $# -gt 0 ] || { sed -n '2,53s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift; PS=("$@")
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,51s/^# \{0,1\}//p' "$0"; exit 2; }
+kind="$1"
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -r "$tmp"' EXIT
 win=""; command -v cygpath >/dev/null 2>&1 && { win=1; core="$(cygpath -m "$core")"; }
@@ -82,24 +79,12 @@ cp "$here"/*.md "$here"/*.tsv "$tmp/"
 awk 'NR == 2 { print "repository: acme/front   # the project'"'"'s second repository" } { print }' "$core/tests/selftest/contract.md" > "$tmp/repository.md"
 files=(how-in-text.md quoted.md empty-id-title.md misplaced.md empty-how.md commented-defaults.md budget-time.md budget-time-ok.md feature-scope.md tests-first-missing.md tests-first-bad.md tests-first-no-reason.md bom.md repository.md missing.md)
 cd "$tmp" || exit 1
-if [ "$kind" = ps ] && [ -n "$win" ]; then
-  a=""; for f in "${files[@]}"; do a="$a '$f'"; done
-  "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -Command "\$o = [Console]::OutputEncoding; try { [Console]::OutputEncoding = [Text.Encoding]::GetEncoding(866) } catch { }; & '$core/scripts/check-contract.ps1'$a; \$rc = \$LASTEXITCODE; try { [Console]::OutputEncoding = \$o } catch { }; exit \$rc" > out.txt 2>&1
-elif [ "$kind" = ps ]; then "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/check-contract.ps1" "${files[@]}" > out.txt 2>&1
-else bash "$core/scripts/check-contract.sh" "${files[@]}" > out.txt 2>&1; fi
+bash "$core/scripts/check-contract.sh" "${files[@]}" > out.txt 2>&1
 rc=$?
 fail=0
 [ "$rc" = 1 ] || { echo "FAIL: expected exit 1, got $rc"; fail=1; }
 tr -d '\r' < "$here/expected.txt" > want.txt   # a Windows checkout may hold it with CRLF
 tr -d '\r' < out.txt | diff want.txt - || { echo "FAIL: the output differs from tests/check-contract/expected.txt (< expected, > got)"; fail=1; }
-if [ "$kind" = ps ] && [ -n "$win" ]; then
-  # the script switches to UTF-8 and gives the caller its own encoding back on every way out
-  for a in "" " 'quoted.md'"; do
-    got="$("${PS[@]}" -NoProfile -ExecutionPolicy Bypass -Command "try { [Console]::OutputEncoding = [Text.Encoding]::GetEncoding(866) } catch { 'cp=skip'; exit 0 }; \$null = & '$core/scripts/check-contract.ps1'$a; 'cp=' + [Console]::OutputEncoding.CodePage" 2>&1 | tr -d '\r' | tail -n 1)"
-    case "$got" in cp=866) ;; cp=skip) echo "check-contract: no code page 866 here, the restore not checked" ;;
-      *) echo "FAIL: the caller's encoding is not back after check-contract.ps1$a (expected cp=866): $got"; fail=1 ;; esac
-  done
-fi
 # the read-only option that prints a key's value as check-contract's own extraction reads it (#276: the
 # tests_first gate of start-worker takes it from here): the key's text with its continuation lines, the
 # comment and quotes removed, on one line, exit 0 when the contract passes; else the usual errors and exit.
@@ -108,13 +93,8 @@ fopt=field
 sed 's/^tests_first: yes$/tests_first: yes   # the oracles have no tests yet/' budget-time-ok.md > tf-comment.md
 tr '\n' '\r' < budget-time-ok.md > tf-cr.md
 cfield() {   # cfield <file>: the option's output (no CRs) in FO, its exit in FRC; check-contract's own exit in PRC
-  if [ "$kind" = ps ]; then
-    FO="$("${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/check-contract.ps1" "-$fopt" tests_first "$1" 2>&1)"; FRC=$?
-    "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/check-contract.ps1" "$1" > /dev/null 2>&1; PRC=$?
-  else
-    FO="$(bash "$core/scripts/check-contract.sh" "--$fopt" tests_first "$1" 2>&1)"; FRC=$?
-    bash "$core/scripts/check-contract.sh" "$1" > /dev/null 2>&1; PRC=$?
-  fi
+  FO="$(bash "$core/scripts/check-contract.sh" "--$fopt" tests_first "$1" 2>&1)"; FRC=$?
+  bash "$core/scripts/check-contract.sh" "$1" > /dev/null 2>&1; PRC=$?
   FO="$(printf '%s\n' "$FO" | tr -d '\r')"
 }
 fval() {   # fval <file> <extended regex for the whole one line>: passes, and prints exactly that value
@@ -140,16 +120,13 @@ cfield tf-cr.md
 # usage parity (#288 item 1): the option with no key, and with an empty key, prints the usage (the header's
 # first line) and exits 2 in both shells - never a binding error, never the plain check
 for a in none empty; do
-  if [ "$kind" = ps ] && [ $a = none ]; then FO="$("${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/check-contract.ps1" "-$fopt" 2>&1)"; FRC=$?
-  elif [ "$kind" = ps ]; then FO="$("${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/check-contract.ps1" "-$fopt" '' budget-time-ok.md 2>&1)"; FRC=$?
-  elif [ $a = none ]; then FO="$(bash "$core/scripts/check-contract.sh" "--$fopt" 2>&1)"; FRC=$?
+  if [ $a = none ]; then FO="$(bash "$core/scripts/check-contract.sh" "--$fopt" 2>&1)"; FRC=$?
   else FO="$(bash "$core/scripts/check-contract.sh" "--$fopt" '' budget-time-ok.md 2>&1)"; FRC=$?; fi
   [ "$FRC" = 2 ] && case "$FO" in *"Check a contract"*) true ;; *) false ;; esac ||
     { echo "FAIL: $fopt with key $a: expected the usage and exit 2, got exit $FRC:"; printf '%s\n' "$FO" | tr -d '\r' | sed 's/^/    /'; fail=1; }
 done
 # the usage is the script's whole header, the leading `#` lines after a shebang (#721)
-if [ "$kind" = ps ]; then s="$core/scripts/check-contract.ps1"; FO="$("${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$s" 2>&1)"
-else s="$core/scripts/check-contract.sh"; FO="$(bash "$s" 2>&1)"; fi
+s="$core/scripts/check-contract.sh"; FO="$(bash "$s" 2>&1)"
 diff <(tr -d '\r' < "$s" | awk 'NR == 1 && /^#!/ { next } !/^#/ { exit } { sub(/^# ?/, ""); print }') <(printf '%s\n' "$FO" | tr -d '\r') ||
   { echo "FAIL: usage: not the whole header of $s (< header, > usage)"; fail=1; }
 # --runs (#333): the budget against the run log's line (the header: the access point)
@@ -162,10 +139,7 @@ sed -e '/^kind: /d' -e 's/^  cost: 6$/  cost: 9/' runs-lf.md > runs-nokind.md
 sed -e 's/^  model: opus$/  model: claude-opus-5-5/' -e 's/^  cost: 6$/  cost: 9/' runs-lf.md > runs-full.md
 sed 's/^kind: ordinary$/kind: hard/' runs-lf.md > runs-thin.md
 crun() {   # crun <arguments>: check-contract's output (no CRs) in CO, its exit in CRC
-  if [ "$kind" = ps ]; then
-    local a=() x; for x in "$@"; do case "$x" in --runs) a+=(-Runs) ;; --kind) a+=(-Kind) ;; --important) a+=(-Important) ;; *) a+=("$x") ;; esac; done
-    CO="$("${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "${ccore:-$core}/scripts/check-contract.ps1" "${a[@]}" 2>&1)"; CRC=$?
-  else CO="$(bash "${ccore:-$core}/scripts/check-contract.sh" "$@" 2>&1)"; CRC=$?; fi
+  CO="$(bash "${ccore:-$core}/scripts/check-contract.sh" "$@" 2>&1)"; CRC=$?
   CO="$(printf '%s\n' "$CO" | tr -d '\r')"
 }
 rfail() { echo "FAIL: runs $rname: $1 (exit $CRC):"; printf '%s\n' "$CO" | sed 's/^/    /'; fail=1; }
@@ -425,13 +399,5 @@ hproj "$hrow"; hname="no Extra rules row"; hwarn h-dir.md scripts/hooks/x.sh scr
 for v in '  ' ' `<fill>` ' ' — '; do hproj "$hrow" "$v"; hname="Extra rules '$v'"; hwarn h-dir.md scripts/hooks/x.sh scripts/hooks/ 'none written'; done
 for v in 'money, roles, scripts/hooks/ (CORE §1)' '`<fill>`'; do hproj "$v" "$hex"; hname="a row without backtick globs: $v"; hnone h-dir.md; done
 ccore=""
-# the same output and exit codes from both versions, on every contract above at once
-if [ "$kind" = ps ]; then
-  set -- i-*.md
-  crun "$@"; pso="$CO"; prc="$CRC"
-  sho="$(bash "$core/scripts/check-contract.sh" "$@" 2>&1)"; src=$?
-  [ "$prc" = "$src" ] && [ "$pso" = "$(printf '%s\n' "$sho" | tr -d '\r')" ] ||
-    { echo "FAIL: important: check-contract.sh and .ps1 differ (exit $src, $prc):"; diff <(printf '%s\n' "$sho" | tr -d '\r') <(printf '%s\n' "$pso") | sed 's/^/    /'; fail=1; }
-fi
 echo "check-contract ($kind): $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail
