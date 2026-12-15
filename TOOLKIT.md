@@ -756,14 +756,19 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   even after a `cd` into its own worktree; the same `pwsh -File` through the PowerShell tool runs
   (measured, #240). A check that starts PowerShell (a `.ps1`, a project script calling one) goes
   through the PowerShell tool there. The verifier and tester roles list it in `tools:`; where there is
-  no PowerShell tool (macOS, Linux) the name is ignored (measured), and a worker names its `.ps1` checks
-  `not run`: CI's pwsh jobs and the coordinator cover them (#530).
+  no PowerShell tool (macOS, Linux) the name is ignored (measured), and a role runs its `.ps1` checks from
+  Bash where `pwsh` is installed (#735), naming them `not run` only without it or when refused: CI's pwsh
+  jobs and the coordinator cover them (#530).
 - **What the isolation refuses in a worktree session** (Claude Code's own, not our guard; measured #530):
   bash, pwsh or git together with a `$` expansion (`git status; echo rc=$?`: use `&&` / `||` instead of
   `$?`), shell text handed to bash (`bash -c`, a heredoc into bash: run the command plainly), pwsh from
   the Bash tool (the PowerShell tool on Windows), any git after a `cd` to the shared checkout (`git -C`
   your worktree), a program whose argument is a variable (`python x.py $CLAUDE_JOB_DIR/...`: write the
-  literal path, #540), `awk -f <file>` and any `$(...)` in a command that names bash or git (#559). It
+  literal path, #540), `awk -f <file>` and any `$(...)` in a command that names bash or git (#559), an
+  interpreter heredoc whose text holds `$` or braces (`python3 - <<'PY' ...`, "too complex to verify that it
+  stays inside the worktree": write the script to a file in the job temp folder, run `python3 <file> <args>`,
+  #734) and a compound read-only command that names a `.github/` path after a `cd` ("names git in a form too
+  complex to verify": one command with an absolute path, #746). It
   runs pipes, `;` and `&&` without `$` (`bash scripts/check-core.sh && echo done`,
   `| tail -1`), a heredoc into cat, `x=1; echo $x` with no bash or git: no "one plain command per call" rule.
 - **Claude Code's formats (#559):** scripts read its internal formats as text (the transcript, `claude agents --json`,
