@@ -28,6 +28,13 @@
 #   - every parameter of each main `param(...)` block -> its .sh option (report-issue -ErrorText -> --error; else the .sh's own name);
 #     retro emits the .sh's order (the run log or --check-* and its file first, --new-id alone), whatever the caller's.
 #   - a shim runs the `<name>.sh` in its own folder (a stub .sh beside a copy of it shows the arguments it was given).
+# #767 (#705 batch 4) adds scripts/selftest, reset-coordinator and watch-sessions, and the same access points:
+#   - selftest: the step is the .sh's first argument whatever the caller's order; every other parameter of the main param
+#     block -> --repo, --sandbox, --state-repo, --in, --project, --state, --core, --settings, --session, --expect, --keep,
+#     --worker-settings, --own, --edit-root, --model, --timeout; its remaining arguments are passed as given.
+#   - watch-sessions: -List ... -Once -> the .sh's options of the same words; positionally -List, then -Interval; each
+#     line reaches the caller when the .sh prints it, not at its end.
+#   - reset-coordinator: its arguments as given (no param block: --root, --confirm, --core-from), in the RESET.md form too.
 set -u
 [ $# -eq 1 ] || { sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 2; }
 ps="$1"; here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -195,11 +202,69 @@ argv session-insights "$(printf '%s\n' '--since 2026-10-05T00:00:00Z' '--until 2
   -Since 2026-10-05T00:00:00Z -Until 2026-10-12T00:00:00Z -SkipTests -Project "p q" -Window 200000 -Detail
 argv report-issue "$(printf '%s\n' file '--repo o/r' '--title a title' '--body-file none.md' '--signature s: x' '--keywords two words' '--checked 1,2' '--comment-file c.md' --regression --dry-run)" \
   file -Repo o/r -Title "a title" -BodyFile none.md -Signature "s: x" -Keywords "two words" -Checked 1,2 -CommentFile c.md -Regression -DryRun
+# --- #767 batch 4. selftest: a passing and a failing settings file, the step given after its option, a stray word
+gs="$core/tests/selftest/hooks/good.json"; bs="$core/tests/selftest/hooks/shell.json"
+same "selftest hooks, a passing settings file" 0 selftest hooks -Settings "$gs" -- hooks --settings "$gs"
+same "selftest hooks, a failing settings file" 1 selftest hooks -Settings "$bs" -- hooks --settings "$bs"
+same "selftest out of order: -SETTINGS: <file> hooks" 0 selftest -SETTINGS: "$gs" hooks -- hooks --settings "$gs"
+same "selftest, a stray word" 2 selftest hooks stray -- hooks stray
+# every parameter by name (an unknown step `zz`: nothing is run, whoever reads the arguments)
+for x in selftest reset-coordinator watch-sessions; do cp "$S/$x.ps1" "$tmp/echo/"; cp "$tmp/argv.sh" "$tmp/echo/$x.sh"; done
+argv selftest "$(printf '%s\n' zz '--repo o/r' '--sandbox s d' '--state-repo o/s' '--in i' '--project p q' '--state st' '--core c0' '--settings set.json' '--session s1' '--expect edit' --keep '--worker-settings w.json' --own '--edit-root e' '--model haiku' '--timeout 5')" \
+  zz -Repo o/r -Sandbox "s d" -StateRepo o/s -In i -Project "p q" -State st -Core c0 -Settings set.json -Session s1 -Expect edit -Keep -WorkerSettings w.json -Own -EditRoot e -Model haiku -Timeout 5
+argv selftest "$(printf '%s\n' zz '--repo o/r')" zz -repo: o/r
+argv watch-sessions "$(printf '%s\n' '--list p q' '--interval 1' '--quiet-minutes 2' '--quiet-seconds 3' '--long-minutes 4' '--long-seconds 5' '--empty-minutes 6' '--empty-seconds 7' '--agents-timeout 8' --once)" \
+  -List "p q" -Interval 1 -QuietMinutes 2 -QuietSeconds 3 -LongMinutes 4 -LongSeconds 5 -EmptyMinutes 6 -EmptySeconds 7 -AgentsTimeout 8 -Once
+argv watch-sessions "$(printf '%s\n' '--list w.txt' '--interval 5')" w.txt 5
+argv reset-coordinator "$(printf '%s\n' '--root nowhere' '--confirm a b' '--core-from c d')" --root nowhere --confirm "a b" --core-from "c d"
+# watch-sessions against a stub claude: a session claude does not list (GONE, a Cyrillic name, a relative list file), claude failing
+mkdir -p "$tmp/wbin" "$tmp/w"; printf '%s\n' '#!/usr/bin/env bash' '[ -z "${W_FAIL:-}" ] || { echo "$W_FAIL" >&2; exit 1; }' 'echo "[]"' > "$tmp/wbin/claude"; chmod +x "$tmp/wbin/claude"
+command -v cygpath >/dev/null 2>&1 && cp "$tmp/ccbin/claude.ps1" "$tmp/wbin/"   # PowerShell finds no extensionless stub: never the real claude
+printf '%s\n' '#13 worker: Нет такого' > "$tmp/w/list.txt";path0="$PATH"; export PATH="$tmp/wbin:$PATH"; wd="$tmp/w"
+if [ "$(command -v claude)" != "$tmp/wbin/claude" ]; then bad "the stub claude is not first on PATH: the watch-sessions cases are not run"; else
+  same "watch-sessions -List -Once, GONE" 0 watch-sessions -List list.txt -Once -- --list list.txt --once
+  export W_FAIL="no such thing"; same "watch-sessions -List -Once, claude fails: ERROR" 1 watch-sessions -List list.txt -Once -- --list list.txt --once; unset W_FAIL
+fi
+export PATH="$path0"; wd="$tmp"
+# a line reaches the caller while the .sh still runs: the stub prints one, then waits (30 s at most) for the flag this test makes on reading it
+mkdir -p "$tmp/stream"; cp "$S/watch-sessions.ps1" "$tmp/stream/"
+printf '%s\n' '#!/usr/bin/env bash' 'echo first' 'i=0; while [ ! -f "$2" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done' '[ -f "$2" ] || exit 7' 'echo last; exit 5' > "$tmp/stream/watch-sessions.sh"
+n=$((n + 1)); "$psbin" -NoProfile -ExecutionPolicy Bypass -File "$T/stream/watch-sessions.ps1" -List "$T/go" < /dev/null > "$tmp/os" 2>&1 & sp=$!
+i=0; seen=""; while [ $i -lt 250 ]; do grep -q '^first' "$tmp/os" && { seen=1; break; }; kill -0 $sp 2>/dev/null || break; sleep 0.1; i=$((i + 1)); done
+: > "$tmp/go"; wait $sp; r=$?
+[ -n "$seen" ] && [ "$r" = 5 ] && [ "$(cr < "$tmp/os")" = "$(printf 'first\nlast')" ] ||
+  bad "watch-sessions.ps1, a line before the .sh ends: ${seen:+seen}${seen:-not seen} while it ran, exit $r (expected 5), got '$(head -c 300 "$tmp/os")'"
+# reset-coordinator on scratch projects only (HOME and both roots under $tmp, stub gh and claude): the RESET.md form - from the
+# project's root, the script in coordinator/core/scripts, --root . - through the shim in one project, the .sh in its twin
+(
+  export HOME="$T/rhome" USERPROFILE="$T/rhome" PATH="$tmp/rbin:$PATH"; unset CLAUDE_CONFIG_DIR GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CONFIG_GLOBAL XDG_CONFIG_HOME
+  mkdir -p "$tmp/rhome" "$tmp/rbin" "$tmp/up/scripts"
+  printf '[user]\n\tname = t\n\temail = t@t\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n' > "$tmp/rhome/.gitconfig"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "[]"' > "$tmp/rbin/gh"; cp "$tmp/rbin/gh" "$tmp/rbin/claude"; chmod +x "$tmp/rbin/gh" "$tmp/rbin/claude"
+  if command -v cygpath >/dev/null 2>&1; then for c in gh claude; do printf '& bash (Join-Path $PSScriptRoot '"'"'%s'"'"') @args\nexit $LASTEXITCODE\n' "$c" > "$tmp/rbin/$c.ps1"; done; fi
+  [ "$(command -v gh)" = "$tmp/rbin/gh" ] && [ "$(command -v claude)" = "$tmp/rbin/claude" ] || { bad "the stubs are not first on PATH: the reset cases are not run"; exit 1; }
+  echo upstream > "$tmp/up/CORE.md"; echo check > "$tmp/up/scripts/check-core.sh"
+  git init -q "$tmp/up"; git -C "$tmp/up" add -A; git -C "$tmp/up" commit -q -m up
+  from="$T/up"; command -v cygpath >/dev/null 2>&1 && from="$(cygpath -w "$tmp/up")"
+  for k in r1 r2; do r="$tmp/$k/proj"; mkdir -p "$r/coordinator/core/scripts"; git init -q "$r"; echo 'coordinator/' > "$r/.gitignore"; git -C "$r" add -A; git -C "$r" commit -q -m app
+    cp "$S/reset-coordinator.ps1" "$S/reset-coordinator.sh" "$r/coordinator/core/scripts/"; echo rules > "$r/coordinator/PROJECT.md"
+    git init -q "$r/coordinator"; git -C "$r/coordinator" add -A; git -C "$r/coordinator" commit -q -m state; done
+  wd="$tmp/r1/proj"
+  same "reset-coordinator --confirm with another name, refused" 1 reset-coordinator --root . --confirm other --core-from "$from" -- --root . --confirm other --core-from "$from"
+  (cd "$tmp/r1/proj" && "$psbin" -NoProfile -ExecutionPolicy Bypass -File coordinator/core/scripts/reset-coordinator.ps1 --root . --confirm proj --core-from "$from") < /dev/null > "$tmp/o1" 2>&1; a=$?
+  (cd "$tmp/r2/proj" && bash coordinator/core/scripts/reset-coordinator.sh --root . --confirm proj --core-from "$from") < /dev/null > "$tmp/o2" 2>&1; b=$?
+  [ "$b" = 0 ] || bad "reset-coordinator, the RESET.md form: the fixture is wrong, the .sh ends in $b: $(head -c 300 "$tmp/o2")"
+  [ "$a" = 0 ] && [ "$(cr < "$tmp/o1")" = "$(cr < "$tmp/o2")" ] || bad "reset-coordinator, the RESET.md form: exit $a, shim '$(head -c 300 "$tmp/o1")' / sh '$(head -c 300 "$tmp/o2")'"
+  [ "$(LC_ALL=C ls -A "$tmp/r1/proj/coordinator" | tr '\n' ' ')" = ".git core " ] && [ "$(cr < "$tmp/r1/proj/coordinator/core/CORE.md")" = upstream ] ||
+    bad "reset-coordinator, the RESET.md form: coordinator/ holds '$(ls -A "$tmp/r1/proj/coordinator" | tr '\n' ' ')', expected .git and the core copy"
+  exit $fail
+) || fail=1
+n=$((n + 2))   # the two reset cases counted outside the subshell
 # #758: the #need lines name the scripts their steps call, and the five new shims
 nl() { grep "^#need $1 " "$core/.github/workflows/check-core.yml" | head -n 1 | sed 's/ *# .*//'; }
 for x in mergequeue:check-bounds mergequeue:check-contract mergequeue:runs mergequeue:session-tokens workers:runs workers:session-tokens; do
   n=$((n + 1)); nl "${x%%:*}" | grep -qF -- "^scripts/${x#*:}"'\.' || bad "#need ${x%%:*} lacks ^scripts/${x#*:}\\."; done
-for x in run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue; do n=$((n + 1)); nl shims | grep -qE "[(|]$x[|)]|\^scripts/$x\\\\\." || bad "#need shims names no $x"; done
+for x in run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions; do n=$((n + 1)); nl shims | grep -qE "[(|]$x[|)]|\^scripts/$x\\\\\." || bad "#need shims names no $x"; done
 # --- no bash findable: exit 2 and one line. Windows: no Git, no bash on PATH (System32 keeps WSL's bash.exe, never taken);
 # elsewhere: a PATH with the PowerShell binary only (a folder of its own when its folder holds a bash)
 case "$(uname -s)" in
@@ -220,8 +285,10 @@ nobash run-stats "$R/runs.tsv"; nobash run-stats -Limits -Status "$RL/status-tru
 nobash ci-times "$C/fixture-run-main.json"; nobash cc-formats; nobash cc-formats -IfChanged
 export CLAUDE_CONFIG_DIR="$core/tests/session-insights/claude"
 nobash retro -NewId; nobash session-insights b1; nobash report-issue signature -Source CORE.md -ErrorText x; unset CLAUDE_CONFIG_DIR
+# #767 (a --root that is no folder: whatever runs, nothing is reset)
+nobash selftest hooks -Settings "$gs"; nobash watch-sessions -List "$T/none.txt" -Once; nobash reset-coordinator --root "$T/nowhere" --confirm nope --core-from "$T/nowhere"
 # --- thin: at most 60 lines each, naming the .sh beside it in the header
-for name in check-core check-contract check-bounds run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue; do
+for name in check-core check-contract check-bounds run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions; do
   n=$((n + 1)); f="$core/scripts/$name.ps1"; l="$(wc -l < "$f" | tr -d ' ')"
   [ "$l" -le 60 ] || bad "$name.ps1 has $l lines, at most 60 (a thin shim)"
   head -n 8 "$f" | grep -q "$name\.sh" || bad "$name.ps1's header does not name $name.sh"
