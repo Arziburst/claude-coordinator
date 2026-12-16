@@ -104,6 +104,7 @@ sed "s#/ABSOLUTE/PROJECT#$proot#" "$tmp/safety.json" > "$tmp/safety.fill" && mv 
 
 start() { bash "$core/scripts/start-worker.sh" "$@"; }
 cleanup() { bash "$core/scripts/cleanup-worker.sh" "$@"; }
+in_dir() { local d="$1"; shift; (cd "$d" && "$@"); }
 fail=0; n=0
 check() {   # check <expected exit> <description> -- command...
   local want="$1" what="$2" out rc; shift 3
@@ -247,6 +248,12 @@ for b in empty-brief blank-brief; do
 done
 check 1 "start: a brief file that does not exist" -- start --repo "$tmp/repo" --name "#12 worker: Fix" --branch 12-fix --model opus --brief-file "$tmp/nope.md" --safety "$tmp/safety.json" --report-to x --dry-run
 expect_in "nope.md does not exist"
+# a UTF-16 brief (what PowerShell 5.1's > writes) is refused by its BOM, both byte orders, before anything (#774)
+printf '\377\376D\000o\000\n\000' > "$tmp/brief-u16le.md"; printf '\376\377\000D\000o\000\n' > "$tmp/brief-u16be.md"
+for b in brief-u16le brief-u16be; do
+  check 1 "start: a $b" -- start --repo "$tmp/repo" --name "#12 worker: Fix" --branch 12-fix --model opus --brief-file "$tmp/$b.md" --safety "$tmp/safety.json" --report-to x --dry-run
+  expect_in "is UTF-16 (not UTF-8: re-save it as UTF-8)"; expect_no_line '\[dry-run\]'
+done
 check 0 "start: dry run" -- start "${S[@]}" --dry-run
 expect_in "[dry-run]"
 expect_watch "#12 worker: Fix"   # no id exists yet: the session's name
@@ -342,7 +349,6 @@ expect_in "notice: COORD_PROTECTED_ROOT is not set in "
 expect_in "safety-noprot.json: edit tools can reach the working copy (TOOLKIT Safety)"
 
 # --- findings of a tester session (tests/FEATURE-TEST.md, group WORKERS): the PreToolUse guard (wrong path, none, one whose self-test prints nothing, a folder named -selftest), a flag where a value belongs, a stale worktree folder, a relative --worktree-root, an exclude file without a final newline, coordinator/ kept out of git (a dry run, ignored already), an unreachable origin, the role heading the brief ---
-in_dir() { local d="$1"; shift; (cd "$d" && "$@"); }
 # the PreToolUse guard path must exist, not only the self-test's
 gl="$(grep -n 'safety-guard\.' "$tmp/safety.json" | grep -v -e '-SelfTest' -e '--self-test' | head -n 1 | cut -d: -f1)"
 sed "${gl}s#scripts/hooks/#WRONG/hooks/#" "$tmp/safety.json" > "$tmp/safety-wrong.json"
@@ -356,6 +362,16 @@ expect_in "PowerShell shell"
 sed "${gl}s#safety-guard\.#other-tool.#" "$tmp/safety.json" > "$tmp/safety-none.json"
 check 1 "start: no PreToolUse guard" -- start --repo "$tmp/repo" --name "#32 worker: a" --branch 32-a "${W[@]}" --safety "$tmp/safety-none.json"
 expect_in "no PreToolUse safety-guard hook"
+case "$LAST" in *"per line"*) echo "FAIL: the one-line hint for a file with no hook"; fail=1 ;; esac
+tr -d '\r\n' < "$tmp/safety.json" > "$tmp/safety-oneline.json"   # the hook there, on one line with the others (#774)
+: > "$STUB_LOG"
+check 1 "start: a one-line safety JSON" -- start --repo "$tmp/repo" --name "#32 worker: b" --branch 32-b "${W[@]}" --safety "$tmp/safety-oneline.json"
+expect_in "no PreToolUse safety-guard hook"; expect_in "keep one hook entry per line, as the settings examples do"
+nothing_made 32-b
+# a guard, green before the fix too: a UTF-8 brief with a BOM starts, the BOM not in its launch text
+{ printf '\357\273\277'; cat "$tmp/brief.md"; } > "$tmp/brief-bom8.md"
+check 0 "start: a UTF-8 brief with a BOM" -- start --repo "$tmp/repo" --name "#32 worker: c" --branch 32-bom "${W[@]}" --brief-file "$tmp/brief-bom8.md" --safety "$tmp/safety.json"
+LC_ALL=C grep -q "$(printf '\357\273\277')" "$STUB_LOG.arg" && { echo "FAIL: the brief's BOM is in the launch text"; fail=1; }
 mkdir -p "$tmp/silent"; printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/silent/safety-guard.sh"   # every settings example names the .sh (#564)
 sed "s#$core/scripts/hooks/#$mtmp/silent/#g" "$tmp/safety.json" > "$tmp/safety-silent.json"
 check 1 "start: a guard whose self-test prints nothing" -- start --repo "$tmp/repo" --name "#33 worker: a" --branch 33-a "${W[@]}" --safety "$tmp/safety-silent.json"
@@ -1989,10 +2005,11 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
   git -C "$tmp/repo" worktree remove "$tmp/wtbs/770-bs" 2>/dev/null
   # a relative --worktree-root reaches the brief as C:/..., the safety file too; a brief saved with a UTF-8 BOM goes without it
   { printf '\357\273\277'; cat "$tmp/brief.md"; } > "$tmp/brief-bom.md"; : > "$STUB_LOG"
-  check 0 "start: a relative --worktree-root, a brief with a BOM" -- start --repo "$tmp/repo" --name "#770 worker: c" --branch 770-rel "${W[@]}" --brief-file "$tmp/brief-bom.md" --safety "$tmp/safety.json" --worktree-root "wtrel$$"
+  mkdir -p "$tmp/rel"   # run from a temp folder: a killed run leaves nothing in the checkout (#774)
+  check 0 "start: a relative --worktree-root, a brief with a BOM" -- in_dir "$tmp/rel" start --repo "$tmp/repo" --name "#770 worker: c" --branch 770-rel "${W[@]}" --brief-file "$tmp/brief-bom.md" --safety "$tmp/safety.json" --worktree-root "wtrel$$"
   { grep -qF "/wtrel$$/770-rel. " "$STUB_LOG.arg" && head -n 1 "$STUB_LOG.arg" | grep -q 'path = [A-Za-z]:/' && grep -qF -- "--settings $mtmp/safety.json " "$STUB_LOG"; } || { echo "FAIL: the worktree or the safety file is not named in the C:/ form: $(head -n 1 "$STUB_LOG.arg")"; fail=1; }
   LC_ALL=C grep -q "$(printf '\357\273\277')" "$STUB_LOG.arg" && { echo "FAIL: the brief's BOM is in the launch text"; fail=1; }
-  git -C "$tmp/repo" worktree remove "$(pwd)/wtrel$$/770-rel" && rmdir "wtrel$$" ;;
+  git -C "$tmp/repo" worktree remove "$tmp/rel/wtrel$$/770-rel" && rmdir "$tmp/rel/wtrel$$" ;;
 esac
 echo "worker scripts ($kind${WK_PART:+ part $pk/$pn}): $n checks ($nr agreement-guard starts kept from earlier cases), $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail
