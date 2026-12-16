@@ -20,6 +20,10 @@
 # two folders above the scripts). Any other OVER, instead of `OVER BOUNDS`: exactly the line `bounds over, not important: <pr> <glob> <added>/<max>`, and if no OVER stops it the PR goes on.
 # Access point (#466): after each MERGED and its AFFECTED lines, in place of the one AFTER MERGE line, exactly these `AFTER MERGE #<pr>: ` lines in this order (the case "after a merge" holds them word by word). <n> is the
 # task id the branch starts with, read as the contract lookup reads it (`466` of `466-feat`, `gps-7` of `gps-7-x`, #645), else the literal `<n>`. Printed only: gh sees no call beyond today's.
+# Access points (#781), land: the default branch is what `git ls-remote --symref origin HEAD` names (no gh call for it); the merged commit: `gh pr view <pr> --json mergeCommit --template "{{if .mergeCommit}}{{.mergeCommit.oid}}{{end}}"`, still unread after the 5 empty polls: `MAIN #<pr>: ... merge commit not read ...`, the next step, exit 4;
+# its runs: `gh run list --commit <sha> --event push ...` (those words in that order) with the .sh's T_RUNS template; a failed run's jobs: `gh run view <id> --json jobs --template "{{range .jobs}}{{.conclusion}}<TAB>{{.name}}<NL>{{end}}"`.
+# Lines: `MAIN #<pr>: <sha7> green (<n> runs)` | `... RED (run <id>: <job>, <job>; run <id>: <job>)` | `... TIMEOUT ... <id> ...` | `... no push run`; after RED or TIMEOUT the very next line, the next step, holds `classify`, `self-update` and `tag`.
+# --no-wait-main: one line holding `--no-wait-main`. A stacked PR: `MAIN #<pr>: ...skipped...`. --dry-run: one line `[dry-run] ... --event push ...`.
 set -u
 [ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
 kind=sh; shift
@@ -39,6 +43,9 @@ command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
 #   runs-commit-<sha>, runs-branch-<branch>  `<id> <sha> <status> <conclusion>` lines
 #   merge-<n>.fail a merge refused with this text                      fail-view  every `pr view` fails
 #   prlist         `<n>\t<mergeable>\t<mergeStateStatus>\t<branch>\t<file>...` lines
+#   push-runs      (#781) the merged sha's push runs, one poll a line (the last repeats): words `<id>=<status>/<conclusion>[@<another sha>]`, `none`: no run;
+#                  no file: one green run. jobs-<id>: `<conclusion>\t<job name>` lines. The merged sha of PR <n>: `ee<n, 5 digits>000...`
+#   null-merge     (#781) that many mergeCommit reads see a null mergeCommit: the template `{{if .mergeCommit}}{{.mergeCommit.oid}}{{end}}` prints an empty line, any other fails as gh does
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -48,6 +55,11 @@ case "$1 $2" in
   "pr view")
     [ -f "$D/fail-view" ] && { echo "GraphQL: Could not resolve to a PullRequest" >&2; exit 1; }
     case " $a " in *" files "*) cat "$D/files-$3" 2>/dev/null ;;
+      *" mergeCommit "*) k=0; [ ! -f "$D/null-merge" ] || k=$(cat "$D/null-merge.n" 2>/dev/null || cat "$D/null-merge")
+        if [ "$k" -gt 0 ]; then echo $((k - 1)) > "$D/null-merge.n"   # a null mergeCommit, answered as the real gh does
+          case "$a" in *'{{if .mergeCommit}}{{.mergeCommit.oid}}{{end}}'*) echo ;;
+            *) echo 'template: :1:14: executing "" at <.mergeCommit.oid>: nil pointer evaluating interface {}.oid' >&2; exit 1 ;; esac
+        else printf 'ee%05d%033d\n' "$3" 0; fi ;;
       *) if [ -f "$D/lag-$3" ]; then k=$(cat "$D/lag-$3")
            if [ "$k" -gt 0 ]; then echo $((k - 1)) > "$D/lag-$3"; else cp "$D/update-$3" "$D/pr-$3"; rm "$D/lag-$3"; fi; fi
          cat "$D/pr-$3" ;; esac ;;
@@ -72,7 +84,16 @@ case "$1 $2" in
     b=""; p=""; for x in "$@"; do [ "$p" = --base ] && b="$x"; p="$x"; done
     if [ -n "$b" ]; then cat "$D/base-$b" 2>/dev/null; else cat "$D/prlist" 2>/dev/null; fi ;;
   "run list")
-    case "$3" in --commit) cat "$D/runs-commit-$4" 2>/dev/null ;; --branch) cat "$D/runs-branch-$4" 2>/dev/null ;; esac ;;
+    case " $a " in
+      *" --event push "*)
+        n=$(cat "$D/push-runs.n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$D/push-runs.n"; l=900=completed/success
+        [ ! -f "$D/push-runs" ] || { l="$(sed -n "${n}p" "$D/push-runs")"; [ -n "$l" ] || l="$(tail -n 1 "$D/push-runs")"; }
+        [ "$l" = none ] && exit 0
+        for w in $l; do s="$4"; case "$w" in *@*) s="${w#*@}"; w="${w%@*}" ;; esac; r="${w#*=}"
+          printf 'https://github.com/o/r/actions/runs/%s %s %s %s\n' "${w%%=*}" "$s" "${r%/*}" "${r#*/}"; done ;;
+      *) case "$3" in --commit) cat "$D/runs-commit-$4" 2>/dev/null ;; --branch) cat "$D/runs-branch-$4" 2>/dev/null ;; esac ;;
+    esac ;;
+  "run view") cat "$D/jobs-$3" 2>/dev/null ;;
   "run rerun"|"run cancel") ;;
   api\ *)
     p="${2##*/compare/}"; x="${p%%...*}"; y="${p#*...}"
@@ -108,7 +129,7 @@ pr() { echo "OPEN false $2 $3 main" > "$STUB_D/pr-$1"; }
 H11=a111111111111111111111111111111111111111 H13=c131313131313131313131313131313131313131 N13=d131313131313131313131313131313131313131
 # the cases below run from a repository's root whose origin has their open PRs' branches (#387); 1-a is off it: a merged PR's branch is gone
 git init -q --bare "$tmp/r.git"; git init -q -b main "$tmp/r"; cd "$tmp/r" || exit 1; git -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
-for b in 11-fix 13-x 14-y 15-z 16-a 17-b 18-c 2-b 3-c 4-d 426-1-x 466-feat 621-feat ARXVR-12-feat hotfix-x reception-flow; do git branch "$b"; done; git remote add origin "$tmp/r.git"; git push -q origin --all 2>/dev/null
+for b in 11-fix 13-x 14-y 15-z 16-a 17-b 18-c 2-b 3-c 4-d 426-1-x 466-feat 621-feat ARXVR-12-feat hotfix-x reception-flow; do git branch "$b"; done; git remote add origin "$tmp/r.git"; git push -q origin --all 2>/dev/null; git -C "$tmp/r.git" symbolic-ref HEAD refs/heads/main
 
 fresh "up to date, green: merged; an open PR changing the same file is AFFECTED"
 pr 11 $H11 11-fix; printf 'src/x.ts\ndocs/LOG.md\n' > "$STUB_D/files-11"; echo "pass skipping" > "$STUB_D/checks-$H11"
@@ -353,11 +374,92 @@ code 0; has "TOUCHES #31: 31-a - messages/en.json"; has "TOUCHES #32: 32-b - src
 run status --shared 'messages/**/*.json'
 code 0; has "OVERLAP #31 #32: src/a.ts"; hasnt "OVERLAP #31 #33"
 
+# main's push run on the merged commit (#781, the access points in the header)
+M11=ee00011000000000000000000000000000000000 M13=ee00013000000000000000000000000000000000
+mp() { pr "$1" "$2" "$3"; echo pass > "$STUB_D/checks-$2"; }
+tailis() { [ "$(printf '%s\n' "$out" | tail -n "$1")" = "$2" ] && ok || bad "expected the last $1 lines:
+$2"; }
+count() { [ "$(printf '%s\n' "$out" | grep -c -- "$2")" = "$1" ] && ok || bad "expected $1 line(s) matching: $2"; }
+polls() { [ "$(grep -c -- '--event push' "$STUB_D/log")" = "$1" ] && ok || { bad "expected $1 push-run queries"; sed 's/^/    log: /' "$STUB_D/log"; }; }
+nextstep() {   # the line right after the MAIN line <$1>: CORE §4's red check - classify first, no self-update, no tag moved
+  [ -n "$1" ] && printf '%s\n' "$out" | grep -A1 -xF -- "$1" | sed -n 2p | grep -i classify | grep -i 'self-update' | grep -qi tag && ok ||
+    bad "expected the next-step line (classify, self-update, tag) after: ${1:-the MAIN line, not printed}"; }
+
+fresh "main green: one MAIN line after the AFTER MERGE lines, before the summary"
+mp 11 $H11 11-fix; run land 11 --poll 0
+code 0; polls 1; called "pr view 11 --json mergeCommit"; called "run list --commit $M11 --event push"
+tailis 3 "AFTER MERGE #11: the project's own after-merge duties (PROJECT.md)
+MAIN #11: ee00011 green (1 runs)
+merge-queue: 1 merged"
+
+fresh "main RED: every run waited for, every failed run and its failed jobs named, then the next step, exit 4"
+mp 11 $H11 11-fix; printf '920=completed/failure 921=in_progress/ 922=completed/success\n920=completed/failure 921=completed/failure 922=completed/success\n' > "$STUB_D/push-runs"
+printf 'success\tbuild\nfailure\ttest (windows-latest)\nfailure\tcheck docs\n' > "$STUB_D/jobs-920"; printf 'failure\te2e\n' > "$STUB_D/jobs-921"
+run land 11 --poll 0; red="MAIN #11: ee00011 RED (run 920: test (windows-latest), check docs; run 921: e2e)"
+code 4; has "$red"; nextstep "$red"; tailis 1 "merge-queue: 1 merged"
+
+fresh "a cancelled run on main is not green: RED, exit 4"
+mp 11 $H11 11-fix; echo '940=completed/cancelled' > "$STUB_D/push-runs"
+run land 11 --poll 0; code 4; has "MAIN #11: ee00011 RED (run 940"; hasnt "ee00011 green"
+
+fresh "no push run within 5 empty polls: one line, exit 0, --timeout not counted against it"
+mp 11 $H11 11-fix; echo none > "$STUB_D/push-runs"
+run land 11 --poll 0 --timeout 0; code 0; polls 5
+tailis 2 "MAIN #11: ee00011 no push run
+merge-queue: 1 merged"
+
+fresh "a run appearing late, then running beside a queued one: waited for, green"
+mp 11 $H11 11-fix; printf 'none\nnone\n910=in_progress/\n910=completed/success 911=queued/\n910=completed/success 911=completed/success\n' > "$STUB_D/push-runs"
+run land 11 --poll 0; code 0; polls 5; has "MAIN #11: ee00011 green (2 runs)"; hasnt "no push run"
+
+fresh "a push run of another sha is ignored"
+mp 11 $H11 11-fix; echo "900=completed/success 930=completed/failure@$N13" > "$STUB_D/push-runs"
+run land 11 --poll 0; code 0; has "MAIN #11: ee00011 green (1 runs)"; hasnt "RED"
+
+fresh "a started run not over within --timeout: a TIMEOUT line naming it, the next step, exit 4"
+mp 11 $H11 11-fix; echo '950=in_progress/' > "$STUB_D/push-runs"
+run land 11 --poll 0 --timeout 0; code 4; nextstep "$(printf '%s\n' "$out" | grep '^MAIN #11: ee00011 TIMEOUT.*950')"
+
+fresh "--no-wait-main: one line saying so, no push run read, exit 0"
+mp 11 $H11 11-fix; echo '920=completed/failure' > "$STUB_D/push-runs"
+run land 11 --poll 0 --no-wait-main; code 0; has "MERGED #11"; polls 0; count 1 '--no-wait-main'; count 0 '^MAIN #11: ee00011'
+
+fresh "several PRs in one call: one wait, after the last land, for the last merged commit"
+mp 11 $H11 11-fix; mp 13 $H13 13-x; run land 11 13 --poll 0
+code 0; polls 1; called "run list --commit $M13 --event push"; count 1 '^MAIN '
+tailis 2 "MAIN #13: ee00013 green (1 runs)
+merge-queue: 2 merged"
+
+fresh "a PR left and a red main: exit 3; the wait is for the last PR merged, not the last listed"
+mp 11 $H11 11-fix; echo "OPEN true a2 2-b main" > "$STUB_D/pr-22"; echo '920=completed/failure' > "$STUB_D/push-runs"; printf 'failure\tlint\n' > "$STUB_D/jobs-920"
+run land 11 22 --poll 0; code 3; has "MAIN #11: ee00011 RED (run 920: lint)"; has "merge-queue: 1 merged, left: #22 (SKIP)"
+
+fresh "a stacked PR (base not the default branch): skipped with one line; the wait is for the merge into main"
+mp 11 $H11 11-fix; echo "OPEN false b161616 16-a 13-x" > "$STUB_D/pr-16"; echo pass > "$STUB_D/checks-b161616"
+run land 11 16 --poll 0; code 0; polls 1; has "MAIN #11: ee00011 green (1 runs)"; count 1 '^MAIN #16: .*skipped'
+
+fresh "dry run: the wait printed once, no push run read"
+mp 11 $H11 11-fix; mp 13 $H13 13-x; run land 11 13 --poll 0 --dry-run
+code 3; polls 0; count 1 '^\[dry-run\] .*--event push'
+
+# the mergeCommit can still be null right after the merge; the real gh then fails on a plain template (the stub's null-merge)
+reads() { [ "$(grep -c -- '--json mergeCommit' "$STUB_D/log")" = "$1" ] && ok || { bad "expected $1 mergeCommit reads"; sed 's/^/    log: /' "$STUB_D/log"; }; }
+
+fresh "the merge commit null for two reads: read again, then its run, green"
+mp 11 $H11 11-fix; echo 2 > "$STUB_D/null-merge"
+run land 11 --poll 0; code 0; has "MAIN #11: ee00011 green (1 runs)"; reads 3; polls 1
+
+fresh "the merge commit null through the 5 empty polls: not read, the next step, exit 4, never no push run"
+mp 11 $H11 11-fix; echo 99 > "$STUB_D/null-merge"
+run land 11 --poll 0; code 4; reads 5; polls 0; hasnt "no push run"
+unread="$(printf '%s\n' "$out" | grep -E '^MAIN #11: .*merge commit (was )?not read')"; [ -n "$unread" ] && ok || bad "expected a MAIN line saying the merge commit was not read"
+nextstep "$unread"
+
 # the bounds (#381, the header): a real repository beside the stub - the PR's head is a real commit, the contract a file
 qg() { git -C "$tmp/q" -c user.email=t@t -c user.name=t "$@"; }
 git init -q --bare "$tmp/q.git"; git init -q -b main "$tmp/q"; qg config core.autocrlf false
 mkdir -p "$tmp/q/src" "$tmp/q/coordinator/briefs"; echo base > "$tmp/q/README"
-qg add README; qg commit -q -m base; qg remote add origin "$tmp/q.git"; qg push -q origin main 2>/dev/null
+qg add README; qg commit -q -m base; qg remote add origin "$tmp/q.git"; qg push -q origin main 2>/dev/null; git -C "$tmp/q.git" symbolic-ref HEAD refs/heads/main
 qbranch() {   # qbranch <branch> <lines>: a pushed branch of main adding that many lines to src/, its head in QH
   local i=0; qg checkout -q -b "$1" main; mkdir -p "$(dirname "$tmp/q/src/$1.txt")"
   while [ $i -lt "$2" ]; do echo "line $i"; i=$((i + 1)); done > "$tmp/q/src/$1.txt"

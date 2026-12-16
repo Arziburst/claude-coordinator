@@ -390,7 +390,8 @@ The continuous work:
    fix round / keep it and hold the merges, the recommendation first — then, on a *quarantine* answer (or
    with the confirmation off), the check leaves CI for the project's manual set through a PR, with an
    issue and a journal line, still runnable by hand. Only "Coordinator, settings" changes the quarantine
-   or its confirmation; init never asks it and the update never offers it (#237).
+   or its confirmation; init never asks it and the update never offers it (#237). Main's run after a merge too
+   (merge-queue's `MAIN ... RED`, #781): read and classified before anything else; no self-update of the core, no tag moved onto it.
 5. **Review** (§6) when a worker reports ready with green checks; findings go back; repeat until
    approved. On a §5 task or a `tests_first: yes` task, every later round that changes behaviour (a
    review finding, a changed rule) starts with the tester again, and the coordinator's message that
