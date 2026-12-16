@@ -24,6 +24,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   After a merge by a human neither runs: `scripts/cleanup-worker.sh --task <id> [--runs <log>] [--state <folder>] [--dry-run]` (`.ps1`: `-Task`; `--state`: the run log is `<folder>/RUNS.tsv`, #635), from the project's
   root or with `--worktree`, does the same for task `<id>`: `removed <id> (<name>)`, or `MISSING <id> <name>` for one with no run row (write
   it, run it again); exit 3 a failed listing or `runs check`, 4 a failed `claude rm` (#621).
+  It also writes the task row (CORE §7) when the run log has no merged one and the task's merged PR is found (`task row: <the row>`, `already written`, or `not written (<why>)`, exit code unchanged, #784).
   [agent-view](https://code.claude.com/docs/en/agent-view.md), [cli-reference](https://code.claude.com/docs/en/cli-reference.md)
 - **Name every session** (CORE §4): `--name` / `-n`; without it the name is auto-generated and the owner
   cannot tell sessions apart. The name carries the role, not the project: `#37 worker: <title>`.
