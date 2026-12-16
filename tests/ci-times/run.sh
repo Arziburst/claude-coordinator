@@ -43,6 +43,7 @@
 #    the scripts as they are) makes the part holding the check fail, alone. Workflow: exactly 2 macos shards (the owner, 2026-11-03); split into 2 or more: workers' Windows step (Git Bash, #770), each part's line `WK_PART=<k>/<n> bash tests/workers/run.sh sh`; report-issue's Windows step (Git Bash, #764), each part
 #    one command and no other, `RI_PART=<k>/<n> bash tests/report-issue/run.sh sh`. The #need citimes line holds ^tests/workers/ ^tests/report-issue/ (the lists read them).
 # #774: the #need shims line holds ^settings\.example ^scripts/hooks/ ^tests/selftest/hooks/ (check-shims reads them), and still ^tests/check-shims/ and its script list.
+# #777: in tests/workers/run.sh and tests/report-issue/run.sh a helper defined after the first `# --- ` line is called only in its own section (a WK_PART or RI_PART run skips the others).
 set -u
 [ $# -gt 0 ] || { sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 2; }; kind="$1"; shift; PS=("$@")
 case "$kind" in sh) ;; parts) [ "${PS[*]:-}" = sh ] || { echo "parts needs: sh" >&2; exit 2; } ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
@@ -231,6 +232,25 @@ if [ "$kind" = sh ]; then   # #405: the split guard set, through a fixture hook 
   [ "$(wc -l < "$d/np")" -eq 1 ] || bad split "no-push.sh ran in $(wc -l < "$d/np") parts of 2"; [ "$c" = 1 ] || bad split "the sections after the cases ran in $c parts of 2"
   mkdir -p "$d/glog"; printf '%s\n' '#!/usr/bin/env bash' 'echo git >> "$SG_FIX_LOG"; exit 1' > "$d/glog/git"; chmod +x "$d/glog/git"
   lp() { local a=(bash "$h"); [ "$1" = SG ] || a=(sh); env "$1_PART=$3" "$1_LIST=1" SG_FIX_LOG="$d/ln" PATH="$d/glog:$PATH" bash "$2" "${a[@]}" </dev/null 2>/dev/null | tr -d '\r'; }   # the real lists, data only: the guard set at n = 3, 20 and each n of the workflow; any other set the workflow splits, at its n
+  stray() {   # stray <file> <name>: #777, a line per call of a helper from outside its section; the file is read twice (the definitions, then the calls)
+    LC_ALL=C awk -v f="$2" '
+      FNR == 1 { sec = 0 }
+      { sub(/\r$/, "") } /^# --- / { sec = FNR } /^[ \t]*#/ { next }
+      NR == FNR { s = $0; while (match(s, /(^|;)[ \t]*(function[ \t]+[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\))/)) {
+          n = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH); sub(/^;?[ \t]*(function[ \t]+)?/, "", n); sub(/[ \t]*\(\)$/, "", n); def[n, sec] = 1; if (!(n in at)) at[n] = sec }; next }
+      { l = $0; if (match(l, /[ \t]#[ \t][^"\047]*$/)) l = substr(l, 1, RSTART - 1); s = l
+        while (match(s, /[A-Za-z_][A-Za-z0-9_]*/)) {
+          n = substr(s, RSTART, RLENGTH); p = substr(l, 1, length(l) - length(s) + RSTART - 1); s = substr(s, RSTART + RLENGTH)
+          if (!(n in at) || ((n, 0) in def) || ((n, sec) in def) || s !~ /^($|[ \t;&|<>)}])/) continue
+          while (sub(/[A-Za-z_][A-Za-z0-9_]*=[^ \t;()"\047]*[ \t]+$/, "", p)) { }
+          if (p !~ /(^|[;&|]|(^|[^(])\(|(^|[^$])\{|(^|[ \t;])(--|then|do|else|if|elif|while|until|!)[ \t])[ \t]*$/) continue
+          if (s ~ /^(\|[^ \t()|;&]+)*\)/ && p ~ /(^[ \t]*|;;[ \t]*|\||[ \t]in[ \t]+)$/) continue   # a case pattern
+          print "FAIL (split) " f ": " n " defined in the section at line " at[n] ", called at line " FNR " - define it in the set-up (#777)" } }' "$1" "$1"
+  }
+  printf '%s\n' 'up() { :; }' '# --- one' 'kept() { :; }; up; kept' '# --- two' 'echo "kept" kept; echo kept > f; [ x = kept ]; echo "${kept}"   # then; kept' 'case $x in kept) ;; a|kept) ;; esac' '# -- kept' > "$d/quiet.sh"
+  x="$(stray "$d/quiet.sh" q)"; [ -z "$x" ] || bad split "#777: not a call, or used where it is defined, yet flagged: $x"
+  printf '%s\r\n' '# --- one' 'x=1; put() { :; }' 'function kept { :; }' '# --- two' 'check 0 "a" -- put' 'y="$(A=1 kept)"' > "$d/loud.sh"
+  x="$(stray "$d/loud.sh" l | sed 's/.*: \([a-z]*\) defined .* line \([0-9]*\), called at line \([0-9]*\) .*/\1 \2 \3/' | tr '\n' ,)"; [ "$x" = "put 1 5,kept 1 6," ] || bad split "#777: a call from another section: $x"
   : > "$d/ln"; x="$(SG_CASES="$d/cases.txt" lp SG "$sg" 1/3)"; if [ -s "$d/ln" ] || ! printf '%s\n' "$x" | grep -qE '^[0-9]+$' || printf '%s\n' "$x" | grep -qvE '^[0-9]+$'; then bad split "no SG_LIST=1: line numbers and no hook started, as in the header"
   else for k in 1 2 3; do SG_CASES="$d/cases.txt" lp SG "$sg" "$k/3" > "$d/p"; awk -F '\t' 'FNR == NR { w[$1]; next } FNR in w { sub(/^echo /, "", $3); print $3 }' "$d/p" "$d/cases.txt" | sort > "$d/pw"; sort "$d/l.$k" | cmp -s - "$d/pw" || bad split "part $k/3: what SG_LIST lists is not what ran"; done
     { cat "$d/cases.txt"; printf 'allow\twork\techo new-end\n'; } > "$d/more.txt"; e="$(wc -l < "$d/more.txt" | tr -d ' ')"; c=0; for k in 1 2 3; do SG_CASES="$d/more.txt" lp SG "$sg" "$k/3" | grep -qx "$e" && c=$((c + 1)); done; [ "$c" = 1 ] || bad split "a case added at the end is in $c parts of 3"
@@ -241,6 +261,11 @@ if [ "$kind" = sh ]; then   # #405: the split guard set, through a fixture hook 
         lp "$v" "$rs" 1/3 > "$d/s1"; lp "$v" "$rs" 1/3 | cmp -s - "$d/s1" || bad split "$v part 1/3 holds other sections on a second list"; for p in 0/3 4/3 3 a/b 2/0 1/3/5; do : > "$d/ln"; out="$(env "${v}_PART=$p" SG_FIX_LOG="$d/ln" PATH="$d/glog:$PATH" bash "$rs" sh </dev/null 2>&1)"; rc=$?; { [ "$rc" = 2 ] && [ ! -s "$d/ln" ] && ! printf '%s\n' "$out" | grep -q ' checks'; } || bad split "${v}_PART=$p: expected exit 2, no git, no summary, got exit $rc, $(wc -l < "$d/ln") git calls"; done
         mkdir -p "$d/$v"; awk 'FNR == NR { sub(/\r$/, ""); if (/^# --- /) e = FNR; next } FNR == e { print "# --- ci-times a new section ---" } { print }' "$rs" "$rs" > "$d/$v/run.sh"; c=0; for k in 1 2 3; do lp "$v" "$d/$v/run.sh" "$k/3" | grep -qxF "# --- ci-times a new section ---" && c=$((c + 1)); done; [ "$c" = 1 ] || bad split "$v: a new section is in $c parts of 3"
         lab="worker scripts"; [ "$v" = RI ] && lab=report-issue; mk="$(tr -d '\r' < "$rs" | grep '^# --- ' | tail -n 1)"; k=1; while [ "$k" -le 10 ] && ! lp "$v" "$rs" "$k/10" | grep -qxF -- "$mk"; do k=$((k + 1)); done; out="$(env "${v}_PART=$k/10" bash "$rs" sh </dev/null 2>&1)"; rc=$?; { [ "$rc" = 0 ] && printf '%s\n' "$out" | tr -d '\r' | grep -qE "^$lab \(sh part $k/10\): [1-9][0-9]* checks"; } || bad split "$v part $k/10: exit $rc, no summary naming its part with a count: $(printf '%s\n' "$out" | tail -n 1)"; fi; N="$(wc -l < "$d/$v.all")"
+      if [ "$v" != SG ]; then x="$(stray "$rs" "${e#*:}/run.sh")"; [ -z "$x" ] || { printf '%s\n' "$x"; fail=1; }; fi
+      if [ "$v" = WK ]; then   # #777, the #774 bug again: in_dir moved from the set-up into the last section, called from an earlier one
+        awk 'FNR == NR { if (/^# --- /) e = FNR; if (/^in_dir\(\)/) h = $0; next } !/^in_dir\(\)/ { print } FNR == e { print h }' "$rs" "$rs" > "$d/$v/run.sh"
+        cmp -s "$rs" "$d/$v/run.sh" && bad split "#777: the in_dir mutation did not apply"
+        x="$(stray "$d/$v/run.sh" mutant)"; { [ "$(printf '%s\n' "$x" | grep -c .)" = 1 ] && printf '%s\n' "$x" | grep -q ': in_dir defined in the section at line [0-9]*, called at line [0-9]* '; } || bad split "#777: in_dir moved: expected one line naming it, got: $x"; fi
       for n in $ns; do : > "$d/u"; k=1; while [ "$k" -le "$n" ]; do lp "$v" "$rs" "$k/$n" > "$d/p"; c="$(grep -c . "$d/p")"; [ "$c" -gt 0 ] || bad split "$v part $k/$n holds no case"; [ "$c" -le $((2 * N / n + 1)) ] || bad split "$v part $k/$n holds $c of $N cases"; cat "$d/p" >> "$d/u"; k=$((k + 1)); done
         sort "$d/u" > "$d/us"; x="$(uniq -d "$d/us" | head -n 3 | tr '\n' ' ')"; [ -z "$x" ] || bad split "$v at n=$n: a case in two parts: $x"; x="$(comm -23 "$d/$v.all" "$d/us" | head -n 3 | tr '\n' ' ')"; [ -z "$x" ] || bad split "$v at n=$n: a case in no part: $x"; x="$(comm -13 "$d/$v.all" "$d/us" | sort -u | head -n 3 | tr '\n' ' ')"; [ -z "$x" ] || bad split "$v at n=$n: not a case: $x"; done; done; fi
 fi
