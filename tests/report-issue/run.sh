@@ -634,8 +634,8 @@ for x in $FMT; do
   LC_ALL=C grep -qF "$(printf "$x")" "$tmp/raw" && bad "the character $x is in a printed title" || ok; done
 grep -qxF '#78 ""' "$tmp/raw" && ok || bad "the title line is not: #78 \"\""
 
-# --- the .sh dry-run REPEAT says what the .ps1 says (round 7 of #338) ---
-fresh "--dry-run REPEAT: one line naming the reaction once, the same in .sh and .ps1"
+# --- the dry-run REPEAT: one line naming the reaction once (round 7 of #338) ---
+fresh "--dry-run REPEAT: one line naming the reaction once"
 printf '77\tOPEN\t\tmerge-queue: the refused update\n' > "$STUB_D/exact"
 rawfile --keywords "merge-queue update refused" --dry-run
 code 0; count reaction 0; count create 0; count comment 0; readonly_else

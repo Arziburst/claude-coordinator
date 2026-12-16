@@ -5,12 +5,11 @@
 # nothing written outside the scratch folder), --if-changed against the stub's `claude --version`, a listing that never
 # answers (5 s), no status line (the payload part one SKIP line), and the line of selftest env.
 #   tests/cc-formats/run.sh sh                  # cc-formats.sh, selftest.sh (Git Bash on Windows)
-#   tests/cc-formats/run.sh ps pwsh             # selftest.ps1 env's line only (or: ps powershell); cc-formats.ps1 is a shim
-#                                               # over the .sh (#705): tests/check-shims/run.sh
+# cc-formats.ps1 and selftest.ps1 are thin shims over their .sh (#705): tests/check-shims/run.sh
 # Exit 1 if any check fails.
 set -u
-[ $# -gt 0 ] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift; PS=("$@")
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2; }
+kind=sh
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -r "$tmp"' EXIT
 w() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
@@ -84,7 +83,6 @@ named() { local body="${out#cc-formats: FAIL claude $2: }" e k=${#want[@]}; [ -z
   for e in "${want[@]}"; do case "; $body" in *"; $e"*) ;; *) bad "run $1: ${e% (read by } not named" ;; esac; done
   [ -z "${3:-}" ] || case "; $body;" in *"; $3;"*) ;; *) bad "run $1: '$3' not named" ;; esac; }
 
-if [ "$kind" = ps ]; then setup; else   # ps: selftest.ps1 env's line only, below
 # hang: a listing that never answers (its stub's child sleeps on), the payload's fields removed
 setup; : > "$STUB_DIR/hang"; remove hang; s=$SECONDS; cc; named hang 2.1.300 "agents: claude agents --json --all did not answer in 5 s"
 # the behaviour is the check (that line, exit 1, the child below): a probe without its limit waits the stub's 30 s out and
@@ -122,11 +120,9 @@ echo 2.1.301 > "$STUB_DIR/version"; remove new; cc --if-changed; named new 2.1.3
 cp "$here/transcript.jsonl" "$tmp/cfg/projects/p/s.jsonl"; cp "$here/statusline.json" "$tmp/cfg/coordinator/"; cc --if-changed
 [ "$rc" = 0 ] && [ "$out" = "cc-formats: PASS claude 2.1.301, 37 fields" ] || bad "--if-changed on a new version: the PASS"
 [ "$(cat "$tmp/cfg/coordinator/cc-formats/version")" = 2.1.301 ] || bad "the new version recorded"
-fi
 # selftest env on a new version: the probe's one line (gh may be absent here: its lines are not checked)
 echo 2.1.302 > "$STUB_DIR/version"
-if [ "$kind" = sh ]; then out="$(bash "$core/scripts/selftest.sh" env 2>&1)"
-else out="$("${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/selftest.ps1" env 2>&1)"; fi
+out="$(bash "$core/scripts/selftest.sh" env 2>&1)"
 out="${out//$'\r'/}"; rc=-
 [ "$(printf '%s\n' "$out" | grep -c 'cc-formats')" = 1 ] && printf '%s\n' "$out" | grep -qx 'PASS env: cc-formats claude 2.1.302, 37 fields' ||
   bad "selftest env on a new version: the probe's one PASS line"

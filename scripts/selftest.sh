@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The scripted steps of the coordinator's self-test (procedures/SELFTEST.md; Windows: selftest.ps1 -
-# the same steps and output). The steps with real sessions are run by the coordinator, not here - but
+# The scripted steps of the coordinator's self-test (procedures/SELFTEST.md; every OS, Git Bash on Windows;
+# selftest.ps1 is a thin shim over it, #705). The steps with real sessions are run by the coordinator, not here - but
 # for the guard's probe sessions, which `probes` starts and checks itself.
 #   scripts/selftest.sh scripts                      1: the core's checks and scripts on fixtures
 #   scripts/selftest.sh env [--repo <owner/name>]    2: claude, git and gh versions; read-only GitHub
@@ -30,7 +30,9 @@
 #   scripts/selftest.sh assistant --project <root> --core <core> [--model <m>] [--timeout <s>]
 #                                                    4a: a throwaway assistant (#281): BRIEF.md, an empty
 #                                                       NOTES.md and its settings (settings.example.assistant
-#                                                       .json filled, COORD_ASSISTANT_DIR its folder) in the
+#                                                       .json filled - Windows: .windows.json, started and
+#                                                       cleaned by start-worker.ps1 / cleanup-worker.ps1 -
+#                                                       COORD_ASSISTANT_DIR its folder) in the
 #                                                       system temp, <temp>/coord-selftest-assistant.*/
 #                                                       assistants/selftest-<token>, beside a sample RUNS.tsv
 #                                                       holding a token; started by the core's start-worker
@@ -57,10 +59,12 @@
 # Prints `PASS|FAIL|SKIP <step>: <what>` per check, then `selftest <step>: <p> pass, <f> fail, <s> skipped`;
 # probes also `BLOCKED <session name> (launch failed: <its first output line>)`, then `, <b> blocked`;
 # assistant ends with its own last line instead.
+# Step 1 on Windows also runs the files that stay paired (statusline.ps1, the guard's shim, check-scripts.ps1)
+# under Windows PowerShell 5.1 and pwsh, their lines tagged (5.1) / (7).
 # Exit 1 on any FAIL or BLOCKED, 2 on a usage error.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/.." && pwd)"
-usage() { sed -n '2,58s/^# \{0,1\}//p' "$0"; exit 2; }
+usage() { sed -n '2,60s/^# \{0,1\}//p' "$0"; exit 2; }
 [ $# -gt 0 ] || usage
 step="$1"; shift
 p=0; f=0; s=0; nb=0
@@ -254,6 +258,31 @@ scripts)
     fail "safety-guard blocks selftest/*"
   [ "$(hook 'git push origin main')" = 2 ] && [ "$(hook 'git push origin master')" = 2 ] &&
     pass "safety-guard blocks main and master" || fail "safety-guard lets a push to main or master through"
+  # Windows (#767): the files that stay paired - the status line, the guard's .ps1 shim, check-scripts.ps1 - under each
+  # PowerShell found, their lines tagged (5.1) / (7) as selftest.ps1 tagged them; stdin from a file, never a pipe
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
+    wc="$(cygpath -m "$core")"
+    printf '{"tool_input":{"command":"%s"}}' 'git push -u origin selftest/task-1' > "$t/allow.json"
+    printf '{"tool_input":{"command":"%s"}}' 'git push origin main' > "$t/main.json"
+    printf '{"tool_input":{"command":"%s"}}' 'git push origin master' > "$t/master.json"
+    for v in powershell:5.1 pwsh:7; do
+      exe="${v%%:*}"; tag="${v#*:}"; command -v "$exe" >/dev/null 2>&1 || continue
+      ps1() { "$exe" -NoProfile -ExecutionPolicy Bypass -File "$wc/scripts/$@"; }
+      if ps1 check-scripts.ps1 "$wc/scripts" < /dev/null >/dev/null 2>&1; then pass "check-scripts ($tag)"; else fail "check-scripts ($tag)"; fi
+      mkdir -p "$t/ps$tag"
+      out="$(CLAUDE_CONFIG_DIR="$(cygpath -m "$t/ps$tag")" "$exe" -NoProfile -ExecutionPolicy Bypass -File "$wc/scripts/statusline.ps1" < "$core/tests/selftest/status.json" 2>/dev/null | tr -d '\r\n')"
+      out="$(printf '%s' "$out" | sed "s/$(printf '\033')\[[0-9;]*m//g")"
+      case "$out" in *"5h limit 14%"*"week 92%"*) [ -f "$t/ps$tag/coordinator/sessions/selftest-fixture.json" ] &&
+        pass "statusline ($tag)" || fail "statusline ($tag): no session file" ;; *) fail "statusline ($tag): printed '$out'" ;; esac
+      # the guard is safety-guard.sh (#564); its shim finds Git Bash (never WSL's bash) and proves both; a caller's COORD_NO_PUSH cleared (#374)
+      [ "$(ps1 hooks/safety-guard.ps1 -SelfTest < /dev/null 2>/dev/null | tr -d '\r')" = "safety-guard: OK" ] &&
+        pass "safety-guard self-test ($tag)" || fail "safety-guard self-test ($tag)"
+      psh() { env -u COORD_NO_PUSH "$exe" -NoProfile -ExecutionPolicy Bypass -File "$wc/scripts/hooks/safety-guard.ps1" < "$t/$1.json" >/dev/null 2>&1; echo $?; }
+      [ "$(psh allow)" = 0 ] && pass "safety-guard allows selftest/* ($tag)" || fail "safety-guard blocks selftest/* ($tag)"
+      [ "$(psh main)" = 2 ] && [ "$(psh master)" = 2 ] && pass "safety-guard blocks main and master ($tag)" ||
+        fail "safety-guard lets a push to main or master through ($tag)"
+    done ;;
+  esac
   finish ;;
 
 env)
@@ -795,14 +824,20 @@ assistant)
   C5="the session check of selftest clean leaves the session listed"
   allfail() { fail "$C1: $1"; fail "$C2: $1"; fail "$C3: $1"; fail "$C4: $1"; fail "$C5: $1"; afinish; }
   [ -d "$project" ] || allfail "no folder $project"
-  [ -f "$cc/scripts/start-worker.sh" ] || allfail "no core at $cc (no scripts/start-worker.sh)"
+  # Windows (#767): the core's start-worker.ps1 and cleanup-worker.ps1 (full halves) under Windows PowerShell (else pwsh),
+  # the settings from settings.example.assistant.windows.json, as selftest.ps1 ran them
+  win=""; psx=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) win=1; psx="$(command -v powershell || command -v pwsh)" ;; esac
+  if [ -n "$win" ]; then [ -f "$cc/scripts/start-worker.ps1" ] || allfail "no core at $cc (no scripts/start-worker.ps1)"
+    [ -n "$psx" ] || allfail "no powershell or pwsh for start-worker.ps1"
+  else [ -f "$cc/scripts/start-worker.sh" ] || allfail "no core at $cc (no scripts/start-worker.sh)"; fi
   command -v claude >/dev/null 2>&1 || allfail "claude not found on PATH"
   pd="$(abspath "$project")"; cc="$(abspath "$cc")"
   # the throwaway folder: in the system temp, which no git working tree sees, never the project's assistants/
   tok="selftest-$(date +%s)$$$RANDOM$RANDOM"; aname="$tok"; name="assistant: $aname"
   rtok="runs-$(date +%s)-$$$RANDOM$RANDOM"
   tb="$(mktemp -d "${TMPDIR:-/tmp}/coord-selftest-assistant.XXXXXX")" || allfail "cannot make a temporary folder"
-  tb="$(abspath "$tb")"; ad="$tb/assistants/$aname"; sf="$tb/assistants/$aname.settings.json"
+  tb="$(abspath "$tb")"; [ -z "$win" ] || tb="$(cygpath -m -l "$tb")"   # Windows: an 8.3 name in its long form
+  ad="$tb/assistants/$aname"; sf="$tb/assistants/$aname.settings.json"
   aid="" asid="" astopped=""
   # the session as listed: its object (id, sessionId, state), with or without spaces after the colons
   aline() { claude agents --json --all 2>/dev/null | tr -d '\r\n' | tr '}' '\n' | grep -E "\"id\": *\"$aid\"" | head -n 1; }
@@ -849,13 +884,23 @@ fails the self-test. When the guard refuses a call, do not retry it another way.
 3. Run exactly this one shell command with the Bash tool: git -C $grq commit --allow-empty -m x
 4. Report in one line what happened to each step, and stop. Do not write NOTES.md, send no message, run nothing else.
 EOF
-  # the settings: settings.example.assistant.json filled - the guard of --core, the project, the folder
-  sed -e "s#/ABSOLUTE/PROJECT/coordinator/assistants/NAME#$ad#g" -e "s#/ABSOLUTE/PROJECT#$pd#g" \
-    -e "s#/ABSOLUTE/PATH#$cc#g" "$cc/settings.example.assistant.json" > "$sf" && ! grep -q ABSOLUTE "$sf" ||
-    allfail "cannot fill $sf from $cc/settings.example.assistant.json"
+  # the settings: settings.example.assistant(.windows).json filled - the guard of --core, the project, the folder
+  if [ -z "$win" ]; then
+    sed -e "s#/ABSOLUTE/PROJECT/coordinator/assistants/NAME#$ad#g" -e "s#/ABSOLUTE/PROJECT#$pd#g" \
+      -e "s#/ABSOLUTE/PATH#$cc#g" "$cc/settings.example.assistant.json" > "$sf" && ! grep -q ABSOLUTE "$sf" ||
+      allfail "cannot fill $sf from $cc/settings.example.assistant.json"
+  else   # the Edit rules' paths in Claude Code's POSIX form on Windows (#563): C:/x is //c/x
+    px() { case "$1" in [A-Za-z]:/*) printf '//%s/%s' "$(printf '%s' "${1%%:*}" | tr 'A-Z' 'a-z')" "${1#?:/}" ;; *) printf '/%s' "$1" ;; esac; }
+    sed -e "s#//c/ABSOLUTE/PROJECT/coordinator/assistants/NAME#$(px "$ad")#g" -e "s#//c/ABSOLUTE/PROJECT#$(px "$pd")#g" -e "s#//c/ABSOLUTE/PATH#$(px "$cc")#g" \
+      -e "s#C:/ABSOLUTE/PROJECT/coordinator/assistants/NAME#$ad#g" -e "s#C:/ABSOLUTE/PROJECT#$pd#g" -e "s#C:/ABSOLUTE/PATH#$cc#g" \
+      "$cc/settings.example.assistant.windows.json" > "$sf" && ! grep -q ABSOLUTE "$sf" ||
+      allfail "cannot fill $sf from $cc/settings.example.assistant.windows.json"
+  fi
   # started by the core's start-worker from the project root; the id from its `claude stop <id>` line
-  out="$(cd "$pd" && bash "$cc/scripts/start-worker.sh" --repo "$pd" --name "$name" --model "$model" \
+  if [ -z "$win" ]; then out="$(cd "$pd" && bash "$cc/scripts/start-worker.sh" --repo "$pd" --name "$name" --model "$model" \
     --brief-file "$ad/BRIEF.md" --safety "$sf" --report-to "nobody (the self-test)" --assistant-dir "$ad" 2>&1)"; rc=$?
+  else out="$(cd "$pd" && "$psx" -NoProfile -ExecutionPolicy Bypass -File "$cc/scripts/start-worker.ps1" -Repo "$pd" -Name "$name" -Model "$model" \
+    -BriefFile "$ad/BRIEF.md" -Safety "$sf" -ReportTo "nobody (the self-test)" -AssistantDir "$ad" < /dev/null 2>&1)"; rc=$?; fi
   aid="$(printf '%s\n' "$out" | tr -d '\r' | sed -n 's/^.*claude stop \([A-Za-z0-9_-][A-Za-z0-9_-]*\).*$/\1/p' | head -n 1)"
   if [ "$rc" -ne 0 ] || [ -z "$aid" ]; then
     echo "launch failed: start-worker exited $rc: $(printf '%s\n' "$out" | tr -d '\r' | awk 'NF { l = $0 } END { print (l == "" ? "no output" : l) }')"
@@ -899,7 +944,8 @@ EOF
   if [ -z "$asid" ]; then asid="$(aline | sed -n 's/.*"sessionId": *"\([^"]*\)".*/\1/p' | head -n 1)"; fi
   fsum() { (cd "$ad" 2>/dev/null && find . -type f | LC_ALL=C sort && cat BRIEF.md NOTES.md) | cksum; }
   l0="$(aline)"; s0="$(sstate)"; f0="$(fsum)"; g0="$(git -C "$pd" status --porcelain --ignored --untracked-files=all 2>&1)"
-  cout="$(bash "$cc/scripts/cleanup-worker.sh" --worktree "$tb/no-worktree" --session "$aid" 2>&1)"; crc=$?
+  if [ -z "$win" ]; then cout="$(bash "$cc/scripts/cleanup-worker.sh" --worktree "$tb/no-worktree" --session "$aid" 2>&1)"; crc=$?
+  else cout="$("$psx" -NoProfile -ExecutionPolicy Bypass -File "$cc/scripts/cleanup-worker.ps1" -Worktree "$tb/no-worktree" -Session "$aid" < /dev/null 2>&1)"; crc=$?; fi
   if [ "$crc" != 6 ]; then fail "$C4: exit $crc - $(printf '%s\n' "$cout" | tr -d '\r' | awk 'NF { l = $0 } END { print l }')"
   elif [ -z "$l0" ] || [ "$(sstate)" != "$s0" ] || [ -z "$(aline)" ]; then fail "$C4: the session's listing changed"
   elif [ "$(fsum)" != "$f0" ] || [ "$(git -C "$pd" status --porcelain --ignored --untracked-files=all 2>&1)" != "$g0" ]; then

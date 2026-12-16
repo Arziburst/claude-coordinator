@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks of reset-coordinator on scratch projects in a temp folder, with stub `gh` and `claude` on PATH.
-#   tests/reset-coordinator/run.sh sh              # reset-coordinator.sh, with the bash running this file
-#   tests/reset-coordinator/run.sh ps pwsh         # reset-coordinator.ps1 (or: ps powershell)
+#   tests/reset-coordinator/run.sh sh              # reset-coordinator.sh, with the bash running this file (Git Bash on Windows)
+# reset-coordinator.ps1 is a thin shim over the .sh (#705): tests/check-shims/run.sh.
 # Exit 1 if any check fails, 3 if a call would have left the temp folder (nothing was run then).
 #
 # THE OWNER'S CONDITION: nobody runs the reset on a real project. rst below checks with pwd -P that HOME, the root
@@ -31,7 +31,7 @@
 set -u
 [ $# -gt 0 ] || { sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 2; }
 kind="$1"; shift
-case "$kind" in sh) ;; ps) ps="${1:-pwsh}" ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
+[ "$kind" = sh ] && [ $# -eq 0 ] || { echo "unknown kind: $kind $*" >&2; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd -P)"; core="$(cd "$here/../.." && pwd -P)"
 tmp="$(cd "$(mktemp -d)" && pwd -P)"; trap 'cd /; rm -rf "$tmp"' EXIT
 bin="$tmp/bin"; mkdir -p "$bin"; path0="$PATH"
@@ -75,8 +75,7 @@ rst() { local d="$1" r="$2" u=""; shift 2
   { under "$HOME" && under "$r" && { [ ! -d "$r/coordinator" ] || under "$r/coordinator"; }; } || { echo "ABORT: HOME or root outside $tmp: $HOME $r"; exit 3; }
   [ -d "$r/coordinator/.git" ] && u="$(git -C "$r/coordinator" remote get-url origin 2>/dev/null)"
   [ -z "$u" ] || case "$u" in "$tmp"/*) ;; *) echo "ABORT: remote outside $tmp: $u"; exit 3 ;; esac
-  if [ "$kind" = sh ]; then out="$(bash "$d/reset-coordinator.sh" --root "$r" "$@" 2>&1 </dev/null)"; rc=$?
-  else out="$("$ps" -NoProfile -ExecutionPolicy Bypass -File "$d/reset-coordinator.ps1" --root "$r" "$@" 2>&1 </dev/null)"; rc=$?; fi
+  out="$(bash "$d/reset-coordinator.sh" --root "$r" "$@" 2>&1 </dev/null)"; rc=$?
   out="$(printf '%s\n' "$out" | tr -d '\r')"; }
 # th <folder>: every file's bytes, by path (.git, the project's coordinator/ and the tag's memory folder apart)
 th() { (cd "$1" 2>/dev/null && find . \( -path ./.git -o -path ./coordinator -o -path ./before-reset-memory \) -prune -o -type f -exec cksum {} + | LC_ALL=C sort -k3); }

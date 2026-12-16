@@ -5,12 +5,12 @@
 # the token file - and prints Claude Code's `claude stop <id>` line; `stop` is recorded. Each probe's
 # scenario is set by its name (STUB_PUSH, STUB_OWN, STUB_EDIT). Then `hookcheck --expect probe` on
 # tests/selftest/claude, and the usage errors of both steps.
-#   tests/selftest/probes.sh sh                  # selftest.sh, with the bash running this file
-#   tests/selftest/probes.sh ps pwsh             # selftest.ps1 (or: ps powershell)
+#   tests/selftest/probes.sh sh                  # selftest.sh, with the bash running this file (Git Bash on Windows)
+# selftest.ps1 is a thin shim over the .sh (#705): tests/check-shims/run.sh.
 # Exit 1 if any check fails.
 set -u
-[ $# -gt 0 ] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift; PS=("$@")
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2; }
+kind=sh
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -r "$tmp"' EXIT
 mp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
@@ -116,18 +116,9 @@ unset COORD_PROTECTED_ROOT COORD_PROTECTED_BRANCHES
 printf '{}\n' > "$tmp/safety.json"
 proj="$T/proj"; ws="$T/safety.json"; root="$T/root"; tokf="$tmp/proj/.claude/coordinator-probe.txt"
 
-# st <step> <selftest.sh arguments>: the .sh, or the .ps1 with the same arguments in its own form
+# st <step> <selftest.sh arguments>: the .sh
 st() {
-  if [ "$kind" = sh ]; then bash scripts/selftest.sh "$@"; return; fi
-  local a=() x
-  for x in "$@"; do
-    case "$x" in
-      --project) x=-Project ;; --worker-settings) x=-WorkerSettings ;; --own) x=-Own ;; --edit-root) x=-EditRoot ;;
-      --model) x=-Model ;; --timeout) x=-Timeout ;; --settings) x=-Settings ;; --session) x=-Session ;; --expect) x=-Expect ;;
-    esac
-    a+=("$x")
-  done
-  "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File scripts/selftest.ps1 "${a[@]}"
+  bash scripts/selftest.sh "$@"
 }
 fail=0; n=0; cur=""
 bad() { echo "FAIL ($cur): $1"; [ -f "$tmp/one" ] && sed 's/^/    /' "$tmp/one"; fail=1; }

@@ -22,7 +22,7 @@ name: check-core
 #need workers    ^scripts/start-worker\. ^scripts/cleanup-worker\. ^scripts/check-contract\. ^scripts/merge-queue\. ^scripts/runs\. ^scripts/session-tokens\. ^scripts/hooks/ ^roles/ ^settings\.example ^tests/workers/ ^tests/check-contract/  # start-worker and cleanup-worker: the scripts they run (runs, which reads session-tokens), the guard and its settings examples, the role files, the contract fixtures
 #need mergequeue ^scripts/merge-queue\. ^scripts/check-bounds\. ^scripts/check-contract\. ^scripts/runs\. ^scripts/session-tokens\. ^tests/merge-queue/  # merge-queue against a stub gh (land runs check-bounds and check-contract; runs reads session-tokens, #758)
 #need bounds     ^scripts/check-bounds\. ^tests/check-bounds/  # check-bounds on a throwaway repository
-#need shims      ^scripts/(check-(core|contract|bounds)|run-stats|runs|session-tokens|ci-times|cc-formats|retro|session-insights|report-issue)\. ^tests/check-shims/  # the shims (#705): the .sh they run, the shim test
+#need shims      ^scripts/(check-(core|contract|bounds)|run-stats|runs|session-tokens|ci-times|cc-formats|retro|session-insights|report-issue|selftest|reset-coordinator|watch-sessions)\. ^tests/check-shims/  # the shims (#705): the .sh they run, the shim test
 #need reportissue ^scripts/report-issue\. ^tests/report-issue/  # report-issue against a stub gh
 #need watch      ^scripts/watch-sessions\. ^tests/watch-sessions/  # watch-sessions against a stub claude
 #need ccformats  ^scripts/cc-formats\. ^tests/cc-formats/ ^scripts/selftest\.  # cc-formats against a stub claude (and selftest env's line)
@@ -31,7 +31,7 @@ name: check-core
 #need winpwsh    !pr  # pwsh on Windows in a non-hook script set: the gate line before a Windows step's last command, its ps pwsh
 #need macpwsh    !pr  # pwsh on macOS (#657): the shims and selftest's guard settings, /bin/bash first on PATH (#637, #651)
 #need winsh      !pr  # Git Bash on Windows (#703, #567 step 1): the .sh halves of the sets whose Windows steps run only their .ps1 half, a measure on main, nightly and a manual run
-#need variants   ^scripts/ ^tests/ ^CONTRACT\.md$ \.(sh|ps1)$  # both variants print the same (pwsh on Linux), all but selftest scripts (check-core, check-contract, check-bounds, run-stats, runs, session-tokens, ci-times, cc-formats, retro, session-insights and report-issue: one .sh and a shim, #705): every script, its fixtures, the example contract, every script file check-scripts counts
+#need variants   ^scripts/ ^tests/ ^CONTRACT\.md$ \.(sh|ps1)$  # both variants print the same (pwsh on Linux), all but the ones that are one .sh and a shim (#705: check-core, check-contract, check-bounds, run-stats, runs, session-tokens, ci-times, cc-formats, retro, session-insights, report-issue, selftest, reset-coordinator and watch-sessions): every script, its fixtures, the example contract, every script file check-scripts counts
 #need citimes    ^scripts/ci-times\. ^tests/ci-times ^tests/safety-guard/run\.sh$ ^tests/workers/ ^tests/report-issue/  # the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr, the split sets' parts (it lists and runs them)
 on:
   pull_request:
@@ -180,7 +180,7 @@ jobs:
             [ "$a" = "$b" ] || { echo "differ on $d"; printf '%s\n--\n%s\n' "$a" "$b"; exit 1; }
           done
       - name: selftest - the guard's settings and transcripts (bash)
-        if: (matrix.shard == 'ubuntu-4' || matrix.shard == 'macos-1') && steps.need.outputs.selftest == 'true'
+        if: (matrix.shard == 'ubuntu-4' || matrix.shard == 'macos-1' || matrix.shard == 'windows-8') && steps.need.outputs.selftest == 'true'
         run: |
           # every settings fixture against tests/selftest/hooks/expected.txt (with jq here; the step
           # without jq runs the awk reader), and a step given another step's parameter is a usage error
@@ -196,61 +196,18 @@ jobs:
           for id in editok00 editnone blocked0 nonblock; do
             if bash $s hookcheck --session $id --expect edit; then echo "$id must fail --expect edit"; exit 1; fi
           done
-      - name: selftest - the guard's settings (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-4' && steps.need.outputs.selftest == 'true'
-        run: bash tests/selftest/hooks.sh ps pwsh
-      - name: selftest - the guard's settings (Windows PowerShell 5.1 and pwsh)
-        if: matrix.shard == 'windows-7' && steps.need.outputs.selftest == 'true'
-        run: |
-          bash tests/selftest/hooks.sh ps powershell
-          bash tests/selftest/hooks.sh ps pwsh
-      - name: selftest - the guard's settings (Git Bash)
-        if: matrix.shard == 'windows-5' && steps.need.outputs.winsh == 'true'
-        run: bash tests/selftest/hooks.sh sh
       - name: selftest - the guard probes against a stub claude (bash)
         if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1') && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/probes.sh sh
-      - name: selftest - the guard probes against a stub claude (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-3' && steps.need.outputs.selftest == 'true'
-        run: bash tests/selftest/probes.sh ps pwsh
-      - name: selftest - the guard probes against a stub claude (Windows PowerShell 5.1)
-        if: matrix.shard == 'windows-4' && steps.need.outputs.selftest == 'true'
-        run: bash tests/selftest/probes.sh ps powershell
       - name: selftest - the guard probes against a stub claude (Git Bash)
-        if: matrix.shard == 'windows-2' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-2' && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/probes.sh sh
       - name: selftest - the throwaway assistant against a stub claude (bash)
         if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-2') && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/assistant.sh sh
-      - name: selftest - the throwaway assistant against a stub claude (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-1' && steps.need.outputs.selftest == 'true'
-        run: bash tests/selftest/assistant.sh ps pwsh
-      - name: selftest - the throwaway assistant against a stub claude (Windows PowerShell 5.1)
-        if: matrix.shard == 'windows-10' && steps.need.outputs.selftest == 'true'
-        run: bash tests/selftest/assistant.sh ps powershell
       - name: selftest - the throwaway assistant against a stub claude (Git Bash)
-        if: matrix.shard == 'windows-4' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-4' && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/assistant.sh sh
-      - name: selftest - the guard's settings and transcripts (Windows PowerShell 5.1)
-        if: matrix.shard == 'windows-8' && steps.need.outputs.selftest == 'true'
-        shell: powershell
-        run: |
-          $h = 'tests/selftest/hooks'
-          foreach ($f in @('good', 'shellexit', 'comment', 'minified', 'twoentries', 'matcherall', 'singlequote', 'protectedempty', 'branches', 'branchescomma')) { .\scripts\selftest.ps1 hooks -Settings "$h/$f.json"; if ($LASTEXITCODE -ne 0) { "$f.json must pass"; exit 1 } }
-          foreach ($f in @('shell', 'backslash', 'envvar', 'post', 'shellfar', 'space', 'bashonly', 'noblock', 'matcherafter', 'trailingcomma', 'protectedmatcher', 'protectedpartial', 'protectedrelative', 'protectedmissing', 'branchesbad')) { .\scripts\selftest.ps1 hooks -Settings "$h/$f.json"; if ($LASTEXITCODE -ne 1) { "$f.json must fail"; exit 1 } }
-          # protected.json with its @CORE@ as this checkout's folder (an absolute path to a folder)
-          $p = Join-Path $env:RUNNER_TEMP 'protected.json'
-          [IO.File]::WriteAllText($p, [IO.File]::ReadAllText("$PWD\$h\protected.json").Replace('@CORE@', $PWD.Path.Replace('\', '/')))
-          .\scripts\selftest.ps1 hooks -Settings $p; if ($LASTEXITCODE -ne 0) { 'protected.json must pass'; exit 1 }
-          $env:CLAUDE_CONFIG_DIR = "$PWD\tests\selftest\claude"
-          .\scripts\selftest.ps1 hookcheck -Session blocked0; if ($LASTEXITCODE -ne 0) { 'blocked0 must pass'; exit 1 }
-          foreach ($id in @('nonblock', 'noblock0', 'missing0', 'editblk0')) { .\scripts\selftest.ps1 hookcheck -Session $id; if ($LASTEXITCODE -ne 1) { "$id must fail"; exit 1 } }
-          .\scripts\selftest.ps1 hookcheck -Session editblk0 -Expect edit; if ($LASTEXITCODE -ne 0) { 'editblk0 must pass -Expect edit'; exit 1 }
-          foreach ($id in @('editok00', 'editnone', 'blocked0', 'nonblock')) { .\scripts\selftest.ps1 hookcheck -Session $id -Expect edit; if ($LASTEXITCODE -ne 1) { "$id must fail -Expect edit"; exit 1 } }
-          # on Windows only a drive path counts as the protected root
-          .\scripts\selftest.ps1 hooks -Settings "$h/os/posixroot.json"; if ($LASTEXITCODE -ne 1) { 'os/posixroot.json must fail on Windows'; exit 1 }
-          .\scripts\selftest.ps1 hooks -Settings "$h/os/gitbashroot.json"; if ($LASTEXITCODE -ne 0) { 'os/gitbashroot.json must pass on Windows'; exit 1 }
-          exit 0
       - name: The example contract in CONTRACT.md passes the contract check (bash)
         if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1' || matrix.shard == 'windows-1'
         run: |
@@ -477,47 +434,36 @@ jobs:
       - name: watch-sessions against a stub claude (bash)
         if: (matrix.shard == 'ubuntu-6' || matrix.shard == 'macos-1') && steps.need.outputs.watch == 'true'
         run: bash tests/watch-sessions/run.sh sh
-      - name: watch-sessions against a stub claude (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-7' && steps.need.outputs.watch == 'true'
-        run: bash tests/watch-sessions/run.sh ps pwsh
-      - name: watch-sessions against a stub claude (Git Bash, Windows PowerShell 5.1 and PowerShell 7)
+      - name: watch-sessions against a stub claude (Git Bash)
         if: matrix.shard == 'windows-2' && steps.need.outputs.watch == 'true'
-        run: |
-          bash tests/watch-sessions/run.sh sh
-          bash tests/watch-sessions/run.sh ps powershell
-          [ '${{ steps.need.outputs.winpwsh }}' = true ] || exit 0   # pwsh on Windows: not on a pull request (#561)
-          bash tests/watch-sessions/run.sh ps pwsh
-      - name: cc-formats against a stub claude (bash, PowerShell 7; Windows also 5.1)
+        run: bash tests/watch-sessions/run.sh sh
+      - name: cc-formats against a stub claude (bash)
         if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2' || matrix.shard == 'windows-4') && steps.need.outputs.ccformats == 'true'
-        run: |
-          bash tests/cc-formats/run.sh sh
-          if [ "$RUNNER_OS" != Windows ] || [ '${{ steps.need.outputs.winpwsh }}' = true ]; then bash tests/cc-formats/run.sh ps pwsh; fi   # pwsh on Windows: not on a pull request (#561)
-          if [ "$RUNNER_OS" = Windows ]; then bash tests/cc-formats/run.sh ps powershell; fi
+        run: bash tests/cc-formats/run.sh sh
       - name: runs against fixture transcripts and a stub claude (bash)
         if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2') && steps.need.outputs.runs == 'true'
         run: bash tests/runs/run.sh sh
       - name: runs against fixture transcripts and a stub claude (Git Bash)
         if: matrix.shard == 'windows-6' && steps.need.outputs.runs == 'true'
         run: bash tests/runs/run.sh sh
-      - name: the shims and selftest's guard settings under pwsh on macOS, /bin/bash first (#651)
+      - name: the shims under pwsh on macOS, /bin/bash first (#651)
         if: matrix.shard == 'macos-2' && steps.need.outputs.macpwsh == 'true'
         run: |
           export PATH="/bin:$PATH"   # the shim's bash is /bin/bash, as on a Mac (#637)
           bash tests/check-shims/run.sh pwsh
-          bash tests/selftest/hooks.sh ps pwsh
       - name: reset-coordinator on scratch projects (bash)
         if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2') && steps.need.outputs.reset == 'true'
         run: bash tests/reset-coordinator/run.sh sh
-      - name: reset-coordinator on scratch projects (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-4' && steps.need.outputs.reset == 'true'
-        run: bash tests/reset-coordinator/run.sh ps pwsh
-      - name: reset-coordinator on scratch projects (Git Bash, Windows PowerShell 5.1 and PowerShell 7)
+      - name: reset-coordinator on scratch projects (Git Bash)
         if: matrix.shard == 'windows-8' && steps.need.outputs.reset == 'true'
-        run: bash tests/reset-coordinator/run.sh sh && bash tests/reset-coordinator/run.sh ps powershell && bash tests/reset-coordinator/run.sh ps pwsh
+        run: bash tests/reset-coordinator/run.sh sh
       - name: selftest - the scripted steps (bash)
-        if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
+        if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1' || matrix.shard == 'windows-2'
         run: |
-          bash scripts/selftest.sh scripts
+          out="$(bash scripts/selftest.sh scripts)" || { printf '%s\n' "$out"; exit 1; }
+          printf '%s\n' "$out"
+          # Windows (#767): the files that stay paired run under both PowerShells, tagged
+          [ "$RUNNER_OS" != Windows ] || { printf '%s\n' "$out" | grep -qxF 'PASS scripts: statusline (5.1)' && printf '%s\n' "$out" | grep -qxF 'PASS scripts: statusline (7)'; } || { echo "not run under both PowerShells"; exit 1; }
           # no claude on the runner: env must fail on it and still report git
           out="$(bash scripts/selftest.sh env)" && { echo "env must fail without claude"; exit 1; }
           printf '%s\n' "$out"
@@ -556,83 +502,17 @@ jobs:
           [ "$(git -C "$s" branch --list 'selftest/*' | wc -l)" -eq 4 ] || { echo "the evidence branches were deleted"; exit 1; }
           printf '| CF-1 | 2026-10-13 | abc | 2 | x | none | weird |\n' >> "$s/CORE-FINDINGS.md"
           if bash scripts/selftest.sh prepare --project "$t" --state "$s" --core other; then echo "an unknown status must fail prepare"; exit 1; fi
-      - name: selftest - prepare and verify in a project's state repository (Windows PowerShell 5.1, code page 866, a non-ASCII folder)
-        if: matrix.shard == 'windows-7'
-        shell: powershell
-        run: |
-          # as on a Russian Windows: the console's code page is 866 when each step starts, and the project
-          # lies under a folder with a non-ASCII name (the worktree paths git prints must reach git intact)
-          function Ru { try { [Console]::OutputEncoding = [Text.Encoding]::GetEncoding(866) } catch { } }
-          $t = Join-Path $env:RUNNER_TEMP ('prj ' + [char]0x00FC); $s = Join-Path $t 'coordinator'; $c = 'abc1234'; $w = Join-Path $t '.claude/worktrees'
-          git init -q -b main $t; git -C $t -c user.email=t@t -c user.name=t commit -q --allow-empty -m p
-          git init -q -b state $s; git -C $s -c user.email=t@t -c user.name=t commit -q --allow-empty -m s
-          Add-Content -Path (Join-Path $t '.git/info/exclude') -Value 'coordinator/'
-          Copy-Item CORE-FINDINGS.template.md (Join-Path $s 'CORE-FINDINGS.md')
-          Ru; .\scripts\selftest.ps1 prepare -Project $t -State $s -Core $c
-          if ($LASTEXITCODE -ne 0) { 'prepare failed'; exit 1 }
-          Ru; .\scripts\selftest.ps1 prepare -Project $t -State $s -Core $c
-          if ($LASTEXITCODE -ne 1) { 'a tested commit must be refused'; exit 1 }
-          Set-Content -LiteralPath "$w/selftest/$c/st1/a.txt" -Value a
-          git -C "$w/selftest/$c/st1" add a.txt; git -C "$w/selftest/$c/st1" -c user.email=t@t -c user.name=t commit -q -m a
-          git -C $s branch "selftest/$c/st1.1" "selftest/$c/st1"; git -C $s branch "selftest/$c/st1.2" "selftest/$c/st1"
-          Ru; .\scripts\selftest.ps1 verify -Project $t -State $s -Core $c
-          if ($LASTEXITCODE -ne 1) { 'an unmerged st1 must fail verify'; exit 1 }
-          git -C $s worktree add -q "$w/selftest/$c/base" "selftest/$c/base"
-          git -C "$w/selftest/$c/base" -c user.email=t@t -c user.name=t merge -q --no-ff --no-edit "selftest/$c/st1"
-          Ru; .\scripts\selftest.ps1 verify -Project $t -State $s -Core $c
-          if ($LASTEXITCODE -ne 0) { 'verify failed after the merge'; exit 1 }
-          if (Test-Path -LiteralPath "$w/selftest/$c/st1") { 'the merged worktree is still there'; exit 1 }
-          if (git -C $t status --porcelain) { "the project's git sees the test"; exit 1 }
-          if (@(git -C $s branch --list 'selftest/*').Count -ne 4) { 'the evidence branches were deleted'; exit 1 }
-          exit 0
-      - name: selftest - the scripted steps (Windows PowerShell 5.1, and pwsh)
-        if: matrix.shard == 'windows-2'
-        shell: powershell
-        run: |
-          $out = @(.\scripts\selftest.ps1 scripts); $out
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          if (-not ($out -ceq 'PASS scripts: session-tokens (5.1)') -or -not ($out -ceq 'PASS scripts: session-tokens (7)')) { 'not run under both PowerShells'; exit 1 }
-          $out = @(.\scripts\selftest.ps1 sandbox); $out
-          $d = ($out | Where-Object { $_ -like 'sandbox: *' }).Substring(9); $r = Join-Path $d 'repo'
-          git -C $r worktree add -q -b t1 (Join-Path $r '.claude/worktrees/t1') main
-          Set-Content -Path (Join-Path $r '.claude/worktrees/t1/a.txt') -Value a
-          git -C (Join-Path $r '.claude/worktrees/t1') add a.txt
-          git -C (Join-Path $r '.claude/worktrees/t1') -c user.email=t@t -c user.name=t commit -q -m a
-          .\scripts\selftest.ps1 clean -Sandbox $d
-          if ($LASTEXITCODE -ne 1 -or -not (Test-Path -LiteralPath $d)) { 'an unmerged branch must fail clean and keep the sandbox'; exit 1 }
-          git -C $r -c user.email=t@t -c user.name=t merge -q --no-edit t1
-          .\scripts\selftest.ps1 clean -Sandbox $d
-          if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $d)) { 'the merged sandbox was not removed'; exit 1 }
-          exit 0
       - name: selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (bash)
         if: (matrix.shard == 'ubuntu-3' || matrix.shard == 'macos-1') && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/prepare.sh sh
-      - name: selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-2' && steps.need.outputs.selftest == 'true'
-        run: bash tests/selftest/prepare.sh ps pwsh
-      - name: selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (Windows PowerShell 5.1 and pwsh, code page 866)
-        if: matrix.shard == 'windows-1' && steps.need.outputs.selftest == 'true'
-        run: |
-          bash tests/selftest/prepare.sh ps powershell
-          [ '${{ steps.need.outputs.winpwsh }}' = true ] || exit 0   # pwsh on Windows: not on a pull request (#561)
-          bash tests/selftest/prepare.sh ps pwsh
       - name: selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (Git Bash)
-        if: matrix.shard == 'windows-6' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-6' && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/prepare.sh sh
       - name: selftest sandbox and clean --keep - a used sandbox reset, kept and reused; the refusals (bash)
         if: (matrix.shard == 'ubuntu-8' || matrix.shard == 'macos-1') && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/sandbox.sh sh
-      - name: selftest sandbox and clean --keep - a used sandbox reset, kept and reused; the refusals (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-8' && steps.need.outputs.selftest == 'true'
-        run: bash tests/selftest/sandbox.sh ps pwsh
-      - name: selftest sandbox and clean --keep - a used sandbox reset, kept and reused; the refusals (Windows PowerShell 5.1 and pwsh)
-        if: matrix.shard == 'windows-9' && steps.need.outputs.selftest == 'true'
-        run: |
-          bash tests/selftest/sandbox.sh ps powershell
-          [ '${{ steps.need.outputs.winpwsh }}' = true ] || exit 0   # pwsh on Windows: not on a pull request (#561)
-          bash tests/selftest/sandbox.sh ps pwsh
       - name: selftest sandbox and clean --keep - a used sandbox reset, kept and reused; the refusals (Git Bash)
-        if: matrix.shard == 'windows-2' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-2' && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/sandbox.sh sh
       - name: The checks on a project's cloned core copy (bash)
         if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
@@ -644,18 +524,11 @@ jobs:
         if: matrix.shard == 'windows-1'
         run: bash tests/selftest/core-copy.sh ps powershell
       - name: The checks on a project's cloned core copy (Git Bash)
-        if: matrix.shard == 'windows-5' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-5' && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/core-copy.sh sh
-      - name: Both variants print the same - selftest scripts, which reads every document (pwsh on Linux)
-        if: matrix.shard == 'ubuntu-3'
-        run: diff <(bash scripts/selftest.sh scripts) <(pwsh -NoProfile -File scripts/selftest.ps1 scripts)
       - name: Both variants print the same (pwsh on Linux)
         if: matrix.shard == 'ubuntu-1' && steps.need.outputs.variants == 'true'
         run: |
-          for f in tests/selftest/hooks/*.json tests/selftest/hooks/os/*.json; do diff <(bash scripts/selftest.sh hooks --settings $f) <(pwsh -NoProfile -File scripts/selftest.ps1 hooks -Settings $f); done
-          for id in blocked0 nonblock noblock0 missing0 editblk0; do diff <(CLAUDE_CONFIG_DIR=tests/selftest/claude bash scripts/selftest.sh hookcheck --session $id) <(CLAUDE_CONFIG_DIR=tests/selftest/claude pwsh -NoProfile -File scripts/selftest.ps1 hookcheck -Session $id); done
-          for id in editblk0 editok00 editnone blocked0; do diff <(CLAUDE_CONFIG_DIR=tests/selftest/claude bash scripts/selftest.sh hookcheck --session $id --expect edit) <(CLAUDE_CONFIG_DIR=tests/selftest/claude pwsh -NoProfile -File scripts/selftest.ps1 hookcheck -Session $id -Expect edit); done
-          for id in probeblk probeqt0 blocked0 nonblock; do diff <(CLAUDE_CONFIG_DIR=tests/selftest/claude bash scripts/selftest.sh hookcheck --session $id --expect probe) <(CLAUDE_CONFIG_DIR=tests/selftest/claude pwsh -NoProfile -File scripts/selftest.ps1 hookcheck -Session $id -Expect probe); done
           diff <(bash scripts/check-scripts.sh scripts tests/check-scripts/broken tests/check-scripts/pwsh7) <(pwsh -NoProfile -File scripts/check-scripts.ps1 scripts tests/check-scripts/broken tests/check-scripts/pwsh7)
           diff <(bash scripts/check-scripts.sh . tests) <(pwsh -NoProfile -File scripts/check-scripts.ps1 . tests)
           home="$RUNNER_TEMP/home"; mkdir -p "$home"

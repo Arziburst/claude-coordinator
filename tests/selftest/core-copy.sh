@@ -6,7 +6,7 @@
 #   - check-scripts passes on the whole copy (the deliberately broken fixtures are skipped) and still
 #     reports them when given their folder.
 #   tests/selftest/core-copy.sh sh                  # the .sh scripts, with the bash running this file
-#   tests/selftest/core-copy.sh ps pwsh             # the .ps1 scripts (or: ps powershell)
+#   tests/selftest/core-copy.sh ps pwsh             # check-core's shim and check-scripts.ps1 (or: ps powershell)
 # Exit 1 if any check fails.
 set -u
 [ $# -gt 0 ] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2; }
@@ -37,8 +37,9 @@ expect() {   # expect <case> <exit code> <line>
     { echo "FAIL ($1): expected exit $2 and the line '$3', got exit $RC:"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
 }
 
-run selftest scripts
-expect "CLAUDE.md in a cloned core copy" 1 "FAIL scripts: the local core copy holds CLAUDE.md: remove it (it tells every worker it is the coordinator)"
+# selftest is one .sh (selftest.ps1 a thin shim, #705): its cases in the sh kind only
+if [ "$kind" = sh ]; then run selftest scripts
+expect "CLAUDE.md in a cloned core copy" 1 "FAIL scripts: the local core copy holds CLAUDE.md: remove it (it tells every worker it is the coordinator)"; fi
 # #767: on Windows with both PowerShells, selftest.sh runs the files that stay paired under each, its lines tagged as
 # selftest.ps1 tagged them: the status line, the guard's .ps1 shim and check-scripts.ps1
 paired=""
