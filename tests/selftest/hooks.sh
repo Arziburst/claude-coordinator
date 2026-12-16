@@ -3,30 +3,20 @@
 # must equal tests/selftest/hooks/expected.txt line for line, from either version (selftest.sh reads the
 # JSON with jq when present, else with awk: run it both ways). Then a step given a parameter of another
 # step, or a stray word, is a usage error (exit 2) in both versions, and runs nothing.
-#   tests/selftest/hooks.sh sh                  # selftest.sh, with the bash running this file
-#   tests/selftest/hooks.sh ps pwsh             # selftest.ps1 (or: ps powershell)
+#   tests/selftest/hooks.sh sh                  # selftest.sh, with the bash running this file (Git Bash on Windows)
+# selftest.ps1 is a thin shim over the .sh (#705): tests/check-shims/run.sh.
 # Exit 1 if any check fails.
 set -u
-[ $# -gt 0 ] || { sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift; PS=("$@")
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 2; }
+kind=sh
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -r "$tmp"' EXIT
 command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
 cd "$core" || exit 1
 
-# st <step> <selftest.sh arguments>: the .sh, or the .ps1 with the same arguments in its own form
+# st <step> <selftest.sh arguments>: the .sh
 st() {
-  if [ "$kind" = sh ]; then bash scripts/selftest.sh "$@"; return; fi
-  local a=() x
-  for x in "$@"; do
-    case "$x" in
-      --repo) x=-Repo ;; --sandbox) x=-Sandbox ;; --state-repo) x=-StateRepo ;; --in) x=-In ;;
-      --project) x=-Project ;; --state) x=-State ;; --core) x=-Core ;; --settings) x=-Settings ;; --session) x=-Session ;;
-      --expect) x=-Expect ;;
-    esac
-    a+=("$x")
-  done
-  "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File scripts/selftest.ps1 "${a[@]}"
+  bash scripts/selftest.sh "$@"
 }
 fail=0; n=0
 

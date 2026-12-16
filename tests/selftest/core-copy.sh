@@ -6,7 +6,7 @@
 #   - check-scripts passes on the whole copy (the deliberately broken fixtures are skipped) and still
 #     reports them when given their folder.
 #   tests/selftest/core-copy.sh sh                  # the .sh scripts, with the bash running this file
-#   tests/selftest/core-copy.sh ps pwsh             # the .ps1 scripts (or: ps powershell)
+#   tests/selftest/core-copy.sh ps pwsh             # check-core's shim and check-scripts.ps1 (or: ps powershell)
 # Exit 1 if any check fails.
 set -u
 [ $# -gt 0 ] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2; }
@@ -37,8 +37,21 @@ expect() {   # expect <case> <exit code> <line>
     { echo "FAIL ($1): expected exit $2 and the line '$3', got exit $RC:"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
 }
 
-run selftest scripts
-expect "CLAUDE.md in a cloned core copy" 1 "FAIL scripts: the local core copy holds CLAUDE.md: remove it (it tells every worker it is the coordinator)"
+# selftest is one .sh (selftest.ps1 a thin shim, #705): its cases in the sh kind only
+if [ "$kind" = sh ]; then run selftest scripts
+expect "CLAUDE.md in a cloned core copy" 1 "FAIL scripts: the local core copy holds CLAUDE.md: remove it (it tells every worker it is the coordinator)"; fi
+# #767: on Windows with both PowerShells, selftest.sh runs the files that stay paired under each, its lines tagged as
+# selftest.ps1 tagged them: the status line, the guard's .ps1 shim and check-scripts.ps1
+paired=""
+if [ "$kind" = sh ]; then case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
+  if command -v powershell >/dev/null 2>&1 && command -v pwsh >/dev/null 2>&1; then paired=1
+  else echo "not run: the paired .ps1 checks need both powershell and pwsh"; fi ;;
+esac; fi
+if [ -n "$paired" ]; then
+  for v in 5.1 7; do for w in check-scripts statusline "safety-guard self-test" "safety-guard allows selftest/*" "safety-guard blocks main and master"; do
+    expect "the paired .ps1 under $v: $w" 1 "PASS scripts: $w ($v)"
+  done; done
+fi
 if [ "$kind" = ps ]; then run check-core -Root "$d"; else run check-core "$d"; fi
 LAST="$(printf '%s\n' "$LAST" | sed 's/, [0-9]* sections, [0-9]* hard rules, [0-9]* features//')"
 expect "check-core skips .claude/ and a nested worktree" 0 "check-core: $want files, 0 errors"
@@ -54,6 +67,14 @@ run check-scripts tests/check-scripts
 clean "check-scripts on a folder above the broken fixtures"
 run check-scripts tests/check-scripts/broken
 expect "check-scripts on the broken fixtures" 1 "check-scripts: 3 files, 2 errors"
+# #767, last (it breaks the copy): broken paired .ps1 files are reported, so their PASS lines come from running them
+if [ -n "$paired" ]; then
+  printf 'exit 0\n' > "$d/scripts/statusline.ps1"; printf 'exit 0\n' > "$d/scripts/hooks/safety-guard.ps1"; printf 'exit 1\n' > "$d/scripts/check-scripts.ps1"
+  run selftest scripts
+  for v in 5.1 7; do for w in "check-scripts ($v)" "statusline ($v): printed ''" "safety-guard self-test ($v)" "safety-guard lets a push to main or master through ($v)"; do
+    expect "a broken paired .ps1: $w" 1 "FAIL scripts: $w"
+  done; done
+fi
 
 echo "core copy ($kind): $n checks, $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail

@@ -5,7 +5,7 @@
 #     Out-File), and a UTF-8 BOM with CRLF line ends (which pass);
 #   - a core commit whose base branch is only on the remote (a fresh clone on another machine) is refused;
 #   - a project under a folder with a non-ASCII name (`prj ü`): verify removes the clean, merged worktree.
-#     On Windows the .ps1 runs as on a Russian Windows, with the console's code page 866;
+#     On Windows in Git Bash;
 #   - the worktrees in the project's .claude/worktrees, not the state repository's (#260): prepare makes
 #     the base's worktree there, out of the project's git; verify removes an older run's at the old place;
 #   - prepare makes the mini block's st1 from the base, pushed where there is a remote, with its worktree (#731);
@@ -14,12 +14,12 @@
 #     each with its cwd: only the run's own folders count; another folder's session is a SKIP line (#158);
 #     an assistant (`assistant: <name>`, #281) never counts and is never named, whatever its name or cwd;
 #   - verify --state-repo against a stub gh: a PR from a mini-block worker branch is a FAIL line (#331).
-#   tests/selftest/prepare.sh sh                  # selftest.sh, with the bash running this file
-#   tests/selftest/prepare.sh ps pwsh             # selftest.ps1 (or: ps powershell)
+#   tests/selftest/prepare.sh sh                  # selftest.sh, with the bash running this file (Git Bash on Windows)
+# selftest.ps1 is a thin shim over the .sh (#705): tests/check-shims/run.sh.
 # Exit 1 if any check fails.
 set -u
-[ $# -gt 0 ] || { sed -n '2,19s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift; PS=("$@")
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,19s/^# \{0,1\}//p' "$0"; exit 2; }
+kind=sh
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'chmod -R u+w "$tmp"; rm -r "$tmp"' EXIT
 win=""; command -v cygpath >/dev/null 2>&1 && { win=1; core="$(cygpath -m "$core")"; }
@@ -56,26 +56,7 @@ chmod +x "$tmp/bin/claude" "$tmp/bin/gh"; export PATH="$tmp/bin:$PATH"
 
 # st <step> <selftest.sh arguments>: one run of this kind, its output in $LAST, its exit code in $RC
 st() {
-  if [ "$kind" = sh ]; then bash "$core/scripts/selftest.sh" "$@" > "$tmp/out" 2>&1
-  elif [ -n "$win" ]; then
-    # as on a Russian Windows: the console's code page is 866, and the script runs under it
-    local a="" x
-    for x in "$@"; do
-      case "$x" in
-        --project) x=-Project ;; --state) x=-State ;; --core) x=-Core ;; --state-repo) x=-StateRepo ;;
-        /*) x="'$(cygpath -m "$x")'" ;; *) x="'$x'" ;;
-      esac
-      a="$a $x"
-    done
-    "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -Command "\$o = [Console]::OutputEncoding; try { [Console]::OutputEncoding = [Text.Encoding]::GetEncoding(866) } catch { }; & '$core/scripts/selftest.ps1'$a; \$rc = \$LASTEXITCODE; try { [Console]::OutputEncoding = \$o } catch { }; exit \$rc" > "$tmp/out" 2>&1
-  else
-    local a=() x
-    for x in "$@"; do
-      case "$x" in --project) x=-Project ;; --state) x=-State ;; --core) x=-Core ;; --state-repo) x=-StateRepo ;; esac
-      a+=("$x")
-    done
-    "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/selftest.ps1" "${a[@]}" > "$tmp/out" 2>&1
-  fi
+  bash "$core/scripts/selftest.sh" "$@" > "$tmp/out" 2>&1
   RC=$?; LAST="$(tr -d '\r' < "$tmp/out")"
 }
 fail=0; n=0

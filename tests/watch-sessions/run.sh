@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks of watch-sessions against a stub `claude` on PATH (the real claude is never called): the stub
 # answers `agents --json --all` from a scripted sequence and logs every call.
-#   tests/watch-sessions/run.sh sh                 # watch-sessions.sh, with the bash running this file
-#   tests/watch-sessions/run.sh ps pwsh            # watch-sessions.ps1 (or: ps powershell)
+#   tests/watch-sessions/run.sh sh                 # watch-sessions.sh, with the bash running this file (Git Bash on Windows)
+# watch-sessions.ps1 is a thin shim over the .sh (#705): tests/check-shims/run.sh.
 # Exit 1 if any check fails.
 #
 # Access points the script implements as written here (#342):
@@ -45,8 +45,8 @@
 #   BLOCKED's stretch: one file per session, watch-sessions-blocked/<sessionId>, made when BLOCKED prints and
 #   removed when the session is seen at work. Nothing else is written.
 set -u
-[ $# -gt 0 ] || { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
+kind=sh; shift
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 bin="$tmp/bin"   # PATH takes this form; the paths handed to the script take the Windows form below
@@ -96,24 +96,7 @@ chmod +x "$bin/claude"
 export PATH="$bin:$PATH"
 [ "$(command -v claude)" = "$bin/claude" ] || { echo "FAIL: the stub claude is not first on PATH ($(command -v claude))"; exit 1; }
 
-case "$kind" in
-  sh) ws() { bash "$core/scripts/watch-sessions.sh" "$@"; } ;;
-  ps) ps="${1:-pwsh}"
-      # the .sh's flags as the .ps1's parameters
-      ws() { local a=()
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            --list) a+=(-List "$2"); shift 2 ;; --interval) a+=(-Interval "$2"); shift 2 ;;
-            --quiet-minutes) a+=(-QuietMinutes "$2"); shift 2 ;; --quiet-seconds) a+=(-QuietSeconds "$2"); shift 2 ;;
-            --agents-timeout) a+=(-AgentsTimeout "$2"); shift 2 ;;
-            --long-minutes) a+=(-LongMinutes "$2"); shift 2 ;; --long-seconds) a+=(-LongSeconds "$2"); shift 2 ;;
-            --empty-minutes) a+=(-EmptyMinutes "$2"); shift 2 ;; --empty-seconds) a+=(-EmptySeconds "$2"); shift 2 ;;
-            --once) a+=(-Once); shift ;; *) a+=("$1"); shift ;;
-          esac
-        done
-        "$ps" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/watch-sessions.ps1" "${a[@]}"; } ;;
-  *) echo "unknown kind: $kind" >&2; exit 2 ;;
-esac
+ws() { bash "$core/scripts/watch-sessions.sh" "$@"; }
 
 pass=0 fail=0
 ok() { pass=$((pass + 1)); }

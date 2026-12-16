@@ -77,8 +77,8 @@ pinned core (`coordinator/core`) where CORE is named (#148).
    **Stay reachable:** a background session idle with nothing running may exit (`done`) and is then
    unreachable by SendMessage (2.1.296). While any of your workers runs, keep one background wait
    alive: one `watch-sessions` on your list as a `run_in_background` command (`bash
-   <core>/scripts/watch-sessions.sh --list <your worktree>.lead/watch.txt --empty-minutes 2`; Windows: `powershell
-   -NoProfile -ExecutionPolicy Bypass -File <core>/scripts/watch-sessions.ps1 -List <the same file> -EmptyMinutes 2`), started again after it ends (a
+   <core>/scripts/watch-sessions.sh --list <your worktree>.lead/watch.txt --empty-minutes 2`, on Windows too, in Git Bash, never
+   its `.ps1` shim, #767), started again after it ends (a
    finding handled, or an `ERROR` once), never a second one beside it. **Ending it:** between rounds, once
    your last worker is handled, its line removed leaves the list empty and that is enough: the watcher
    ends by itself (`EMPTY` after its `--empty-minutes`, #471; not started again until a worker runs).

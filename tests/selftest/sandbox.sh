@@ -13,12 +13,12 @@
 #   - a relative --in is made absolute: from another folder the kept sandbox fetches, resets, is reused.
 # The sessions are checked with a stub claude (the real one is never called): only those in the sandbox count,
 # never an assistant's (`assistant: <name>`, #281).
-#   tests/selftest/sandbox.sh sh                  # selftest.sh, with the bash running this file
-#   tests/selftest/sandbox.sh ps pwsh             # selftest.ps1 (or: ps powershell)
+#   tests/selftest/sandbox.sh sh                  # selftest.sh, with the bash running this file (Git Bash on Windows)
+# selftest.ps1 is a thin shim over the .sh (#705): tests/check-shims/run.sh.
 # Exit 1 if any check fails.
 set -u
-[ $# -gt 0 ] || { sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift; PS=("$@")
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 2; }
+kind=sh
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'chmod -R u+w "$tmp"; rm -r "$tmp"' EXIT
 win=""; command -v cygpath >/dev/null 2>&1 && { win=1; core="$(cygpath -m "$core")"; }
@@ -36,22 +36,14 @@ if ($args -contains '--all' -and $env:STUB_AGENTS_ALL) { $env:STUB_AGENTS_ALL } 
 EOF
 chmod +x "$tmp/bin/claude"; export PATH="$tmp/bin:$PATH"
 
-# P <path>: the path as this kind is given it (the .ps1 on Windows: C:/...); the flags as it names them
-P() { if [ "$kind" = ps ] && [ -n "$win" ]; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+# P <path>: the path as the .sh is given it; the flags as it names them
+P() { printf '%s\n' "$1"; }
 # P2 <path>: a session's cwd as either version prints it (Claude Code lists C:\... on Windows), / for \
 P2() { if [ -n "$win" ]; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
-if [ "$kind" = ps ]; then SB=-Sandbox KP=-Keep; else SB=--sandbox KP=--keep; fi
+SB=--sandbox KP=--keep
 # st <selftest.sh arguments>: one run of this kind, its output in $LAST (backslashes as /), its exit code in $RC
 st() {
-  if [ "$kind" = sh ]; then bash "$core/scripts/selftest.sh" "$@" > "$tmp/out" 2>&1
-  else
-    local a=() x
-    for x in "$@"; do
-      case "$x" in --in) x=-In ;; --sandbox) x=-Sandbox ;; --keep) x=-Keep ;; esac
-      a+=("$x")
-    done
-    "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/selftest.ps1" "${a[@]}" > "$tmp/out" 2>&1
-  fi
+  bash "$core/scripts/selftest.sh" "$@" > "$tmp/out" 2>&1
   RC=$?; LAST="$(tr -d '\r' < "$tmp/out" | tr '\\' '/')"
 }
 fail=0; n=0

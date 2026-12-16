@@ -396,8 +396,8 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   coordinator (and a lead, for its workers) keeps the sessions it awaits a report from in a list file —
   `coordinator/watch.txt`, a lead's in its notes folder — and runs one watcher as a background command
   while the list is not empty: `bash coordinator/core/scripts/watch-sessions.sh --list
-  coordinator/watch.txt` (Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File
-  coordinator\core\scripts\watch-sessions.ps1 -List coordinator\watch.txt`), with `run_in_background`.
+  coordinator/watch.txt` (Windows too: the Bash tool is Git Bash; never through its `.ps1` shim, whose stop
+  leaves bash running until its next write, #767), with `run_in_background`.
   It polls `claude agents --json --all` every `--interval` seconds (default 120), reads the list again
   on every poll, prints nothing while every listed session is at work and its transcript moves (LONG, below), and ends with one line per
   finding: `STOPPED <id> <name>`, `GONE <id or name as listed>`, `QUIET <id> <name> <minutes>`, `LONG <id> <name> <minutes>`, `BLOCKED <id> <name>` (state `blocked`, any status but `busy`: on the first poll, once per stretch, the stretch kept in `<temp>/watch-sessions-blocked/<sessionId>` until the session is seen at work, then quiet; #574; a finished turn's question marks it too, #719)
@@ -749,8 +749,8 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   and exit codes, a change to one made to the other in the same pull request. Any other `.ps1` still in the tree is
   one of three: a full half kept until its batch of #705 (the pair rule holds for it until then); a thin shim that
   runs the `.sh` beside it (`check-core`, `check-contract`, `check-bounds`, `run-stats`, `runs`, `session-tokens`,
-  `ci-times`, `cc-formats`, `retro`, `session-insights`, `report-issue`: at most 60 lines naming the `.sh` in their header; Git Bash found as the guard's shim finds it, never WSL's; the arguments mapped, `-Field` to
-  `--field`, `-ErrorText` to `--error`, retro's in retro.sh's order, `-PrJson:-` to `--pr-json -` with the pipeline on the `.sh`'s stdin; the output as UTF-8 lines on the PowerShell pipeline, the exit code passed through; no bash: one line,
+  `ci-times`, `cc-formats`, `retro`, `session-insights`, `report-issue`, `selftest`, `reset-coordinator`, `watch-sessions`: at most 60 lines naming the `.sh` in their header; Git Bash found as the guard's shim finds it, never WSL's; the arguments mapped, `-Field` to
+  `--field`, `-ErrorText` to `--error`, retro's in retro.sh's order, selftest's step first, reset-coordinator's double-dash arguments as given, `-PrJson:-` to `--pr-json -` with the pipeline on the `.sh`'s stdin; the output as UTF-8 lines on the PowerShell pipeline as the `.sh` prints them, the exit code passed through; no bash: one line,
   exit 2; `tests/check-shims/run.sh`); or `check-scripts.ps1`, the PowerShell parser `check-scripts.sh` calls.
   check-core still wants a `.ps1` beside every `.sh` (a shim counts) until the shims go (#705).
 - **The hooks exception (#564):** the guard is one script, `hooks/safety-guard.sh`, run by bash on every OS
@@ -813,8 +813,8 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
 - **CI runs both halves of a pair** (`.sh` with bash, `.ps1` with `pwsh`) where the script can run in CI; a shim's
   `.sh` runs in Git Bash on Windows too, and the shim by its own test.
 - **Arguments:** the same names, in each shell's own form: `--brief-file` in `.sh`, `-BriefFile` in `.ps1`.
-- **`reset-coordinator`** ([RESET.md](procedures/RESET.md), #446) takes the same double-dash arguments in both files, and runs
-  from the folder it replaces. Nobody runs it on a real project to try it: `tests/reset-coordinator/run.sh sh|ps <powershell>`
+- **`reset-coordinator`** ([RESET.md](procedures/RESET.md), #446) takes the same double-dash arguments in the `.sh` and its shim, and runs
+  from the folder it replaces. Nobody runs it on a real project to try it: `tests/reset-coordinator/run.sh sh`
   only, on scratch folders under a temp directory.
 - Exceptions: `statusline.sh` needs `jq` for its display line (it saves the status file without it; `tests/statusline/run.sh sh` without it names its skipped bar cases in its summary, #553);
   `hooks/safety-guard.sh` uses `jq` when present and reads the JSON with `sed -E` and `awk` otherwise
@@ -825,7 +825,7 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   `tests/workers/assistant.sh sh|ps <powershell>` (an assistant's start and cleanup-worker with a listing
   that fails or prints no JSON list, refused and nothing touched; one comparison of folders in both
   start-worker scripts; `--assistant-dir`). The others take the same
-  `sh|ps <powershell>` (`sh` alone for the eleven with a shim, #705: check-contract, check-core, check-bounds, session-tokens, run-stats, runs, ci-times, retro, session-insights, report-issue; cc-formats' `ps` runs selftest env's line only): `tests/check-contract/run.sh` (the fixture contracts against their expected
+  `sh|ps <powershell>` (`sh` alone for the ones with a shim, #705: check-contract, check-core, check-bounds, session-tokens, run-stats, runs, ci-times, cc-formats, retro, session-insights, report-issue, the selftest sets, watch-sessions, reset-coordinator; core-copy's `ps` runs check-core's shim and check-scripts.ps1): `tests/check-contract/run.sh` (the fixture contracts against their expected
   output; `--runs` against `tests/check-contract/runs.tsv`: in range, above, below, time, a full model
   name, a thin history, no log), `tests/check-core/run.sh` (a core copy with a wrapped feature field and a script without its
   pair), `tests/check-scripts/run.sh` (odd folder names, extensions in capitals, 5.1's rules, a `bash`
@@ -867,9 +867,8 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   `tests/selftest/assistant.sh` (`selftest assistant` against a stub `claude`: the pass, each FAIL, the
   session and its temporary folder removed at the end),
   `tests/selftest/prepare.sh` (prepare and verify: CORE-FINDINGS.md, a base only on the remote,
-  a non-ASCII folder) and `tests/selftest/core-copy.sh` (the checks on a project's cloned core copy). On
-  Windows, the ones that read native output or print `§` run the `.ps1` with the console on code page 866,
-  as on a Russian Windows.
+  a non-ASCII folder) and `tests/selftest/core-copy.sh` (the checks on a project's cloned core copy; on
+  Windows also `selftest scripts`' tagged lines of the paired `.ps1` files under 5.1 and pwsh, #767).
 
 ## CI
 - **The code host the scripts talk to is GitHub,** through `gh`: the merge queue, cleanup-worker's

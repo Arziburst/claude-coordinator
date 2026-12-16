@@ -7,8 +7,8 @@
 # guard's own block stays `PreToolUse:<tool> hook error: ...`, which the self-test fails) - and judged; cleanup-worker and the
 # session check of `selftest clean` run against the stub's listing; at the end the session, its status file and
 # the throwaway folder are gone. Each run's scenario is set by STUB_ASST.
-#   tests/selftest/assistant.sh sh                  # selftest.sh, with the bash running this file
-#   tests/selftest/assistant.sh ps pwsh             # selftest.ps1 (or: ps powershell)
+#   tests/selftest/assistant.sh sh                  # selftest.sh, with the bash running this file (Git Bash on Windows)
+# selftest.ps1 is a thin shim over the .sh (#705): tests/check-shims/run.sh.
 # Exit 1 if any check fails.
 #
 # Access points (281.3; the worker implements them as written here):
@@ -59,8 +59,8 @@
 #     at launch, as the status line would); the end removes it, stops the session (claude stop <id>, once) and
 #     removes it (claude rm <id>, once, after the stop) - also after a FAIL or a timeout.
 set -u
-[ $# -gt 0 ] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift; PS=("$@")
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2; }
+kind=sh
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
@@ -242,17 +242,9 @@ pstate() { git -C "$tmp/proj" status --porcelain --ignored --untracked-files=all
 ps0="$(pstate)"
 pcwd="$(canon "$tmp/proj")"; rcanon="$(canon "$tmp/proj/coordinator/assistants")"
 
-# st <selftest.sh arguments>: the .sh, or the .ps1 with the same arguments in its own form
+# st <selftest.sh arguments>: the .sh
 st() {
-  if [ "$kind" = sh ]; then bash scripts/selftest.sh "$@"; return; fi
-  local a=() x
-  for x in "$@"; do
-    case "$x" in
-      --project) x=-Project ;; --core) x=-Core ;; --model) x=-Model ;; --timeout) x=-Timeout ;; --own) x=-Own ;;
-    esac
-    a+=("$x")
-  done
-  "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File scripts/selftest.ps1 "${a[@]}"
+  bash scripts/selftest.sh "$@"
 }
 fail=0; n=0; cur=""
 bad() { echo "FAIL ($cur): $1"; [ -f "$tmp/one" ] && sed 's/^/    /' "$tmp/one"; fail=1; }
