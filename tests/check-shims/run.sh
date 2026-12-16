@@ -282,7 +282,9 @@ n=$((n + 2))   # the two reset cases counted outside the subshell
 #!/usr/bin/env bash
 D="$STUB_D"
 case "$1 $2" in
-  "pr view") case " $* " in *" files "*) cat "$D/files-$3" 2>/dev/null ;; *) cat "$D/pr-$3" ;; esac ;;
+  "pr view") case " $* " in *" files "*) cat "$D/files-$3" 2>/dev/null ;; *" mergeCommit "*) printf 'ee%05d%033d\n' "$3" 0 ;; *) cat "$D/pr-$3" ;; esac ;;
+  "run list") case " $* " in *" --event push "*) echo "https://github.com/o/r/actions/runs/900 $4 completed $(cat "$D/main" 2>/dev/null || echo success)" ;; esac ;;   # main's run (#781)
+  "run view") printf 'failure\tlint\n' ;;
   "pr checks") printf 'c1\t2026-01-01T00:00:00Z\tpass\n' ;;
   "pr merge") echo merged ;;
   "pr list") case " $* " in *" --head "*) cat "$D/heads" 2>/dev/null ;; *" --base "*) ;; *) cat "$D/prlist" 2>/dev/null ;; esac ;;
@@ -297,7 +299,7 @@ EOF
   [ "$(command -v gh)" = "$tmp/b5/bin/gh" ] && [ "$(command -v claude)" = "$tmp/b5/bin/claude" ] || { bad "the stubs are not first on PATH: the #770 cases are not run"; exit 1; }
   R="$T/b5/repo"; git init -q --bare "$tmp/b5/origin.git"; git init -q -b main "$R"; git -C "$R" config core.autocrlf false
   git -C "$R" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base; git -C "$R" branch 7-a; git -C "$R" branch 8-b
-  git -C "$R" remote add origin "$T/b5/origin.git"; git -C "$R" push -q origin main 7-a 8-b 2>/dev/null
+  git -C "$R" remote add origin "$T/b5/origin.git"; git -C "$R" push -q origin main 7-a 8-b 2>/dev/null; git -C "$tmp/b5/origin.git" symbolic-ref HEAD refs/heads/main
   h7=a111111111111111111111111111111111111111 h8=b222222222222222222222222222222222222222
   echo "OPEN false $h7 7-a main false" > "$tmp/b5/gh/pr-7"; echo "OPEN false $h8 8-b main false" > "$tmp/b5/gh/pr-8"; echo "OPEN true $h7 7-a main false" > "$tmp/b5/gh/pr-9"
   printf '1\tMERGEABLE\tCLEAN\t7-a\ta.txt\tb.txt\tx.txt\tc/1\n2\tMERGEABLE\tCLEAN\t8-b\ta.txt\tb.txt\tx.txt\td.txt\n' > "$tmp/b5/gh/prlist"
@@ -309,6 +311,8 @@ EOF
   same "merge-queue land -Pr <pr>@<sha>,<pr>@<sha> -Method" 0 merge-queue land -Pr "7@$h7,8@$h8" -Method squash -Poll 1 -Timeout 1 -- land "7@$h7" "8@$h8" --method squash --poll 1 --timeout 1
   [ "$(grep -c '^MERGED ' "$tmp/o2")" = 2 ] || bad "merge-queue land: the fixture merges not both PRs: $(head -c 300 "$tmp/o2")"
   same "merge-queue land -Pr, a draft left" 3 merge-queue land -Pr 9 -DryRun -- land 9 --dry-run
+  echo failure > "$tmp/b5/gh/main"; same "merge-queue land -Pr, main RED after the merge (#781)" 4 merge-queue land -Pr 7 -Poll 1 -- land 7 --poll 1; rm -f "$tmp/b5/gh/main"
+  grep -q '^MAIN #7: ee00007 RED (run 900: lint)$' "$tmp/o2" || bad "merge-queue land, main RED: no MAIN line: $(grep '^MAIN' "$tmp/o2" | head -c 300)"
   # cleanup-worker: a merged branch (a dry run), a dirty one; the .sh's own --options through the .ps1
   W="$T/b5/repo/.claude/worktrees/12-done"; W2="$T/b5/repo/.claude/worktrees/13-pass"
   for w in "$W" "$W2"; do git -C "$R" worktree add -q -b "${w##*/}" "$w" main; git -C "$w" push -q -u origin "${w##*/}" 2>/dev/null; done; git -C "$W" rev-parse HEAD > "$tmp/b5/gh/heads"
@@ -344,7 +348,7 @@ EOF
   # every parameter by name (stub .sh beside a copy of each shim); positionals in order; the .sh's --options mixed with parameters
   for x in start-worker cleanup-worker; do cp "$S/$x.ps1" "$tmp/echo/"; cp "$tmp/argv.sh" "$tmp/echo/$x.sh"; done
   cp "$S/merge-queue.ps1" "$tmp/echo/"   # its stub: the mode first, the PRs in the order given wherever they stand, an option per line
-  printf '%s\n' '#!/usr/bin/env bash' "printf '%s\\n' \"\$@\" | awk 'NR == 1 { print \"mode \" \$0; next } /^--dry-run\$/ { print; next } /^--/ { o = \$0; getline v; print o \" \" v; next } { p = p \" \" \$0 } END { print \"prs\" p }' | LC_ALL=C sort" > "$tmp/echo/merge-queue.sh"
+  printf '%s\n' '#!/usr/bin/env bash' "printf '%s\\n' \"\$@\" | awk 'NR == 1 { print \"mode \" \$0; next } /^--(dry-run|no-wait-main)\$/ { print; next } /^--/ { o = \$0; getline v; print o \" \" v; next } { p = p \" \" \$0 } END { print \"prs\" p }' | LC_ALL=C sort" > "$tmp/echo/merge-queue.sh"
   argv start-worker "$(printf '%s\n' '--repo r' '--name n m' '--branch b' '--model mo' '--brief-file bf' '--safety s' '--mode acceptEdits' '--base ba' '--launch-from lf' '--report-to rt u' '--worktree-root wr' --dry-run '--effort high' '--contract c' '--tester-commit tc' '--tester-tests tt' '--assistant-dir ad' '--owner-ok the words' '--runs ru' '--go go on' '--state st')" \
     -Repo r -Name "n m" -Branch b -Model mo -BriefFile bf -Safety s -Mode acceptEdits -Base ba -LaunchFrom lf -ReportTo "rt u" -WorktreeRoot wr -DryRun -Effort high -Contract c -TesterCommit tc -TesterTests tt -AssistantDir ad -OwnerOk "the words" -Runs ru -Go "go on" -State st
   argv start-worker "$(printf '%s\n' '--repo r' '--name n')" r n
@@ -352,6 +356,7 @@ EOF
   argv merge-queue "$(printf '%s\n' 'mode land' 'prs 7@a1 8' '--method rebase' '--shared a' '--shared b' '--touches c' '--touches d' '--poll 5' '--timeout 6' '--over-bounds-ok 7:the words' '--runs ru' '--state st' --dry-run)" \
     land -Pr "7@a1, 8" -Method rebase -Shared "a,b" -Touches "c,d" -Poll 5 -Timeout 6 -OverBoundsOk "7:the words" -Runs ru -State st -DryRun
   argv merge-queue "$(printf '%s\n' 'mode land' 'prs 7' '--over-bounds-ok 7:the words' --dry-run)" land -pr: 7 --over-bounds-ok "7:the words" -DRYRUN
+  argv merge-queue "$(printf '%s\n' 'mode land' 'prs 7' --no-wait-main)" land -Pr 7 -NoWaitMain   # #781
   argv cleanup-worker "$(printf '%s\n' '--worktree w' '--session s' --dry-run '--task t' '--runs ru' '--state st')" -Worktree w -Session s -DryRun -Task t -Runs ru -State st
   argv cleanup-worker "$(printf '%s\n' '--worktree w' '--session s')" w s
   echo "$n $fail" > "$tmp/b5/n"
