@@ -104,15 +104,19 @@ same "run-stats out of order: -PrJson -Task -File" 0 run-stats -PrJson "$pj" -Ta
 same "run-stats out of order: the options of -Limits, then -Limits last" 0 run-stats -Now $now -Block 20 -CapWeek 90 -Cap5h 95 -Prices "$RL/prices.txt" \
   -SpendWeek "$RL/spend-week.txt" -Spend5h "$RL/spend-5h.txt" -Status "$RL/status-trusted.json" -Limits -- --limits --status "$RL/status-trusted.json" \
   --spend-5h "$RL/spend-5h.txt" --spend-week "$RL/spend-week.txt" --prices "$RL/prices.txt" --cap-5h 95 --cap-week 90 --block 20 --now $now
+same "run-stats, its .sh's own --options through the .ps1 (#770)" 0 run-stats "$ra" --task 40 --pr-json "$pj" -- "$ra" --task 40 --pr-json "$pj"
 # the colon form -PrJson:- under -File (the JSON on stdin), and the two PIPE cases in-process (#479: a pipeline into the shim reaches the .sh's stdin)
 sin="$pj"; same "run-stats -PrJson:- under -File, stdin" 0 run-stats "$ra" -Task 40 -PrJson:- -- "$ra" --task 40 --pr-json -; sin=/dev/null
-printf '%s\n' 'param($s, $r, $j)' 'Get-Content -Raw $j | & $s $r -Task 40 -PrJson:- -Append' 'exit $LASTEXITCODE' > "$tmp/pipe.ps1"
+printf '%s\n' 'param($s, $r, $j, $o)' 'if ($o) { Get-Content -Raw $j | & $s $r --task 40 --pr-json - --append } else { Get-Content -Raw $j | & $s $r -Task 40 -PrJson:- -Append }' 'exit $LASTEXITCODE' > "$tmp/pipe.ps1"
 printf '%s\n' 'param($s, $r, $o)' '& $s $r -Task 40 -PrJson:-' 'Set-Content -Path $o -Value $LASTEXITCODE' > "$tmp/nopipe.ps1"
 : > "$tmp/empty.json"; cp "$ra" "$tmp/app.tsv"; cp "$ra" "$tmp/app0.tsv"
 want="$(bash "$core/scripts/run-stats.sh" "$ra" --task 40 --pr-json "$pj" | cr)"
 n=$((n + 1)); "$psbin" -NoProfile -ExecutionPolicy Bypass -File "$T/pipe.ps1" "$S/run-stats.ps1" "$T/app.tsv" "$pj" > "$tmp/o1" 2> "$tmp/e1" < /dev/null; r=$?
 [ "$r" = 0 ] && [ "$(cr < "$tmp/o1")" = "$want" ] && [ "$(tail -n 1 "$tmp/app.tsv" | cr)" = "$want" ] && [ "$(wc -l < "$tmp/app.tsv")" -gt "$(wc -l < "$tmp/app0.tsv")" ] ||
   bad "PIPE, the PR's JSON piped in with -Append: exit $r, got '$(head -c 200 "$tmp/o1")', expected the row '$want' as the file's last line"
+cp "$ra" "$tmp/app.tsv"   # the line merge-queue prints after a merge, piped into the .ps1 (#770)
+n=$((n + 1)); "$psbin" -NoProfile -ExecutionPolicy Bypass -File "$T/pipe.ps1" "$S/run-stats.ps1" "$T/app.tsv" "$pj" sh > "$tmp/o1" 2> "$tmp/e1" < /dev/null; r=$?
+[ "$r" = 0 ] && [ "$(tail -n 1 "$tmp/app.tsv" | cr)" = "$want" ] || bad "PIPE, --task --pr-json - --append through the .ps1: exit $r, '$(head -c 200 "$tmp/o1")$(head -c 200 "$tmp/e1")'"
 cp "$ra" "$tmp/app.tsv"
 n=$((n + 1)); "$psbin" -NoProfile -ExecutionPolicy Bypass -File "$T/pipe.ps1" "$S/run-stats.ps1" "$T/app.tsv" "$T/empty.json" > "$tmp/o1" 2> "$tmp/e1" < /dev/null; r=$?
 [ "$r" = 1 ] && grep -q "the PR's JSON on stdin is empty" "$tmp/o1" "$tmp/e1" && cmp -s "$tmp/app.tsv" "$tmp/app0.tsv" ||
@@ -238,6 +242,13 @@ i=0; seen=""; while [ $i -lt 250 ]; do grep -q '^first' "$tmp/os" && { seen=1; b
 : > "$tmp/go"; wait $sp; r=$?
 [ -n "$seen" ] && [ "$r" = 5 ] && [ "$(cr < "$tmp/os")" = "$(printf 'first\nlast')" ] ||
   bad "watch-sessions.ps1, a line before the .sh ends: ${seen:+seen}${seen:-not seen} while it ran, exit $r (expected 5), got '$(head -c 300 "$tmp/os")'"
+# merge-queue land waits for CI up to two hours: its lines reach the caller as they come too (#770)
+cp "$S/merge-queue.ps1" "$tmp/stream/"; sed 's/"\$2"/"$GO"/g' "$tmp/stream/watch-sessions.sh" > "$tmp/stream/merge-queue.sh"
+n=$((n + 1)); GO="$T/go-mq" "$psbin" -NoProfile -ExecutionPolicy Bypass -File "$T/stream/merge-queue.ps1" land -Pr 7 < /dev/null > "$tmp/os" 2>&1 & sp=$!
+i=0; seen=""; while [ $i -lt 250 ]; do grep -q '^first' "$tmp/os" && { seen=1; break; }; kill -0 $sp 2>/dev/null || break; sleep 0.1; i=$((i + 1)); done
+: > "$tmp/go-mq"; wait $sp; r=$?
+[ -n "$seen" ] && [ "$r" = 5 ] && [ "$(cr < "$tmp/os")" = "$(printf 'first\nlast')" ] ||
+  bad "merge-queue.ps1, a line before the .sh ends: ${seen:+seen}${seen:-not seen} while it ran, exit $r (expected 5), got '$(head -c 300 "$tmp/os")'"
 # reset-coordinator on scratch projects only (HOME and both roots under $tmp, stub gh and claude): the RESET.md form - from the
 # project's root, the script in coordinator/core/scripts, --root . - through the shim in one project, the .sh in its twin
 (
@@ -312,6 +323,12 @@ EOF
   sb=(--repo "$R" --name "#12 worker: Fix" --branch 12-fix --model opus --report-to "Core lead" --dry-run); sg=(--brief-file "$T/b5/brief.md" --safety "$T/b5/safety.json")
   same "start-worker -DryRun -Contract" 0 start-worker "${sa[@]}" "${sf[@]}" -Contract "$T/b5/c.md" -- "${sb[@]}" "${sg[@]}" --contract "$T/b5/c.md"
   same "start-worker -DryRun -Contract, refused" 1 start-worker "${sa[@]}" "${sf[@]}" -Contract "$ef" -- "${sb[@]}" "${sg[@]}" --contract "$ef"
+  # a real start whose claude leaves a process running (its background service): the shim ends without waiting for it (#770)
+  mkdir -p "$tmp/b5/hold"; printf '%s\n' '#!/usr/bin/env bash' 'if [ "$1" = --bg ]; then sleep 120 & echo $! > "$STUB_D/held"; echo "backgrounded · ab12 · x"; echo "a note" >&2' \
+    'else echo "[{\"id\":\"ab12\",\"name\":\"#31 worker: Hold\",\"sessionId\":\"5e550000-0000-4000-8000-000000000031\",\"state\":\"working\"}]"; fi' > "$tmp/b5/hold/claude"; chmod +x "$tmp/b5/hold/claude"
+  n=$((n + 1)); PATH="$tmp/b5/hold:$PATH" shim start-worker -Repo "$R" -Name "#31 worker: Hold" -Branch 31-hold -Model opus -ReportTo x "${sf[@]}"
+  if kill "$(cat "$tmp/b5/gh/held" 2>/dev/null)" 2>/dev/null; then :; else bad "start-worker, a process claude left running: the shim waited for it (or claude was not called)"; fi
+  { [ "$r1" = 0 ] && grep -q '^watch: .*: ab12$' "$tmp/o1c" && grep -qx 'a note' "$tmp/e1c"; } || bad "start-worker, a real start on the stub: exit $r1, '$(tail -c 400 "$tmp/o1c")$(head -c 200 "$tmp/e1c")'"
   # Windows: one backslash-path case per shim, and a `bash` first on PATH that answers nothing, as the WSL launcher (#465)
   if command -v cygpath >/dev/null 2>&1; then
     ww="$(cygpath -w "$W")"; bb="$(cygpath -w "$tmp/b5/brief.md")"; bs="$(cygpath -w "$tmp/b5/safety.json")"; bt="$(cygpath -w "$tmp/b5/st")"

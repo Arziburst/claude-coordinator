@@ -824,8 +824,8 @@ assistant)
   C5="the session check of selftest clean leaves the session listed"
   allfail() { fail "$C1: $1"; fail "$C2: $1"; fail "$C3: $1"; fail "$C4: $1"; fail "$C5: $1"; afinish; }
   [ -d "$project" ] || allfail "no folder $project"
-  # Windows (#767): the core's start-worker.ps1 and cleanup-worker.ps1 (full halves) under Windows PowerShell (else pwsh),
-  # the settings from settings.example.assistant.windows.json, as selftest.ps1 ran them
+  # Windows (#767): the core's start-worker.ps1 and cleanup-worker.ps1 (shims over their .sh, #770), the path a Windows project uses, under Windows PowerShell (else pwsh),
+  # the settings from settings.example.assistant.windows.json
   win=""; psx=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) win=1; psx="$(command -v powershell || command -v pwsh)" ;; esac
   if [ -n "$win" ]; then [ -f "$cc/scripts/start-worker.ps1" ] || allfail "no core at $cc (no scripts/start-worker.ps1)"
     [ -n "$psx" ] || allfail "no powershell or pwsh for start-worker.ps1"

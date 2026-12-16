@@ -33,7 +33,7 @@
 # untrusted data: printed after a line that says so, cleaned of control bytes, every format character
 # and U+2028, U+2029, cut to 120 characters (`...` only when cut), in double quotes.
 # Exit codes: 0 a signature, REPEAT, FILED or a dry run of them; 1 usage error or gh failed; 3 FIXED
-# UPSTREAM; 4 CHECK. Windows: report-issue.ps1, the same lines and codes.
+# UPSTREAM; 4 CHECK. The implementation on every OS; report-issue.ps1 is a thin shim over it.
 set -uo pipefail
 export LC_ALL=C   # byte-wise and ASCII-only: the same signature under any locale
 

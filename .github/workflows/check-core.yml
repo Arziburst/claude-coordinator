@@ -9,7 +9,7 @@ name: check-core
 # without patterns or a key a step's if: names that has no line runs every step or fails it, never skips.
 # A line whose one pattern is !pr runs on no pull request, whatever it changes, and on every other run (#561): pwsh on Windows
 # of the non-hook script sets (pwsh on Linux runs them on a PR; the guard's, the hooks' and the status line's keep it), reset-coordinator (tests only),
-# pwsh on macOS (#657) and winsh, Git Bash on Windows of the .sh halves that ran there only as .ps1 (#703).
+# and pwsh on macOS (#657).
 #need selftest   ^scripts/selftest\. ^scripts/hooks/ ^tests/selftest/ ^CORE-FINDINGS\.template\.md$ ^scripts/start-worker\. ^scripts/cleanup-worker\. ^settings\.example ^scripts/check-contract\. ^scripts/check-core\. ^scripts/check-scripts\. ^scripts/statusline\.  # selftest's guard settings, transcripts, probes, the throwaway assistant, prepare / verify, sandbox: selftest, the guard, the fixtures, the findings template, the assistant's start, cleanup and settings examples, and the scripts selftest scripts runs (#312)
 #need contract   ^scripts/check-contract\. ^tests/check-contract/ ^tests/selftest/contract\.md$  # check-contract on the fixture contracts (and selftest's fixture contract, read with a BOM)
 #need tokens     ^scripts/session-tokens\. ^tests/session-tokens/  # session-tokens on its fixture transcripts
@@ -30,8 +30,7 @@ name: check-core
 #need reset      !pr  # reset-coordinator on scratch projects in a temp folder, against a stub gh and a stub claude
 #need winpwsh    !pr  # pwsh on Windows in a non-hook script set: the gate line before a Windows step's last command, its ps pwsh
 #need macpwsh    !pr  # pwsh on macOS (#657): the shims and selftest's guard settings, /bin/bash first on PATH (#637, #651)
-#need winsh      !pr  # Git Bash on Windows (#703, #567 step 1): the .sh halves of the sets whose Windows steps run only their .ps1 half, a measure on main, nightly and a manual run
-#need variants   ^scripts/ ^tests/ ^CONTRACT\.md$ \.(sh|ps1)$  # both variants print the same (pwsh on Linux), all but the ones that are one .sh and a shim (#705: check-core, check-contract, check-bounds, run-stats, runs, session-tokens, ci-times, cc-formats, retro, session-insights, report-issue, selftest, reset-coordinator and watch-sessions): every script, its fixtures, the example contract, every script file check-scripts counts
+#need variants   ^scripts/ ^tests/ ^CONTRACT\.md$ \.(sh|ps1)$  # both variants print the same (pwsh on Linux), all but the ones that are one .sh and a shim (#705: check-core, check-contract, check-bounds, run-stats, runs, session-tokens, ci-times, cc-formats, retro, session-insights, report-issue, selftest, reset-coordinator, watch-sessions, merge-queue, start-worker and cleanup-worker): every script, its fixtures, the example contract, every script file check-scripts counts
 #need citimes    ^scripts/ci-times\. ^tests/ci-times ^tests/safety-guard/run\.sh$ ^tests/workers/ ^tests/report-issue/  # the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr, the split sets' parts (it lists and runs them)
 on:
   pull_request:
@@ -51,7 +50,7 @@ jobs:
 # measured seconds of main's runs (tests/ci-times.tsv): the longest sets on shards of their own, the rest together.
 # #405: 20 shards a run (Ubuntu 8, Windows 10, macOS 2: the owner's target, the plan's 20 slots; a second run waits for them);
 # the long sets run in parts by their data, every case once (tests/ci-times/run.sh proves it): the two guard sets in five parts
-# (SG_PART=<k>/5, a case's part by its index in cases.txt), the two workers sets in three and report-issue on Windows in two
+# (SG_PART=<k>/5, a case's part by its index in cases.txt), the workers set on Windows in three and report-issue there in two
 # (WK_PART, RI_PART: a section's part by its index among the `# --- ` lines of its run.sh). #426 (426-5): the common steps on <os>-1,
 # every other step packed longest first into the shortest shard of its OS (the parts of one set on shards of their own) by the largest
 # seconds of runs 42376067684 and 42379649294 (main) and 42382598781 (#554; a Windows step varies by about a fifth from run to run):
@@ -59,8 +58,8 @@ jobs:
 # #564: the PowerShell guard's ten parts gone, the Git Bash guard on five Windows shards; run-stats and check-bounds moved by run 43015604202.
 # #657: the throwaway assistant's 5.1 step from windows-4 (median 586 s) to windows-10 (402 s), by main's runs 44069262826,
 # 44016551258 and 44012667570; macOS pwsh on macos-2 (median 406 s, macos-1 428 s), not on a pull request.
-# #703: the Git Bash steps on Windows (winsh, not on a pull request) packed longest first into the shortest Windows shard by
-# tests/ci-times.tsv's seconds, with their local Git Bash seconds as the estimate; the Git Bash workers set in three parts too (WK_PART).
+# #770: the PowerShell steps of workers, the assistant's checks and merge-queue gone, their Git Bash steps on every pull request;
+# the two split sets packed anew by tests/ci-times.tsv's seconds (Windows about 330 to 550 s a shard).
   shard-ubuntu:
     strategy:
       fail-fast: false
@@ -354,58 +353,29 @@ jobs:
       - name: start-worker and cleanup-worker against temporary repositories (bash)
         if: (matrix.shard == 'ubuntu-7' || matrix.shard == 'macos-2') && steps.need.outputs.workers == 'true'
         run: bash tests/workers/run.sh sh
-      # #405: the two long workers sets in three parts each (WK_PART=<k>/3: a section's part by its index among the `# --- ` lines of
-      # tests/workers/run.sh, the set-up above the first section in every part), the same body in every part, on three shards of their OS
-      - name: start-worker and cleanup-worker against temporary repositories (PowerShell 7, Linux) - part 1/3
-        if: matrix.shard == 'ubuntu-6' && steps.need.outputs.workers == 'true'
-        run: WK_PART=1/3 bash tests/workers/run.sh ps pwsh
-      - name: start-worker and cleanup-worker against temporary repositories (PowerShell 7, Linux) - part 2/3
-        if: matrix.shard == 'ubuntu-2' && steps.need.outputs.workers == 'true'
-        run: WK_PART=2/3 bash tests/workers/run.sh ps pwsh
-      - name: start-worker and cleanup-worker against temporary repositories (PowerShell 7, Linux) - part 3/3
-        if: matrix.shard == 'ubuntu-3' && steps.need.outputs.workers == 'true'
-        run: WK_PART=3/3 bash tests/workers/run.sh ps pwsh
-      - name: start-worker and cleanup-worker against temporary repositories (Windows PowerShell 5.1) - part 1/3
-        if: matrix.shard == 'windows-9' && steps.need.outputs.workers == 'true'
-        run: WK_PART=1/3 bash tests/workers/run.sh ps powershell
-      - name: start-worker and cleanup-worker against temporary repositories (Windows PowerShell 5.1) - part 2/3
-        if: matrix.shard == 'windows-4' && steps.need.outputs.workers == 'true'
-        run: WK_PART=2/3 bash tests/workers/run.sh ps powershell
-      - name: start-worker and cleanup-worker against temporary repositories (Windows PowerShell 5.1) - part 3/3
-        if: matrix.shard == 'windows-7' && steps.need.outputs.workers == 'true'
-        run: WK_PART=3/3 bash tests/workers/run.sh ps powershell
+      # #405: the long workers set on Windows in three parts (WK_PART=<k>/3: a section's part by its index among the `# --- ` lines of
+      # tests/workers/run.sh, the set-up above the first section in every part), the same body in every part, on three shards (#770: Git Bash, on a pull request too)
       - name: start-worker and cleanup-worker against temporary repositories (Git Bash) - part 1/3
-        if: matrix.shard == 'windows-8' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-7' && steps.need.outputs.workers == 'true'
         run: WK_PART=1/3 bash tests/workers/run.sh sh
       - name: start-worker and cleanup-worker against temporary repositories (Git Bash) - part 2/3
-        if: matrix.shard == 'windows-3' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-9' && steps.need.outputs.workers == 'true'
         run: WK_PART=2/3 bash tests/workers/run.sh sh
       - name: start-worker and cleanup-worker against temporary repositories (Git Bash) - part 3/3
-        if: matrix.shard == 'windows-7' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-3' && steps.need.outputs.workers == 'true'
         run: WK_PART=3/3 bash tests/workers/run.sh sh
       - name: start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (bash)
         if: (matrix.shard == 'ubuntu-2' || matrix.shard == 'macos-1') && steps.need.outputs.workers == 'true'
         run: bash tests/workers/assistant.sh sh
-      - name: start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-4' && steps.need.outputs.workers == 'true'
-        run: bash tests/workers/assistant.sh ps pwsh
-      - name: start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (Windows PowerShell 5.1)
-        if: matrix.shard == 'windows-5' && steps.need.outputs.workers == 'true'
-        run: bash tests/workers/assistant.sh ps powershell
       - name: start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (Git Bash)
-        if: matrix.shard == 'windows-6' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-4' && steps.need.outputs.workers == 'true'
         run: bash tests/workers/assistant.sh sh
       - name: merge-queue against a stub gh (bash)
         if: (matrix.shard == 'ubuntu-7' || matrix.shard == 'macos-2') && steps.need.outputs.mergequeue == 'true'
         run: bash tests/merge-queue/run.sh sh
-      - name: merge-queue against a stub gh (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-8' && steps.need.outputs.mergequeue == 'true'
-        run: bash tests/merge-queue/run.sh ps pwsh
-      - name: merge-queue against a stub gh (Git Bash, Windows PowerShell 5.1)
+      - name: merge-queue against a stub gh (Git Bash)
         if: matrix.shard == 'windows-5' && steps.need.outputs.mergequeue == 'true'
-        run: |
-          bash tests/merge-queue/run.sh sh
-          bash tests/merge-queue/run.sh ps powershell
+        run: bash tests/merge-queue/run.sh sh
       - name: check-bounds on a throwaway repository (bash)
         if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2') && steps.need.outputs.bounds == 'true'
         run: bash tests/check-bounds/run.sh sh
@@ -426,10 +396,10 @@ jobs:
       # #405: the long report-issue set on Windows in two parts (RI_PART=<k>/2 on its one command: a section's part by its
       # index among the `# --- ` lines of tests/report-issue/run.sh), the same body in every part, on two shards
       - name: report-issue against a stub gh (Git Bash) - part 1/2
-        if: matrix.shard == 'windows-3' && steps.need.outputs.reportissue == 'true'
+        if: matrix.shard == 'windows-8' && steps.need.outputs.reportissue == 'true'
         run: RI_PART=1/2 bash tests/report-issue/run.sh sh
       - name: report-issue against a stub gh (Git Bash) - part 2/2
-        if: matrix.shard == 'windows-9' && steps.need.outputs.reportissue == 'true'
+        if: matrix.shard == 'windows-2' && steps.need.outputs.reportissue == 'true'
         run: RI_PART=2/2 bash tests/report-issue/run.sh sh
       - name: watch-sessions against a stub claude (bash)
         if: (matrix.shard == 'ubuntu-6' || matrix.shard == 'macos-1') && steps.need.outputs.watch == 'true'

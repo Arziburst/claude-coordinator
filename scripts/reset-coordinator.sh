@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A real reset of a project's coordinator (#446; macOS / Linux; Windows: reset-coordinator.ps1 - the same arguments, messages, codes).
+# A real reset of a project's coordinator (#446; the implementation on every OS; reset-coordinator.ps1 is a thin shim over it).
 #   scripts/reset-coordinator.sh --root <project root> --confirm <the project folder's name> --core-from <a clean clone of claude-coordinator>
 # Only on the owner's own words: procedures/RESET.md. Every check comes before anything changes. Then all of coordinator/ (ignored files
 # too, raw bytes), the project's auto-memory and its sessions' briefs and status files under <config>/coordinator/ go behind the tag
