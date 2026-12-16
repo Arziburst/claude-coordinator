@@ -2027,6 +2027,10 @@ case "$LAST" in *"task row"*) echo "FAIL (#784): a task row line without --task"
 grep -q '^pr view' "$mtmp/gh784.log" && { echo "FAIL (#784): pr view without --task"; fail=1; }
 # EMPTY: a branch with nothing to lose has no PR
 base784 784; me 784-i; check 0 "#784: an empty branch with --task" -- cleanup --worktree "$w" "${T784[@]}"; has784 "EMPTY" "task row: not written (no merged PR)"; same784 "EMPTY"
+# the worker's cases for the tester's gaps: a merged head without its number (a bare sha), and no run log
+base784 784; mk 784-j; STUB_HEADS="$h" check 0 "#784: a bare sha, no PR number" -- cleanup --worktree "$w" "${T784[@]}"; has784 "no PR number" "task row: not written (no PR number)"; same784 "no PR number"
+mk 784-k; STUB_HEADS="$h 41" STUB_PRVIEW="$tmp/pr784.json" check 0 "#784: no run log" -- cleanup --worktree "$w" --task 784 --runs "$tmp/no-such-runs.tsv"; has784 "no run log" "task row: not written (no run log"; has784 "no run log" "cleaned: "
+[ -e "$tmp/no-such-runs.tsv" ] && { echo "FAIL (#784 no run log): a run log was made"; fail=1; }
 # --task alone: the branches are the worktree folders the task's kept briefs name - both brief forms, 7841-x by two sessions; 9-other is another task's
 s784() { local i="c784000$1" sid="5e578400-0000-4000-8000-00000000000$1"; printf '%s %s done #%s worker: %s\n' "$i" "$sid" "$2" "$1" >> "$STUB_LOG.sessions"; printf '%s\t%s\n' "$i" "$r784c" >> "$STUB_LOG.sessions.cwd"
   if [ "$4" = enter ]; then printf 'FIRST ACTION, before anything else: use the EnterWorktree tool with path = %s/.claude/worktrees/%s. Work only inside it.\n' "$r784c" "$3"
