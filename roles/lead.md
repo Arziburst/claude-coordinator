@@ -100,8 +100,8 @@ pinned core (`coordinator/core`) where CORE is named (#148).
    (roles/worker.md step 5). Any SendMessage of yours refused by a hook error or a hook timeout is sent
    again once; refused again, it goes to the coordinator (a report: the fallback of roles/worker.md step
    5), and your report says so — never dropped silently (#290). Told to pause: your workers finish their step, push and go idle; one you
-   must stop, you stop by its short id and later resume by its **full** session id, recorded before
-   the stop, with `resume-session --root <project root>` (TOOLKIT *Pause and resume*). Before any resume of a worker, read `claude agents --json
+   must stop: stopped by its short id, resumed by its **full** session id (recorded before
+   the stop) through `resume-session --root <project root>` (TOOLKIT *Pause and resume*). Before any resume of a worker, read `claude agents --json
    --all`: a worker that still has a `status` field (its process lives, idle or busy) gets a SendMessage,
    never a resume (resuming it starts a copy); only one with no `status` (exited) is resumed (#334).
 4. **Control and verify.** Answer workers point first; long logs go to the scout subagent. A worker
