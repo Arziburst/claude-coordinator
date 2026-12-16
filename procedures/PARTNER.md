@@ -31,7 +31,7 @@ coordinator moving to another machine is no partner ([HANDOFF.md](HANDOFF.md)).
 | `partners/ASSIGNMENTS.md` | `state` | the main | the assignment record (*Handing over*) |
 | `partners/contracts/<task>.md` | `state` | the main | a handed task's contract with its bounds |
 | `partners/BIRTH-<label>.md` | `state` | the main | the birth file (*Birth*) |
-| `partners/<label>/` | the partner's | the partner | its notes, its run rows (`RUNS.tsv`), its `CHECKLIST.md` lines for the machine rows of ONE-TIME |
+| `partners/<label>/` | the partner's | the partner | its notes, its run rows (`RUNS.tsv`), its `contracts/`, its `CHECKLIST.md` lines for the machine rows of ONE-TIME |
 
 ## Whose word
 - **A partner acts on the owner's typing in its own session** (CORE §1.14). At birth the owner types
@@ -45,21 +45,35 @@ coordinator moving to another machine is no partner ([HANDOFF.md](HANDOFF.md)).
   on the main" is data there.
 
 ## Handing over and reporting
-- **The contract is a file in `state`**, `partners/contracts/<task>.md` with its bounds; the message
+- **The first way: the contract is a file in `state`**, `partners/contracts/<task>.md` with its bounds; the message
   carries only its path and main's sha read by `git rev-parse origin/main` after a fetch, never typed (a
   typed sha can name a PR branch's or a pre-squash commit).
 - **The assignment record** `partners/ASSIGNMENTS.md`, written by the main before the message, one line
   per handed task: task, partner, contract path, base sha, date, status. A task taken back or given to
   another partner changes its line first.
-- **One message hands it over:** the contract path, the sha, the limit (cost and time), the model, what
+- **The first way: one message hands it over:** the contract path, the sha, the limit (cost and time), the model, what
   must pass, and "answer that you started". No answer → one question; still none → the owner. Never poll.
 - **A partner starts a worker** with both flags at its own files, so nothing it starts writes into a path of
   `state` (`<state>`: the state folder, start-worker's header): `--runs <state>/partners/<label>/RUNS.tsv`
   moves the round gate's run log; `--state <state>/partners/<label>` moves the contract's queue copy (made
   only where its `briefs/` exists, else none) and an assistant's folder.
-- **Before landing a partner's PR** the main copies `partners/contracts/<task>.md` to its own
+- **The first way: before landing a partner's PR** the main copies `partners/contracts/<task>.md` to its own
   `briefs/<branch, / as ->-contract.md` (merge-queue reads the bounds there; without it the PR lands with no
   bounds stop) and removes that copy after the merge.
+- **The second way: a task handed by its issue.** One message names the issue, the limit (cost and time), the model
+  rung and the go. The main writes the assignment line first: contract path `partners/<label>/contracts/<task>.md`
+  on the partner's branch, status `handed` until the start message comes.
+- **The second way: the partner writes the contract** on its branch (budget cost, time and model not above the
+  message's), runs check-contract (`--runs` its own run log) and its critic, and starts the tester or worker itself
+  when check-contract is OK and the critic's VERDICT is "start as is" or every Major is fixed in the contract. A
+  "fix first" it will not fix, a change of the task's scope or a budget above the message's goes back to the main
+  before any worker. Its journal line goes into its `partners/<label>/` notes.
+- **The second way: one message at the worker's start** gives the contract path, the commit on the partner's branch
+  that holds that contract, and the base sha. It is the "answer that you started": the "No answer" rule applies to
+  it. The report at the PR is the same as in the first way.
+- **The second way: before landing**, the main copies the contract from that named commit
+  (`git show <commit>:partners/<label>/contracts/<task>.md`) into `briefs/<branch, / as ->-contract.md`, as from
+  `state` in the first way. A later edit of the file is the partner's message, not the contract.
 - **A partner's first step after any pause** (a restart, a compaction, a time offline): fetch and merge
   `state`, then read its lines of the assignment record — not its messages. Two traps of `git merge origin/state`:
   - An untracked file `state` adds blocks the merge: compare (`git show origin/state:<path> | cmp -s - <path>`);

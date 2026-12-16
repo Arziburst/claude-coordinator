@@ -670,7 +670,7 @@ never assumed (below).
   `cost assistants`, apart from the total.
   **A task row** per finished task (role `task`), appended when its PR merges — or when the block is
   analysed with the task ready but unmerged — written by `scripts/run-stats <RUNS.tsv> --task <n> … --append`,
-  never copied by hand (a printed row was once taken for a written one, #242) (§7a): the task's kind and model, `start` = its first run's start, `wall` = time to ready, `active` = its
+  never copied by hand (a printed row was once taken for a written one, #242); after a merge by a human, `cleanup-worker --task <id>` writes it when the log has no merged one (#784) (§7a): the task's kind and model, `start` = its first run's start, `wall` = time to ready, `active` = its
   work, `wait` = the owner wait in minutes (`<m>+` while unmerged: still open), result `merged` / `ready`,
   effort to cost `-`. A later task row of the same task replaces the earlier for the forecast (append, never
   edit). It repeats its runs' work, so the forecast's cost and work skip it; a header without `wait` or `estimate_time` gets

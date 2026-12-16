@@ -29,9 +29,12 @@
 # --dry-run: `[dry-run] claude rm <id> (<name>)`; the others are `MISSING <id> <name>`; then `task <id>: <n> removed, <m> without a run row`. A live
 # session (a status field, or a state other than done, stopped, failed) and another project's are never touched. Its exit codes: 0, MISSING
 # lines or none; 1 usage; 3 LISTING FAILED or RUNS CHECK FAILED, nothing removed; 4 SESSION KEPT: a claude rm failed, the others still handled.
+# The task row (#784, CORE §7), with --task: a `task` row of <id> (or <id>.<k>) with a result `merged...` in the log -> `task row: already written`; else the
+# merged PR (--worktree: the one the check matched; alone: the one among the branches the kept briefs name) by gh pr view into `run-stats <log> --task <id>
+# --pr-json - --append`: `task row: <the row>`, before `cleaned:`; else one `task row: not written (<why>)`, the exit code as without it; --dry-run: the command.
 set -euo pipefail
 
-session="" wt="" dry=0 task="" rlog="" state=""
+session="" wt="" dry=0 task="" rlog="" state="" tbr="" prn="" TB="$(printf '\t')"
 usage="usage: --worktree <path> [--session <id>] [--task <id> [--runs <log>] [--state <folder>]] [--dry-run], or --task <id> [--runs <log>] [--state <folder>] [--dry-run]"
 need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "missing value for $1; $usage" >&2; exit 1; }
          case "$2" in -*) echo "missing value for $1 (got the flag $2); $usage" >&2; exit 1 ;; esac; }
@@ -85,6 +88,7 @@ task_sessions() {
   ls="$(claude agents --json --all 2>/dev/null </dev/null)" || { echo "LISTING FAILED: claude agents --json --all failed - no session of task $task removed" >&2; return 3; }
   while IFS="$TAB" read -r xid xsid xnm; do [ -n "$xid" ] || continue
     if [ -f "$bd/$xsid.md" ]; then head -n 1 "$bd/$xsid.md" | grep -E "/$tre(\.[^-/ ]+)?-[^/ ]*[.,] " >/dev/null || continue
+      tbr="$tbr $(head -n 1 "$bd/$xsid.md" | sed -nE "s#.*/($tre(\\.[^-/ ]+)?-[^/ ]*)[.,] .*#\\1#p")"   # its branch, for the task row (#784)
     else case "$xnm" in "#$task "*|"#$task."*) ;; *) continue ;; esac; fi
     [ -n "$got" ] || { got=1; ms="$(bash "$(dirname "$0")/runs.sh" check --log "$log" --root "$root" 2>/dev/null </dev/null)" ||
       { echo "RUNS CHECK FAILED: runs check --log $log --root $root failed - no session of task $task removed" >&2; return 3; }; }
@@ -101,7 +105,33 @@ task_sessions() {
       if (ok && f("id") != "" && (st == "done" || st == "stopped" || st == "failed") && $0 !~ /"status":/) print f("id") "\t" f("sessionId") "\t" nm }')"
   echo "task $task: $nr $([ "$dry" = 1 ] && echo "would be removed" || echo removed), $nm without a run row"; return $rc
 }
-[ -n "$wt" ] || { task_sessions "$(pwd)" || exit $?; exit 0; }
+# the task row (#784): the log as --task resolves it; trow_done: it has a merged task row of $task (columns by the header, else CORE 7's order)
+tlog() { case "$rlog" in /*|[A-Za-z]:*) printf '%s' "$rlog" ;; *) printf '%s' "$1/$rlog" ;; esac; }; tno() { echo "task row: not written ($1)"; }
+trow_done() { awk -F'\t' -v T="$task" '{ sub(/\r$/, "") } /^#/ || $0 == "" { next }
+  !h++ { for (i = 1; i <= NF; i++) { n = $i; gsub(/[^a-z_]/, "", n); c[n] = i }
+    ti = ("task" in c) ? c["task"] : 2; ri = ("role" in c) ? c["role"] : 3; si = ("result" in c) ? c["result"] : 10; if ("role" in c) next }
+  { t = $ti; sub(/\..*/, "", t); if ($ri == "task" && t == T && index($si, "merged") == 1) f = 1 } END { exit !f }' "$1"; }
+trow_write() {   # trow_write <PR number> <folder gh runs in>
+  local pv out rs; rs="$(dirname "$0")/run-stats.sh"
+  [ "$dry" != 1 ] || { echo "[dry-run] task row: gh pr view $1 --json statusCheckRollup,mergedAt,createdAt | bash $rs $tl --task $task --pr-json - --append"; return 0; }
+  pv="$(cd "$2" && gh pr view "$1" --json statusCheckRollup,mergedAt,createdAt 2>/dev/null </dev/null)" || { tno "gh pr view $1 failed"; return 0; }
+  out="$(printf '%s\n' "$pv" | bash "$rs" "$tl" --task "$task" --pr-json - --append 2>&1)" || { tno "run-stats failed: $(printf '%s\n' "$out" | grep -vF "$TB" | head -n 1)"; return 0; }
+  echo "task row: $(printf '%s\n' "$out" | grep -F "$TB" | head -n 1)"; }
+trow_alone() {   # --task alone: the one merged PR among the branches the task's kept briefs name
+  local b l prs="" n bs; bs="$(printf '%s\n' $tbr | sort -u | paste -sd' ' -)"
+  for b in $bs; do
+    l="$(cd "$1" && gh pr list --head "$b" --state merged --json headRefOid,number --jq '.[] | "\(.headRefOid) \(.number)"' 2>/dev/null </dev/null)" ||
+      { tno "gh pr list --head $b failed"; return 0; }
+    prs="$prs$(printf '%s\n' "$l" | awk '$2 != "" { printf " %s", $2 }')"
+  done
+  n="$(printf '%s' "$prs" | wc -w | tr -d ' ')"
+  if [ "$n" = 1 ]; then trow_write "${prs# }" "$1"
+  else tno "$([ "$n" = 0 ] && echo "no merged PR" || echo "$n merged PRs:$prs") on the task's branches (${bs:-none}), run run-stats --task $task --pr-json by hand"; fi; }
+[ -n "$wt" ] || { root="$(pwd)"; tl="$(tlog "$root")"; tw="" rc=0
+  if [ ! -f "$tl" ]; then tw="no run log $tl"; elif trow_done "$tl"; then tw=done; echo "task row: already written"; fi
+  task_sessions "$root" || rc=$?
+  if [ -z "$tw" ]; then trow_alone "$root"; elif [ "$tw" != done ]; then tno "$tw"; fi
+  exit $rc; }
 
 # an assistant (#281: the listing names the session `assistant: <name>`) is never stopped or removed here,
 # whatever the worktree: decided before any other check
@@ -181,8 +211,9 @@ if [ -n "$u" ]; then
 else up="$(git -C "$wt" rev-parse HEAD)"; fi
 if [ -z "$empty" ]; then
   command -v gh >/dev/null 2>&1 || stop_here "NO gh: cannot verify the PR for $branch is merged"
-  heads="$(cd "$wt" && gh pr list --head "$branch" --state merged --json headRefOid --jq '.[].headRefOid' 2>/dev/null)" ||
+  prs="$(cd "$wt" && gh pr list --head "$branch" --state merged --json headRefOid,number --jq '.[] | "\(.headRefOid) \(.number)"' 2>/dev/null)" ||
     stop_here "UNKNOWN: could not check the PR for $branch"
+  heads="$(printf '%s\n' "$prs" | awk 'NF { print $1 }')"; m="$up"   # `<head> <number>` lines, the head first (#784)
   if [ -z "$heads" ]; then
     [ -n "$u" ] && stop_here "NOT MERGED: no merged PR for $branch"
     stop_here "NO UPSTREAM: $branch was never pushed"
@@ -199,9 +230,14 @@ if [ -z "$empty" ]; then
       [ -n "$u" ] && stop_here "NOT MERGED: no merged PR for $branch has its pushed head ${up:0:7} (branch name reused?)"
       stop_here "UNPUSHED: $branch is on no remote branch, and no merged PR for it contains its head ${up:0:7}"
     fi
-    echo "merged as ${found:0:7}: the PR's head has a server-side commit on top of the pushed head ${up:0:7}"
+    echo "merged as ${found:0:7}: the PR's head has a server-side commit on top of the pushed head ${up:0:7}"; m="$found"
   fi
   [ -n "$u" ] || echo "its remote branch is gone (deleted after the merge): the merged PR's head contains ${up:0:7}"
+  prn="$(printf '%s\n' "$prs" | awk -v m="$m" '$1 == m { print $2; exit }')"
+fi
+if [ -n "$task" ]; then tl="$(tlog "$root")"   # the task row (#784), before anything is removed
+  if [ ! -f "$tl" ]; then tno "no run log $tl"; elif trow_done "$tl"; then echo "task row: already written"
+  elif [ -n "$empty" ]; then tno "no merged PR"; elif [ -z "$prn" ]; then tno "no PR number"; else trow_write "$prn" "$wt"; fi
 fi
 
 id=""
