@@ -39,6 +39,7 @@
 #   - start-worker, cleanup-worker: every parameter given -> its .sh option in kebab form (-BriefFile -> --brief-file), nothing for one not given.
 #   - merge-queue: the mode first; -Pr a,b -> the positionals a b, in order; -Shared / -Touches a,b -> one --shared / --touches per item (items trimmed).
 #   - an argument `--x` (the .sh's own form) goes through unchanged, its value after it, beside PowerShell parameters too.
+# #787 adds scripts/resume-session: -Root -> --root, -Runs -> --runs, the id and the message by position, each as one argument.
 set -u
 [ $# -eq 1 ] || { sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 2; }
 ps="$1"; here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -359,6 +360,10 @@ EOF
   argv merge-queue "$(printf '%s\n' 'mode land' 'prs 7' --no-wait-main)" land -Pr 7 -NoWaitMain   # #781
   argv cleanup-worker "$(printf '%s\n' '--worktree w' '--session s' --dry-run '--task t' '--runs ru' '--state st')" -Worktree w -Session s -DryRun -Task t -Runs ru -State st
   argv cleanup-worker "$(printf '%s\n' '--worktree w' '--session s')" w s
+  # #787: its stub prints an option per line with its value, the positionals in one line in the order given
+  cp "$S/resume-session.ps1" "$tmp/echo/"
+  printf '%s\n' '#!/usr/bin/env bash' "printf '%s\\n' \"\$@\" | awk '/^--/ { o = \$0; getline v; print o \" \" v; next } { p = p \" [\" \$0 \"]\" } END { print \"args\" p }' | LC_ALL=C sort" > "$tmp/echo/resume-session.sh"
+  argv resume-session "$(printf '%s\n' 'args [f018818b] [report, then continue]' '--root r o' '--runs ru')" f018818b "report, then continue" -Root "r o" -Runs ru
   echo "$n $fail" > "$tmp/b5/n"
 ) || fail=1
 if [ -f "$tmp/b5/n" ]; then read -r n f5 < "$tmp/b5/n"; [ "$f5" = 0 ] || fail=1; else bad "#770: the section did not reach its end"; fi
@@ -366,7 +371,7 @@ if [ -f "$tmp/b5/n" ]; then read -r n f5 < "$tmp/b5/n"; [ "$f5" = 0 ] || fail=1;
 nl() { grep "^#need $1 " "$core/.github/workflows/check-core.yml" | head -n 1 | sed 's/ *# .*//'; }
 for x in mergequeue:check-bounds mergequeue:check-contract mergequeue:runs mergequeue:session-tokens workers:runs workers:session-tokens; do
   n=$((n + 1)); nl "${x%%:*}" | grep -qF -- "^scripts/${x#*:}"'\.' || bad "#need ${x%%:*} lacks ^scripts/${x#*:}\\."; done
-for x in run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions merge-queue start-worker cleanup-worker; do n=$((n + 1)); nl shims | grep -qE "[(|]$x[|)]|\^scripts/$x\\\\\." || bad "#need shims names no $x"; done
+for x in run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions merge-queue start-worker cleanup-worker resume-session; do n=$((n + 1)); nl shims | grep -qE "[(|]$x[|)]|\^scripts/$x\\\\\." || bad "#need shims names no $x"; done
 # --- no bash findable: exit 2 and one line. Windows: no Git, no bash on PATH (System32 keeps WSL's bash.exe, never taken);
 # elsewhere: a PATH with the PowerShell binary only (a folder of its own when its folder holds a bash)
 case "$(uname -s)" in
@@ -392,8 +397,9 @@ nobash selftest hooks -Settings "$gs"; nobash watch-sessions -List "$T/none.txt"
 # #770 (a repository and a worktree that do not exist: whatever runs, nothing is started or removed)
 nobash merge-queue status; nobash cleanup-worker -Worktree "$T/nowhere" -DryRun
 nobash start-worker -Repo "$T/nowhere" -Name "#1 worker: x" -Branch 1-x -Model opus -BriefFile "$T/nowhere" -Safety "$T/nowhere" -ReportTo x -DryRun
+nobash resume-session f018818b continue -Root "$T/nowhere"   # #787
 # --- thin: at most 60 lines each, naming the .sh beside it in the header
-for name in check-core check-contract check-bounds run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions merge-queue start-worker cleanup-worker; do
+for name in check-core check-contract check-bounds run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions merge-queue start-worker cleanup-worker resume-session; do
   n=$((n + 1)); f="$core/scripts/$name.ps1"; l="$(wc -l < "$f" | tr -d ' ')"
   [ "$l" -le 60 ] || bad "$name.ps1 has $l lines, at most 60 (a thin shim)"
   head -n 8 "$f" | grep -q "$name\.sh" || bad "$name.ps1's header does not name $name.sh"
