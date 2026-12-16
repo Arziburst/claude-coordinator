@@ -282,13 +282,13 @@ for item in "${prs[@]}"; do
     [ -n "$ms" ] || ms="$(bash "$(dirname "$0")/runs.sh" check --log "$rlog" --root "$(pwd)" 2>/dev/null </dev/null)" || ms=-
     if [ "$ms" != - ] && ! printf '%s\n' "$ms" | grep -F "MISSING $xid " >/dev/null && claude rm "$xid" >/dev/null 2>&1 </dev/null; then rmd="${rmd:+$rmd; }$xid ($xnm)"
     else fin="${fin:+$fin; }claude rm $xid ($xnm)"; fi
-  done <<< "$(claude agents --json --all 2>/dev/null </dev/null | tr -d '\r\n' | tr '}' '\n' | awk -v R="$(pwd)|$(pwd -P)|$(pwd -W 2>/dev/null)" '
-    function f(k,  m) { if (!match($0, "\"" k "\": *\"[^\"]*\"")) return ""; m = substr($0, RSTART, RLENGTH); sub(/^[^:]*: *"/, "", m); sub(/"$/, "", m); return m }
+  done <<< "$(claude agents --json --all 2>/dev/null </dev/null | bash "$(dirname "$0")/agents-list.sh" --from - 2>/dev/null | awk -F'\t' -v R="$(pwd)|$(pwd -P)|$(pwd -W 2>/dev/null)" '
     function c(s) { gsub(/\\+/, "/", s); return tolower(s) }
     BEGIN { split(R, rt, "|") }
-    { st = f("state"); nm = f("name"); cw = c(f("cwd")); ok = 0
+    { for (i = 1; i <= 7; i++) if ($i == "-") $i = ""
+      st = $4; nm = $5; cw = c($6); ok = 0
       for (i in rt) if (rt[i] != "" && (cw == c(rt[i]) || index(cw, c(rt[i]) "/") == 1)) ok = 1
-      if (ok && f("id") != "" && (st == "done" || st == "stopped" || st == "failed") && $0 !~ /"status":/) print f("id") "\t" f("sessionId") "\t" nm }')"
+      if (ok && $1 != "" && (st == "done" || st == "stopped" || st == "failed") && $3 == "") print $1 "\t" $2 "\t" nm }')"
   while IFS= read -r l; do [ -z "$l" ] || echo "AFTER MERGE #$pr: $l"; done <<EOF
 cleanup-worker --worktree .claude/worktrees/$branch (CORE §8)
 the run rows of task $rt (branch $branch), then runs check, and the journal line (CORE §7)

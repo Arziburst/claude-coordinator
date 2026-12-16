@@ -62,9 +62,12 @@ rlog="${rlog:-coordinator/RUNS.tsv}"
 run() { if [ "$dry" = 1 ]; then echo "[dry-run] $*"; else "$@"; fi; }
 stop_here() { echo "$1 - left as is" >&2; exit 3; }
 is_uuid() { local re='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'; [[ "$1" =~ $re ]]; }
-# objects <claude agents --json output>: one session object per line; field <key> <object>: its string value
-objects() { printf '%s' "$1" | tr -d '\r\n' | tr '}' '\n'; echo; }
-field() { printf '%s\n' "$2" | sed -n "s/.*\"$1\": *\"\\([^\"]*\\)\".*/\\1/p"; }
+# rows <claude agents --json output>: its sessions as agents-list.sh prints them (#706): id sessionId status state name cwd
+# kind, TAB between, `-` for an absent field; pick <output> <column m> <value> <column p>: the first session whose column m
+# is the value, its column p (`-` as empty)
+al="$(cd "$(dirname "$0")" && pwd)/agents-list.sh"
+rows() { printf '%s' "$1" | bash "$al" --from - 2>/dev/null; }
+pick() { rows "$1" | awk -F'\t' -v m="$2" -v v="$3" -v p="$4" '$m == v { print ($p == "-" ? "" : $p); exit }'; }
 # a folder in one form for comparing: / separators (a JSON \\ is one \), none trailing, Git Bash's /c/x
 # as c:/x, lower case where letter case in paths is ignored (Windows, macOS)
 case "${OSTYPE:-}" in msys*|cygwin*) os=win ;; darwin*) os=mac ;; *) os="" ;; esac
@@ -96,13 +99,13 @@ task_sessions() {
     elif [ "$dry" = 1 ]; then nr=$((nr + 1)); echo "[dry-run] claude rm $xid ($xnm)"
     elif claude rm "$xid" >/dev/null 2>&1 </dev/null; then nr=$((nr + 1)); echo "removed $xid ($xnm)"
     else rc=4; echo "SESSION KEPT: $xid ($xnm): claude rm failed - remove it by hand (claude rm $xid)" >&2; fi
-  done <<< "$(printf '%s' "$ls" | tr -d '\r\n' | tr '}' '\n' | awk -v R="$root|$(cd "$root" 2>/dev/null && pwd -P)|$(cd "$root" 2>/dev/null && pwd -W 2>/dev/null)" '
-    function f(k,  m) { if (!match($0, "\"" k "\": *\"[^\"]*\"")) return ""; m = substr($0, RSTART, RLENGTH); sub(/^[^:]*: *"/, "", m); sub(/"$/, "", m); return m }
+  done <<< "$(rows "$ls" | awk -F'\t' -v R="$root|$(cd "$root" 2>/dev/null && pwd -P)|$(cd "$root" 2>/dev/null && pwd -W 2>/dev/null)" '
     function c(s) { gsub(/\\+/, "/", s); return tolower(s) }
     BEGIN { split(R, rt, "|") }
-    { st = f("state"); nm = f("name"); cw = c(f("cwd")); ok = 0
+    { for (i = 1; i <= 7; i++) if ($i == "-") $i = ""
+      st = $4; nm = $5; cw = c($6); ok = 0
       for (i in rt) if (rt[i] != "" && (cw == c(rt[i]) || index(cw, c(rt[i]) "/") == 1)) ok = 1
-      if (ok && f("id") != "" && (st == "done" || st == "stopped" || st == "failed") && $0 !~ /"status":/) print f("id") "\t" f("sessionId") "\t" nm }')"
+      if (ok && $1 != "" && (st == "done" || st == "stopped" || st == "failed") && $3 == "") print $1 "\t" $2 "\t" nm }')"
   echo "task $task: $nr $([ "$dry" = 1 ] && echo "would be removed" || echo removed), $nm without a run row"; return $rc
 }
 # the task row (#784): the log as --task resolves it; trow_done: it has a merged task row of $task (columns by the header, else CORE 7's order)
@@ -138,11 +141,9 @@ trow_alone() {   # --task alone: the one merged PR among the branches the task's
 if [ -n "$session" ] && command -v claude >/dev/null 2>&1; then
   s0="$session"; case "$s0" in *[!0-9A-Fa-f-]*) ;; *) s0="$(printf '%s' "$s0" | tr 'A-F' 'a-f')" ;; esac
   # fail closed: a listing that fails or prints no JSON list cannot tell an assistant - nothing is touched
-  araw="$(claude agents --json --all 2>/dev/null)" && printf '%s' "$araw" | tr -d ' \t\r\n' | grep -q '^\[.*\]$' ||
+  araw="$(claude agents --json --all 2>/dev/null)" && arows="$(rows "$araw")" ||
     stop_here "LISTING FAILED: claude agents --json --all failed or printed no JSON list, so session $session may be an assistant: nothing stopped or removed"
-  aline="$(objects "$araw" | while IFS= read -r o; do
-    { [ "$(field id "$o")" = "$s0" ] || [ "$(field sessionId "$o")" = "$s0" ]; } && { printf '%s\t%s\n' "$(field id "$o")" "$(field name "$o")"; break; }
-  done || true)"
+  aline="$(printf '%s\n' "$arows" | awk -F'\t' -v s="$s0" '$1 == s || $2 == s { print ($1 == "-" ? "" : $1) "\t" ($5 == "-" ? "" : $5); exit }')"
   case "${aline#*	}" in "assistant:"*)
     an="${aline#*	}"; an="${an#assistant:}"; an="${an#"${an%%[! ]*}"}"; aid="${aline%%	*}"
     echo "ASSISTANT KEPT: $an (${aid:-$s0}) - an assistant is removed only on the owner's word" >&2
@@ -251,14 +252,14 @@ if [ -n "$session" ]; then
   has_claude=1; command -v claude >/dev/null 2>&1 || has_claude=""
   raw=""; [ -n "$has_claude" ] && { raw="$(claude agents --json --all 2>/dev/null)" || raw=""; }
   if is_uuid "$session"; then
-    id="$(objects "$raw" | while IFS= read -r o; do [ "$(field sessionId "$o")" = "$session" ] && { field id "$o"; break; }; done || true)"
+    id="$(pick "$raw" 2 "$session" 1)"
     [ -n "$id" ] || id="$(printf '%s' "$session" | cut -c1-8)"
     echo "session $session: job id $id"
   fi
   # only this project's sessions (CORE §1.17): a listed session whose working folder is outside the
   # repository's main checkout (its .claude/worktrees included) and the worktree (with the folder whose
   # .claude/worktrees holds it) is left alone
-  scwd="$(objects "$raw" | while IFS= read -r o; do [ "$(field id "$o")" = "$id" ] && { field cwd "$o"; break; }; done || true)"
+  scwd="$(pick "$raw" 1 "$id" 6)"
   if [ -n "$scwd" ]; then
     # each folder also as it lies on disk (links resolved; on Windows an 8.3 name in its long form)
     pw=-P; [ "$os" = win ] && pw=-W
@@ -294,7 +295,7 @@ if [ -n "$session" ]; then
     lrc=127; [ -n "$has_claude" ] && { lrc=0; raw="$(claude agents --json --all 2>/dev/null)" || lrc=$?; }
     kept=""
     if [ "$lrc" = 0 ]; then
-      kept="$(objects "$raw" | while IFS= read -r o; do [ "$(field id "$o")" = "$id" ] && { echo y; break; }; done || true)"
+      kept="$(pick "$raw" 1 "$id" 1)"
     elif [ "$rc" != 0 ]; then kept=y; fi
     if [ -n "$kept" ]; then
       if [ "$rc" = 0 ]; then why="it exited 0, the session is still listed"

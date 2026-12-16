@@ -209,34 +209,11 @@ claude agents --json --all > "$tdir/out" 2> "$tdir/err" < /dev/null; rc=$?
 if [ "$rc" != 0 ] || ! grep -q '\[' "$tdir/out"; then
   e="$(sed -n '/./{p;q;}' "$tdir/err")"; die 1 "claude agents --json --all failed (exit $rc)${e:+: $e}"
 fi
-# the finished sessions: `<id> TAB <sessionId> TAB <cwd> TAB <name>` (string values unescaped as
-# watch-sessions.sh does)
-fin="$(LC_ALL=C awk 'BEGIN { RS = "\001" } { s = s $0 } END {
-    n = length(s); d = 0; q = 0; after = 0
-    for (i = 1; i <= n; i++) {
-      c = substr(s, i, 1)
-      if (q) {
-        if (c == "\\") { c = substr(s, ++i, 1)
-          if (c == "n" || c == "r" || c == "t" || c == "b" || c == "f") c = " "; else if (c == "u") c = "\\u" }
-        else if (c == "\"") { q = 0
-          if (d == 2) { if (after) { v[k] = t; after = 0 } else k = t }
-          continue }
-        t = t c; continue
-      }
-      if (c == "\"") { q = 1; t = "" }
-      else if (c == ":") { if (d == 2) after = 1 }
-      else if (c == ",") { if (d == 2) after = 0 }
-      else if (c == "{" || c == "[") { if (d == 2) after = 0; d++ }
-      else if (c == "}" || c == "]") {
-        if (d == 2 && c == "}" && v["id"] != "") {
-          st = v["state"]   # never v["status"] here: reading it would create the key
-          if ((st == "done" || st == "stopped" || st == "failed") && !("status" in v))
-            print v["id"] "\t" v["sessionId"] "\t" v["cwd"] "\t" v["name"]
-        }
-        if (d == 2) delete v
-        d--
-      }
-    } }' "$tdir/out")"
+# the finished sessions: `<id> TAB <sessionId> TAB <cwd> TAB <name>`, read by agents-list.sh (#706: its rows are
+# id sessionId status state name cwd kind, `-` for an absent field, here turned back into an empty one)
+rows="$(bash "$here/agents-list.sh" --from "$tdir/out" 2>/dev/null)" || die 1 "claude agents --json --all printed no JSON list"
+fin="$(printf '%s\n' "$rows" | awk -F'\t' '{ for (i = 1; i <= 7; i++) if ($i == "-") $i = "" }
+  $1 != "" && $3 == "" && ($4 == "done" || $4 == "stopped" || $4 == "failed") { print $1 "\t" $2 "\t" $6 "\t" $5 }')"
 starts="$(rowsof "$log" | awk -F'\t' -v s="$(colno "$(cols "$log")" start)" 's > 0 && $s != "" { print $s }')"
 missing=""
 while IFS="$TAB" read -r id sid cwd name; do

@@ -144,24 +144,21 @@ own_roots() {
 # done one too): a name with `selftest` or `probe:`, or starting with `#st`, never one starting with
 # `assistant:` (an assistant, #281, whatever else its name holds). One whose cwd is one of the folders (one per line) or inside it is this run's: `O <name> (<id>)`; one elsewhere (another project
 # self-testing on this machine, #158) or without a cwd is not: `F <id> (<cwd>)`. Paths are compared with
-# \ read as /, repeated / as one, in lower case, C:/x as /c/x, without a trailing /
+# \ read as /, repeated / as one, in lower case, C:/x as /c/x, without a trailing /. The listing as agents-list.sh reads
+# it (#706): id sessionId status state name cwd kind, `-` for an absent field
 st_sessions() {
-  claude agents --json --all 2>/dev/null | tr -d '\r\n' | tr '}' '\n' | ROOTS="$1" LC_ALL=C awk '
+  bash "$here/agents-list.sh" --all 2>/dev/null | ROOTS="$1" LC_ALL=C awk -F'\t' '
     function norm(p) { gsub(/\\/, "/", p); gsub(/\/+/, "/", p); p = tolower(p)
       if (p ~ /^[a-z]:(\/|$)/) p = "/" substr(p, 1, 1) substr(p, 3)
       sub(/\/$/, "", p); return p }
-    # the value of a string field, its \\ read as one backslash
-    function field(o, k,   v, i, r) { if (!match(o, "\"" k "\": *\"[^\"]*\"")) return ""
-      v = substr(o, RSTART, RLENGTH); sub(/^"[A-Za-z]*": *"/, "", v); sub(/"$/, "", v); r = ""
-      while ((i = index(v, "\\")) > 0) { r = r substr(v, 1, i); v = substr(v, i + 1); if (substr(v, 1, 1) == "\\") v = substr(v, 2) }
-      return r v }
+    function field(n) { return $n == "-" ? "" : $n }
     function inside(c,   i) { if (c == "") return 0; c = norm(c)
       for (i = 1; i <= nr; i++) if (c == R[i] || substr(c, 1, length(R[i]) + 1) == R[i] "/") return 1
       return 0 }
     BEGIN { m = split(ENVIRON["ROOTS"], A, "\n"); nr = 0; for (i = 1; i <= m; i++) if (A[i] != "") R[++nr] = norm(A[i]) }
-    { nm = field($0, "name"); if (nm ~ /^assistant:/) next   # an assistant (#281): never the self-test s
+    { nm = field(5); if (nm ~ /^assistant:/) next   # an assistant (#281): never the self-test s
       if (nm !~ /^#st/ && !index(nm, "selftest") && !index(nm, "probe:")) next
-      c = field($0, "cwd"); id = field($0, "id")
+      c = field(6); id = field(1)
       if (inside(c)) print "O " nm " (" id ")"; else print "F " id " (" (c == "" ? "no cwd" : c) ")" }'
 }
 # sessions <folders>: the session check of verify and clean; another folder's self-test sessions are
@@ -839,16 +836,17 @@ assistant)
   tb="$(abspath "$tb")"; [ -z "$win" ] || tb="$(cygpath -m -l "$tb")"   # Windows: an 8.3 name in its long form
   ad="$tb/assistants/$aname"; sf="$tb/assistants/$aname.settings.json"
   aid="" asid="" astopped=""
-  # the session as listed: its object (id, sessionId, state), with or without spaces after the colons
-  aline() { claude agents --json --all 2>/dev/null | tr -d '\r\n' | tr '}' '\n' | grep -E "\"id\": *\"$aid\"" | head -n 1; }
+  # the session as listed: its row of agents-list.sh (#706: id sessionId status state name cwd kind, `-` for an absent field)
+  aline() { bash "$here/agents-list.sh" --all 2>/dev/null | A="$aid" awk -F'\t' '$1 == ENVIRON["A"] { print; exit }'; }
+  acol() { aline | awk -F'\t' -v n="$1" '$n != "-" { print $n }'; }
   # the end, on every way out: the session stopped (once), its status file deleted, removed (once), the folder gone
   assistant_end() {
     # interrupted before start-worker named the id: the session found by its name, unique to this run
-    [ -n "$aid" ] || [ -n "$astopped" ] || aid="$(claude agents --json --all 2>/dev/null | tr -d '\r\n' | tr '}' '\n' |
-      grep -F "\"$name\"" | sed -n 's/.*"id": *"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)"
+    [ -n "$aid" ] || [ -n "$astopped" ] || aid="$(bash "$here/agents-list.sh" --all 2>/dev/null |
+      N="$name" awk -F'\t' '$5 == ENVIRON["N"] && $1 ~ /^[A-Za-z0-9_-]+$/ { print $1; exit }')"
     if [ -n "$aid" ] && [ -z "$astopped" ]; then astopped=1
       claude stop "$aid" >/dev/null 2>&1
-      [ -n "$asid" ] || asid="$(aline | sed -n 's/.*"sessionId": *"\([^"]*\)".*/\1/p' | head -n 1)"
+      [ -n "$asid" ] || asid="$(acol 2)"
       [ -z "$asid" ] || rm -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/coordinator/sessions/$asid.json"
       claude rm "$aid" >/dev/null 2>&1 && echo "removed: $name ($aid), its status file and its folder" ||
         echo "could not remove $name ($aid): claude rm $aid"
@@ -940,8 +938,8 @@ EOF
     fail "$C1: $why"; fail "$C2: $why"; fail "$C3: $why"
   fi
   # the session's listing before and after cleanup-worker
-  sstate() { aline | sed -n 's/.*"state": *"\([^"]*\)".*/\1/p' | head -n 1; }
-  if [ -z "$asid" ]; then asid="$(aline | sed -n 's/.*"sessionId": *"\([^"]*\)".*/\1/p' | head -n 1)"; fi
+  sstate() { acol 4; }
+  if [ -z "$asid" ]; then asid="$(acol 2)"; fi
   fsum() { (cd "$ad" 2>/dev/null && find . -type f | LC_ALL=C sort && cat BRIEF.md NOTES.md) | cksum; }
   l0="$(aline)"; s0="$(sstate)"; f0="$(fsum)"; g0="$(git -C "$pd" status --porcelain --ignored --untracked-files=all 2>&1)"
   if [ -z "$win" ]; then cout="$(bash "$cc/scripts/cleanup-worker.sh" --worktree "$tb/no-worktree" --session "$aid" 2>&1)"; crc=$?

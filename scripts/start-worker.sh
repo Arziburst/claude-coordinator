@@ -291,13 +291,14 @@ esac
 # an assistant is one session per name: one already listed (running or stopped) is refused, never a second
 # (fail closed: a listing that fails or prints no JSON list cannot tell, so the start is refused)
 if [ -n "$asst" ] && command -v claude >/dev/null 2>&1; then
-  al="$(claude agents --json --all 2>/dev/null)" && printf '%s' "$al" | tr -d ' \t\r\n' | grep -q '^\[.*\]$' ||
+  # the rows of agents-list.sh (#706): id sessionId status state name cwd kind, `-` for an absent field
+  al="$(claude agents --json --all 2>/dev/null)" && arows="$(printf '%s' "$al" | bash "$(dirname "$0")/agents-list.sh" --from - 2>/dev/null)" ||
     { echo "refused: the listing of sessions (claude agents --json --all) failed or printed no JSON list - cannot tell whether \"$name\" exists already" >&2; exit 1; }
-  ex="$(printf '%s' "$al" | tr -d '\r\n' | tr '}' '\n' | sed 's/"name": *"/"name":"/' | grep -F "\"name\":\"$name\"" | head -n 1 || true)"
+  ex="$(printf '%s\n' "$arows" | N="$name" awk -F'\t' '$5 == ENVIRON["N"] { for (i = 1; i <= 7; i++) if ($i == "-") $i = ""; print $1 "\t" $2 "\t" $4; exit }')"
   if [ -n "$ex" ]; then
-    xid="$(printf '%s\n' "$ex" | sed -n 's/.*"id": *"\([^"]*\)".*/\1/p')"
-    [ -n "$xid" ] || xid="$(printf '%s\n' "$ex" | sed -n 's/.*"sessionId": *"\([^"]*\)".*/\1/p')"
-    xst="$(printf '%s\n' "$ex" | sed -n 's/.*"state": *"\([^"]*\)".*/\1/p')"
+    xid="$(printf '%s\n' "$ex" | cut -f1)"
+    [ -n "$xid" ] || xid="$(printf '%s\n' "$ex" | cut -f2)"
+    xst="$(printf '%s\n' "$ex" | cut -f3)"
     echo "refused: the session \"$name\" exists already (${xid:-no id}${xst:+, $xst}) - wake it (SendMessage, claude attach), or remove it on the owner's word first" >&2; exit 1
   fi
 fi
@@ -666,8 +667,8 @@ case "$role" in tester|worker|lead) tid="$(printf '%s' "$name" | sed -n 's/^#\([
       if printf '%s\n' "$ms" | grep -F "MISSING $xid " >/dev/null; then echo "earlier session $xid ($xnm) kept: no run row - write it first (scripts/runs add --log $rl --session $xid ..., CORE §7), then claude rm $xid"
       elif claude rm "$xid" >/dev/null 2>&1 </dev/null; then echo "removed the earlier session $xid ($xnm): finished, its run row written"
       else echo "earlier session $xid ($xnm): claude rm failed - remove it by hand"; fi
-    done <<< "$(printf '%s' "$al" | tr -d '\r\n' | tr '}' '\n' | awk 'function f(k,  m) { if (!match($0, "\"" k "\": *\"[^\"]*\"")) return ""; m = substr($0, RSTART, RLENGTH); sub(/^[^:]*: *"/, "", m); sub(/"$/, "", m); return m }
-      { s = f("state") } f("id") != "" && (s == "done" || s == "stopped" || s == "failed") && $0 !~ /"status":/ { print f("id") "\t" f("sessionId") "\t" f("cwd") "\t" f("name") }')"
+    done <<< "$(printf '%s' "$al" | bash "$sd/agents-list.sh" --from - 2>/dev/null | awk -F'\t' '{ for (i = 1; i <= 7; i++) if ($i == "-") $i = "" }
+      $1 != "" && ($4 == "done" || $4 == "stopped" || $4 == "failed") && $3 == "" { print $1 "\t" $2 "\t" $6 "\t" $5 }')"
   fi ;;
 esac
 bgid=""
@@ -695,17 +696,16 @@ else
       echo "launch failed: claude --bg did not start the session. Created: $made - clean it with cleanup-worker (--worktree $wt), or start again with the same branch" >&2; exit 1; }
   # wait (up to 20 s) until the new session is listed, so the next step does not race it
   i=0
-  # the listing is JSON: a backslash or a double quote in the name is escaped there
-  jname="$(printf '%s' "$name" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  # the listing as agents-list.sh reads it (#706): the name unescaped in its fifth column; named() its sessions of this name
+  named() { bash "$sd/agents-list.sh" 2>/dev/null | N="$name" awk -F'\t' '$5 == ENVIRON["N"]'; }
   while [ "$i" -lt 20 ]; do
-    claude agents --json 2>/dev/null | grep -qF "\"$jname\"" && break
+    [ -z "$(named)" ] || break
     i=$((i + 1)); sleep 1
   done
   [ "$i" -lt 20 ] || echo "not listed after 20 s: if the next step does not find the session, retry it in a few seconds" >&2
   # the brief as sent, kept by the session's id: hooks/after-compact.sh points the session back to it after
   # a compaction (a summary loses rules); briefs older than 14 days are pruned
-  sid="$(claude agents --json 2>/dev/null | tr -d '\r\n' | tr '}' '\n' | grep -F "\"$jname\"" |
-    sed -n 's/.*"sessionId": *"\([0-9a-fA-F-]*\)".*/\1/p' | tail -n 1)" || sid=""   # a session never listed: grep finds nothing, the start goes on (#370)
+  sid="$(named | awk -F'\t' '$2 ~ /^[0-9a-fA-F-]+$/ { s = $2 } END { print s }')" || sid=""   # a session never listed: none found, the start goes on (#370)
   if [ -n "$sid" ]; then
     mkdir -p "$bd" && printf '%s\n' "$full${kadd:+$ctext}" > "$bd/$sid.md" && echo "brief kept for after a compaction: $bd/$sid.md"
     find "$bd" -name '*.md' -type f -mtime +14 -exec rm -f {} + 2>/dev/null || true
