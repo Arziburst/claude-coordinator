@@ -24,6 +24,10 @@
 #     refuses it; with no pipeline bash never waits on the console. In-process capture as start-worker.ps1 calls runs.ps1: stderr through
 #     [Console]::Error (it follows [Console]::SetError), `2>&1` lines, `$LASTEXITCODE`.
 #   - #758: the `#need` lines of check-core.yml (mergequeue, workers, shims) hold the patterns of the scripts the steps call.
+# #764 (#705 batch 3) adds scripts/retro, session-insights and report-issue, and the same access points:
+#   - every parameter of each main `param(...)` block -> its .sh option (report-issue -ErrorText -> --error; else the .sh's own name);
+#     retro emits the .sh's order (the run log or --check-* and its file first, --new-id alone), whatever the caller's.
+#   - a shim runs the `<name>.sh` in its own folder (a stub .sh beside a copy of it shows the arguments it was given).
 set -u
 [ $# -eq 1 ] || { sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 2; }
 ps="$1"; here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -154,11 +158,48 @@ same "cc-formats -IfChanged (the version is recorded)" 0 cc-formats -IfChanged -
 same "cc-formats -Payload" 0 cc-formats -Payload "$F/hook.json" -- --payload "$F/hook.json"
 same "cc-formats -Transcript" 0 cc-formats -Transcript "$F/transcript.jsonl" -- --transcript "$F/transcript.jsonl"
 export PATH="$path0"; unset CLAUDE_CONFIG_DIR STUB_DIR
+# --- #764 batch 3. retro: the run log and each --check-* first, whatever the caller's order; -week: colon form, -NOINSIGHTS
+RT="$core/tests/retro"; rr="$RT/coordinator/RUNS.tsv"; P=C:/work/acme-shop; export CLAUDE_CONFIG_DIR="$RT/claude"
+same "retro out of order: -week: <RUNS.tsv> -Project" 0 retro -week: 2026-10-07 "$rr" -Project $P -- "$rr" --week 2026-10-07 --project $P
+same "retro -NOINSIGHTS" 0 retro "$rr" -Week 2026-10-07 -Project $P -NOINSIGHTS -- "$rr" --week 2026-10-07 --project $P --no-insights
+same "retro out of order: -Project -CheckProposal" 0 retro -Project $P -CheckProposal "$RT/proposal.md" -- --check-proposal "$RT/proposal.md" --project $P
+same "retro out of order: -Project -CheckPublic, a failing body" 1 retro -Project $P -CheckPublic "$RT/proposal.md" -- --check-public "$RT/proposal.md" --project $P
+# the project folder "weekly" is a word of the filled body: a dropped -Project would pass it
+ff="$RT/core-report/FEATURES.md"
+same "retro out of order: -Project -CheckCoreReport" 1 retro -Project C:/work/weekly -Features "$ff" -CheckCoreReport "$RT/core-report-filled.md" \
+  -- --check-core-report "$RT/core-report-filled.md" --features "$ff" --project C:/work/weekly
+# session-insights: a session (-Session, -Detail) and an unknown one
+export CLAUDE_CONFIG_DIR="$core/tests/session-insights/claude"
+mkdir -p "$tmp/si"; wd="$tmp/si"   # an empty folder: $tmp holds a file e1, which a session id would name
+same "session-insights -Detail -Session" 0 session-insights -Detail -Session e1 -- e1 --detail
+grep -q '^reread_file' "$tmp/o2" || bad "session-insights -Detail: the fixture session shows no reread_file line"
+same "session-insights, an unknown session" 1 session-insights nosuchsession -- nosuchsession
+unset CLAUDE_CONFIG_DIR; wd="$tmp"
+# report-issue: the signature - a Cyrillic error text, a quoted path with spaces (the words after it stay), a negative exit
+et='Не удаётся прочитать "C:\Users\Иван Петров\My Docs\runs.tsv": the update was refused'
+same "report-issue signature, Cyrillic and a quoted path" 0 report-issue signature -Source scripts/run-stats.sh -Step "read the run log" -Exit -1073741819 -ErrorText "$et" \
+  -- signature --source scripts/run-stats.sh --step "read the run log" --exit -1073741819 --error "$et"
+same "report-issue signature without -ErrorText" 1 report-issue signature -Source CORE.md -- signature --source CORE.md
+# every parameter by name: a stub .sh beside a copy of the shim prints an option per line with its value, sorted
+mkdir -p "$tmp/echo"
+printf '%s\n' '#!/usr/bin/env bash' "printf '%s\\n' \"\$@\" | awk '/^--/ { if (l != \"\") print l; l = \$0; next } { l = l == \"\" ? \$0 : l \" \" \$0 } END { print l }' | LC_ALL=C sort" > "$tmp/argv.sh"
+for x in retro session-insights report-issue; do cp "$S/$x.ps1" "$tmp/echo/"; cp "$tmp/argv.sh" "$tmp/echo/$x.sh"; done
+# argv <script name> <expected lines, any order> <shim args>
+argv() { local name="$1" want got; want="$(printf '%s\n' "$2" | LC_ALL=C sort)"; shift 2; n=$((n + 1))
+  got="$(cd "$tmp" && "$psbin" -NoProfile -ExecutionPolicy Bypass -File "$T/echo/$name.ps1" "$@" < /dev/null 2>&1 | cr)"
+  [ "$got" = "$want" ] || bad "$name.ps1 parameters: the .sh got '$(printf '%s' "$got" | head -c 500 | tr '\n' '|')', expected '$(printf '%s' "$want" | tr '\n' '|')'"; }
+argv retro "$(printf '%s\n' r.tsv '--week 2026-10-07' '--project p q' '--journal j.md' '--escapes e.tsv' --no-insights --public '--id 3f9a0c1b7e42' --core-report '--since 2026-10-01' '--features f.md')" \
+  r.tsv -Week 2026-10-07 -Project "p q" -Journal j.md -Escapes e.tsv -NoInsights -Public -Id 3f9a0c1b7e42 -CoreReport -Since 2026-10-01 -Features f.md
+argv retro --new-id -NewId
+argv session-insights "$(printf '%s\n' '--since 2026-10-05T00:00:00Z' '--until 2026-10-12T00:00:00Z' --skip-tests '--project p q' '--window 200000' --detail)" \
+  -Since 2026-10-05T00:00:00Z -Until 2026-10-12T00:00:00Z -SkipTests -Project "p q" -Window 200000 -Detail
+argv report-issue "$(printf '%s\n' file '--repo o/r' '--title a title' '--body-file none.md' '--signature s: x' '--keywords two words' '--checked 1,2' '--comment-file c.md' --regression --dry-run)" \
+  file -Repo o/r -Title "a title" -BodyFile none.md -Signature "s: x" -Keywords "two words" -Checked 1,2 -CommentFile c.md -Regression -DryRun
 # #758: the #need lines name the scripts their steps call, and the five new shims
 nl() { grep "^#need $1 " "$core/.github/workflows/check-core.yml" | head -n 1 | sed 's/ *# .*//'; }
 for x in mergequeue:check-bounds mergequeue:check-contract mergequeue:runs mergequeue:session-tokens workers:runs workers:session-tokens; do
   n=$((n + 1)); nl "${x%%:*}" | grep -qF -- "^scripts/${x#*:}"'\.' || bad "#need ${x%%:*} lacks ^scripts/${x#*:}\\."; done
-for x in run-stats runs session-tokens ci-times cc-formats; do n=$((n + 1)); nl shims | grep -qE "[(|]$x[|)]|\^scripts/$x\\\\\." || bad "#need shims names no $x"; done
+for x in run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue; do n=$((n + 1)); nl shims | grep -qE "[(|]$x[|)]|\^scripts/$x\\\\\." || bad "#need shims names no $x"; done
 # --- no bash findable: exit 2 and one line. Windows: no Git, no bash on PATH (System32 keeps WSL's bash.exe, never taken);
 # elsewhere: a PATH with the PowerShell binary only (a folder of its own when its folder holds a bash)
 case "$(uname -s)" in
@@ -177,8 +218,10 @@ nobash() { local name="$1"; shift; n=$((n + 1)); (cd "$tmp" && PATH="$nb" "$psbi
   [ "$r" = 2 ] && [ "$lines" = 1 ] && printf '%s' "$out" | grep -qi bash || bad "no bash, $name: exit $r, $lines line(s): $(printf '%s' "$out" | head -c 300)"; }
 nobash run-stats "$R/runs.tsv"; nobash run-stats -Limits -Status "$RL/status-trusted.json"; nobash runs task -Log "$LG" -Task 12; nobash session-tokens s1
 nobash ci-times "$C/fixture-run-main.json"; nobash cc-formats; nobash cc-formats -IfChanged
+export CLAUDE_CONFIG_DIR="$core/tests/session-insights/claude"
+nobash retro -NewId; nobash session-insights b1; nobash report-issue signature -Source CORE.md -ErrorText x; unset CLAUDE_CONFIG_DIR
 # --- thin: at most 60 lines each, naming the .sh beside it in the header
-for name in check-core check-contract check-bounds run-stats runs session-tokens ci-times cc-formats; do
+for name in check-core check-contract check-bounds run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue; do
   n=$((n + 1)); f="$core/scripts/$name.ps1"; l="$(wc -l < "$f" | tr -d ' ')"
   [ "$l" -le 60 ] || bad "$name.ps1 has $l lines, at most 60 (a thin shim)"
   head -n 8 "$f" | grep -q "$name\.sh" || bad "$name.ps1's header does not name $name.sh"

@@ -6,15 +6,10 @@
 # that are only an exit code; a subagent counted with its session and alone; --since across two sessions;
 # CRLF, a BOM and malformed lines; the retro's filters --until, --skip-tests and --project on tests/retro/claude;
 # the error cases and their exit codes.
-#   tests/session-insights/run.sh sh              # scripts/session-insights.sh, with the bash running this file
-#   tests/session-insights/run.sh ps pwsh         # scripts/session-insights.ps1 (or: ps powershell)
-# Exit 1 if any case fails.
+#   tests/session-insights/run.sh sh              # scripts/session-insights.sh, with the bash running this file (Git Bash on Windows)
+# Exit 1 if any case fails. session-insights.ps1 is a shim over the .sh (#705): tests/check-shims/run.sh.
 set -u
-[ $# -gt 0 ] || { sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift
-[ "$kind" = sh ] || [ "$kind" = ps ] || { sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2; }
-PS=("$@")
-[ "$kind" = sh ] || [ ${#PS[@]} -gt 0 ] || { echo "ps needs the PowerShell command" >&2; exit 2; }
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -r "$tmp"' EXIT
 winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }   # Git Bash -> C:/...
@@ -22,13 +17,7 @@ winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else pr
 # runs the script under test with CLAUDE_CONFIG_DIR=$1; stdout to $tmp/out, stderr to $tmp/err, \r removed
 run() {
   local cfg; cfg="$(winpath "$1")"; shift
-  if [ "$kind" = ps ]; then
-    local a=()
-    for x in "$@"; do case "$x" in --since) a+=(-Since) ;; --detail) a+=(-Detail) ;; --until) a+=(-Until) ;; --skip-tests) a+=(-SkipTests) ;; --project) a+=(-Project) ;; --window) a+=(-Window) ;; *) a+=("$x") ;; esac; done
-    CLAUDE_CONFIG_DIR="$cfg" "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$(winpath "$core/scripts/session-insights.ps1")" ${a[@]+"${a[@]}"} > "$tmp/out.raw" 2> "$tmp/err.raw"
-  else
-    CLAUDE_CONFIG_DIR="$cfg" bash "$core/scripts/session-insights.sh" "$@" > "$tmp/out.raw" 2> "$tmp/err.raw"
-  fi
+  CLAUDE_CONFIG_DIR="$cfg" bash "$core/scripts/session-insights.sh" "$@" > "$tmp/out.raw" 2> "$tmp/err.raw"
   rc=$?
   tr -d '\r' < "$tmp/out.raw" > "$tmp/out"; tr -d '\r' < "$tmp/err.raw" > "$tmp/err"
 }

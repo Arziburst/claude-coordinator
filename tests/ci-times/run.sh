@@ -2,7 +2,7 @@
 # #373: the CI shards keep every step, scripts/ci-times, a failing guard case keeps its stderr. Exit 1 if any check fails.
 #   tests/ci-times/run.sh sh                  # all three parts: the workflow, ci-times.sh, the guard set's fixture hook
 #   (ci-times.ps1 is a shim over the .sh, #705: tests/check-shims/run.sh)
-#   tests/ci-times/run.sh parts sh            # #405, by hand, never a CI step (the worker and the verifier on the PR, a CI audit): workers and report-issue, the whole set and every part really run (or: parts ps pwsh, parts ps powershell): the counts; under sh the negative controls too
+#   tests/ci-times/run.sh parts sh            # #405, by hand, never a CI step (the worker and the verifier on the PR, a CI audit): workers and report-issue, the whole set and every part really run (or: parts ps pwsh, parts ps powershell: workers only, report-issue has no ps kind, #764): the counts; under sh the negative controls too
 # steps-main.txt: `<os> <shell> <step name>`, every step of check-core.yml on main at a4e608f but the checkout and the #need step. fixture-run-main.json:
 # cut from main's run 41584645981; fixture-run-shards.json: made up, a sharded run's shape. The access points, implemented as written:
 # 1. .github/workflows/check-core.yml. One list of steps: `steps: &steps` in the job shard-ubuntu, the line `steps: *steps` in shard-macos and shard-windows
@@ -40,8 +40,8 @@
 # 5. #405, the split of tests/workers/run.sh and tests/report-issue/run.sh. A section is what follows a line starting `# --- ` at column 0 of that run.sh, up to the next such line (more of them is the way to cut a big one; the code above the first one is set-up every part runs); it is that set's case and its id is that line, whole (CR dropped). WK_PART, RI_PART: 1 <= k <= n, malformed
 #    (as SG_PART): exit 2, no git started, no summary; empty or unset: the whole set, its summary as today. <VAR>_LIST=1 (<VAR>_PART honoured): that part's id lines only, no git started, exit 0. A new `# --- ` line lands in one part with nothing else edited. Every section's checks run in exactly one part, each check counted once: what a part needs from another section (a bare remote, an option array, a safety file, a brief, a
 #    start counter, a function) it gets without counting or printing a check twice. Summary of a part, `worker scripts (<kind> part <k>/<n>): <count> checks ...` / `report-issue (<kind> part <k>/<n>): <count> checks, ...`, exit 1 on a failed check. The ordinary `sh` run reads the lists and runs one small real part, n = 10, the part holding the last section, for its summary. `parts`: those counts sum to the whole set's on this OS and shell; a product script broken in a copy of the tree (`ctl` below, its sed read from
-#    the scripts as they are) makes the part holding the check fail, alone. Workflow: exactly 2 macos shards (the owner, 2026-11-03); split into 2 or more: workers' PowerShell 7 Linux and Windows PowerShell 5.1 steps, each part's line `WK_PART=<k>/<n> bash tests/workers/run.sh ps pwsh` / `... ps powershell`; report-issue's Windows step, RI_PART on its three commands in each part, or by shell: three
-#    parts `- part <k>/3`, one command each with no RI_PART (`bash tests/report-issue/run.sh sh`, `... ps powershell`, `... ps pwsh`). The #need citimes line holds ^tests/workers/ ^tests/report-issue/ (the lists read them).
+#    the scripts as they are) makes the part holding the check fail, alone. Workflow: exactly 2 macos shards (the owner, 2026-11-03); split into 2 or more: workers' PowerShell 7 Linux and Windows PowerShell 5.1 steps, each part's line `WK_PART=<k>/<n> bash tests/workers/run.sh ps pwsh` / `... ps powershell`; report-issue's Windows step (Git Bash, #764), each part
+#    one command and no other, `RI_PART=<k>/<n> bash tests/report-issue/run.sh sh`. The #need citimes line holds ^tests/workers/ ^tests/report-issue/ (the lists read them).
 set -u
 [ $# -gt 0 ] || { sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 2; }; kind="$1"; shift; PS=("$@")
 case "$kind" in sh) ;; parts) case "${PS[*]:-}" in sh|"ps powershell"|"ps pwsh") ;; *) echo "parts needs: sh, ps powershell or ps pwsh" >&2; exit 2 ;; esac ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
@@ -52,7 +52,6 @@ check_wf() {   # check_wf <workflow>: one line per thing wrong, none when right
     function S() { return "matrix\\.shard == \047[a-z]+-[0-9]+\047" }; function N() { return "steps\\.need\\.outputs\\.[a-z]+ == \047true\047" }; function has(x, s, msg) { if (index(x, s) == 0) print msg }
     function count(s, t,   a) { return split(s, a, t) - 1 }
     function part(r, pk,   a, x, y, t) { split(pk, a, "/"); if (a[1] + 0 < 1 || a[1] + 0 > a[2] + 0) print "a part out of range: " r " " pk; if ((r in pn) && pn[r] != a[2]) print "parts of different counts: " r; pn[r] = a[2]; pc[r, a[1] + 0]++
-      if (r == RW && index(body, "_PART=") == 0 && count(body, "bash tests/report-issue/run\\.sh") == 1) { pt[r] = pt[r] body "\n"; return }
       x = count(body, "bash tests/safety-guard/run\\.sh") + count(body, "bash tests/workers/run\\.sh") + count(body, "bash tests/report-issue/run\\.sh"); y = count(body, "SG_PART=" pk " bash tests/safety-guard/run\\.sh") + count(body, "WK_PART=" pk " bash tests/workers/run\\.sh") + count(body, "RI_PART=" pk " bash tests/report-issue/run\\.sh")
       if (y == 0 || x != y) print "a part whose run: does not hold <VAR>=" pk " on its run.sh: " r; t = body; gsub("[A-Z][A-Z]_PART=" pk " ", "", t); if ((r in pt) && pt[r] != t) print "parts whose run: is not the same text: " r; pt[r] = t }
     function endstep(   t, o, k, r, pk, b0) {
@@ -68,7 +67,7 @@ check_wf() {   # check_wf <workflow>: one line per thing wrong, none when right
         if (name ~ /^ci-times/) ci[o] = 1; else if (!(r in want)) print "not a step of main (name, OS or shell): " r
       }
     }
-    BEGIN { RW = "windows bash report-issue against a stub gh (Git Bash, Windows PowerShell 5.1 and PowerShell 7)" }
+    BEGIN { RW = "windows bash report-issue against a stub gh (Git Bash)" }
     { sub(/\r$/, "") }; FNR == NR { want[$0] = 1; next }
     /^jobs:/ { injobs = 1; top = top "\n"; next }; !injobs { top = top "\n" $0; next }
     /^  [A-Za-z0-9_-]+:[ ]*$/ { endstep(); job = $1; sub(/:$/, "", job); j[job] = 1; next }
@@ -87,7 +86,7 @@ check_wf() {   # check_wf <workflow>: one line per thing wrong, none when right
       for (r in pn) for (k = 1; k <= pn[r]; k++) if (pc[r, k] != 1) print "part " k "/" pn[r] " in " pc[r, k] + 0 " shards: " r
       g["windows bash safety-guard blocks and allows the shared cases (Git Bash, without jq)"] = "bash tests/safety-guard/run.sh bash scripts/hooks/safety-guard.sh"
       g["ubuntu bash start-worker and cleanup-worker against temporary repositories (PowerShell 7, Linux)"] = "bash tests/workers/run.sh ps pwsh"; g["windows bash start-worker and cleanup-worker against temporary repositories (Windows PowerShell 5.1)"] = "bash tests/workers/run.sh ps powershell"
-      if (pn[RW] + 0 < 2) print "a long step is not split: " RW; else { c = split("sh|ps powershell|ps pwsh", f, "|"); for (k = 1; k <= c; k++) if (count(pt[RW] "\n", "\n *(run: )?bash tests/report-issue/run\\.sh " f[k] "\n") != 1) print "report-issue on Windows: not exactly one command for: " f[k] }
+      if (pn[RW] + 0 < 2) print "a long step is not split: " RW; else if (count(pt[RW], "bash tests/report-issue/run\\.sh") != 1 || count(pt[RW] "\n", "\n *(run: )?bash tests/report-issue/run\\.sh sh\n") != 1) print "report-issue on Windows: not exactly one command, sh"
       if (cnt["macos"] != 2) print "not 2 macos shards: " cnt["macos"] + 0
       c = split("tests/workers/ tests/report-issue/", f, " "); for (k = 1; k <= c; k++) if (top !~ ("\n#need citimes [^\n]*\\^" f[k])) print "#405: the #need citimes line lacks ^" f[k]
       for (r in g) { t = g[r] "\n"; if (pn[r] + 0 < 2) print "a long step is not split: " r; else if (index(pt[r] "\n", "\n          " t) == 0 && index(pt[r] "\n", "\n        run: " t) == 0) print "not the command of main: " r }
@@ -125,7 +124,7 @@ if [ "$kind" = sh ]; then wf="$core/.github/workflows/check-core.yml"; check_wf 
     wm "does not hold <VAR>" '!d && /^ +(run: )?SG_PART=2\// { sub(/SG_PART=2\//, "SG_PART=1/"); d = 1 } 1'
     wm "not the command of main" '/safety-guard\/run\.sh bash scripts/ { sub(/SG_PART=/, "SG_CASES=x SG_PART=") } 1'
     wm "not the command of main" '/WK_PART=[0-9\/]* bash tests\/workers\/run\.sh ps pwsh/ { sub(/ps pwsh/, "ps powershell") } 1'
-    wm "report-issue on Windows" '/report-issue\/run\.sh ps pwsh/ { sub(/ps pwsh/, "ps powershell") } 1'
+    wm "report-issue on Windows" '/RI_PART=[0-9\/]* bash tests\/report-issue\/run\.sh sh/ { sub(/run\.sh sh/, "run.sh ps powershell") } 1'
     wm "not 2 macos" '/^        shard: \[macos-1/ { $0 = "        shard: [macos-1, macos-2, macos-3]" } 1'
     wm "more than 20 jobs" '/^        shard: \[windows-1/ { sub(/\]/, ", w-a, w-b, w-c, w-d, w-e, w-f, w-g, w-h, w-i, w-j, w-k, w-l, w-m, w-n, w-o, w-p, w-q, w-r, w-s, w-t]") } 1'
     wm "more than 5 macos" '/^        shard: \[macos-1/ { $0 = "        shard: [macos-1, macos-2, macos-3, macos-4, macos-5, macos-6]" } 1'
@@ -150,6 +149,7 @@ if [ "$kind" = parts ]; then   # #405: nothing lost, not vacuous: the whole set 
   ctl() {   # ctl <VAR> <script> <sed -E on it> <a fixed string on the check's line> <its FAIL text>: only that script broken, in the copy
     local f="$c/$2"; cp "$f" "$f.ok"; sed -E "$3" "$f.ok" > "$f"; if cmp -s "$f" "$f.ok"; then bad control "the change no longer applies to $2: $3"; else cr "$1" "$c/$dir/run.sh" "$4" "$5" "$2 broken: $3"; fi; mv "$f.ok" "$f"; }
   for e in "WK:tests/workers:worker scripts" "RI:tests/report-issue:report-issue"; do v="${e%%:*}"; x="${e#*:}"; dir="${x%%:*}"; lab="${x#*:}"; rs="$core/$dir/run.sh"; k0="${PS[0]}"; t0=$SECONDS
+    [ "$v" = RI ] && [ "$k0" != sh ] && { echo "parts RI (${PS[*]}): none, report-issue runs under sh only (#764)"; continue; }
     grep -q "${v}_LIST" "$rs" || { bad split "no ${v}_LIST=1, ${v}_PART on $dir/run.sh (the header, 5)"; continue; }
     n="$(tr -d '\r' < "$wf" | sed -n "s/.*${v}_PART=[0-9]*\/\([0-9]*\) .*/\1/p" | sort -n | tail -n 1)"; n="${n:-3}"
     out="$(bash "$rs" "${PS[@]}" </dev/null 2>&1)"; rc=$?; w="$(printf '%s\n' "$out" | tr -d '\r' | sed -n "s/^$lab ($k0): \([0-9]*\) checks.*/\1/p")"; { [ "$rc" = 0 ] && [ -n "$w" ]; } || { printf '%s\n' "$out" | tail -n 5; bad split "$v whole set: exit $rc, count [$w]"; }

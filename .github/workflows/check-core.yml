@@ -22,7 +22,7 @@ name: check-core
 #need workers    ^scripts/start-worker\. ^scripts/cleanup-worker\. ^scripts/check-contract\. ^scripts/merge-queue\. ^scripts/runs\. ^scripts/session-tokens\. ^scripts/hooks/ ^roles/ ^settings\.example ^tests/workers/ ^tests/check-contract/  # start-worker and cleanup-worker: the scripts they run (runs, which reads session-tokens), the guard and its settings examples, the role files, the contract fixtures
 #need mergequeue ^scripts/merge-queue\. ^scripts/check-bounds\. ^scripts/check-contract\. ^scripts/runs\. ^scripts/session-tokens\. ^tests/merge-queue/  # merge-queue against a stub gh (land runs check-bounds and check-contract; runs reads session-tokens, #758)
 #need bounds     ^scripts/check-bounds\. ^tests/check-bounds/  # check-bounds on a throwaway repository
-#need shims      ^scripts/(check-(core|contract|bounds)|run-stats|runs|session-tokens|ci-times|cc-formats)\. ^tests/check-shims/  # the shims (#705): the .sh they run, the shim test
+#need shims      ^scripts/(check-(core|contract|bounds)|run-stats|runs|session-tokens|ci-times|cc-formats|retro|session-insights|report-issue)\. ^tests/check-shims/  # the shims (#705): the .sh they run, the shim test
 #need reportissue ^scripts/report-issue\. ^tests/report-issue/  # report-issue against a stub gh
 #need watch      ^scripts/watch-sessions\. ^tests/watch-sessions/  # watch-sessions against a stub claude
 #need ccformats  ^scripts/cc-formats\. ^tests/cc-formats/ ^scripts/selftest\.  # cc-formats against a stub claude (and selftest env's line)
@@ -31,7 +31,7 @@ name: check-core
 #need winpwsh    !pr  # pwsh on Windows in a non-hook script set: the gate line before a Windows step's last command, its ps pwsh
 #need macpwsh    !pr  # pwsh on macOS (#657): the shims and selftest's guard settings, /bin/bash first on PATH (#637, #651)
 #need winsh      !pr  # Git Bash on Windows (#703, #567 step 1): the .sh halves of the sets whose Windows steps run only their .ps1 half, a measure on main, nightly and a manual run
-#need variants   ^scripts/ ^tests/ ^CONTRACT\.md$ \.(sh|ps1)$  # both variants print the same (pwsh on Linux), all but selftest scripts (check-core, check-contract, check-bounds, run-stats, runs, session-tokens, ci-times and cc-formats: one .sh and a shim, #705): every script, its fixtures, the example contract, every script file check-scripts counts
+#need variants   ^scripts/ ^tests/ ^CONTRACT\.md$ \.(sh|ps1)$  # both variants print the same (pwsh on Linux), all but selftest scripts (check-core, check-contract, check-bounds, run-stats, runs, session-tokens, ci-times, cc-formats, retro, session-insights and report-issue: one .sh and a shim, #705): every script, its fixtures, the example contract, every script file check-scripts counts
 #need citimes    ^scripts/ci-times\. ^tests/ci-times ^tests/safety-guard/run\.sh$ ^tests/workers/ ^tests/report-issue/  # the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr, the split sets' parts (it lists and runs them)
 on:
   pull_request:
@@ -292,18 +292,8 @@ jobs:
       - name: session-insights reads the fixture transcripts (bash)
         if: (matrix.shard == 'ubuntu-2' || matrix.shard == 'macos-2') && steps.need.outputs.insights == 'true'
         run: bash tests/session-insights/run.sh sh
-      - name: session-insights reads the fixture transcripts (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-8' && steps.need.outputs.insights == 'true'
-        run: bash tests/session-insights/run.sh ps pwsh
-      - name: session-insights reads the fixture transcripts (PowerShell)
-        if: matrix.shard == 'windows-8' && steps.need.outputs.insights == 'true'
-        run: |
-          # through -File, as the docs give it, in both PowerShells
-          bash tests/session-insights/run.sh ps powershell
-          [ '${{ steps.need.outputs.winpwsh }}' = true ] || exit 0   # pwsh on Windows: not on a pull request (#561)
-          bash tests/session-insights/run.sh ps pwsh
       - name: session-insights reads the fixture transcripts (Git Bash)
-        if: matrix.shard == 'windows-9' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-8' && steps.need.outputs.insights == 'true'
         run: bash tests/session-insights/run.sh sh
       - name: compaction keeps the checkpoint through the two hooks (bash)
         if: (matrix.shard == 'ubuntu-8' || matrix.shard == 'macos-1') && steps.need.outputs.compaction == 'true'
@@ -320,18 +310,8 @@ jobs:
       - name: retro measures the fixture weeks (bash)
         if: (matrix.shard == 'ubuntu-2' || matrix.shard == 'macos-1') && steps.need.outputs.retro == 'true'
         run: bash tests/retro/run.sh sh
-      - name: retro measures the fixture weeks (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-8' && steps.need.outputs.retro == 'true'
-        run: bash tests/retro/run.sh ps pwsh
-      - name: retro measures the fixture weeks (PowerShell)
-        if: matrix.shard == 'windows-10' && steps.need.outputs.retro == 'true'
-        run: |
-          # through -File, as the docs give it, in both PowerShells
-          bash tests/retro/run.sh ps powershell
-          [ '${{ steps.need.outputs.winpwsh }}' = true ] || exit 0   # pwsh on Windows: not on a pull request (#561)
-          bash tests/retro/run.sh ps pwsh
       - name: retro measures the fixture weeks (Git Bash)
-        if: matrix.shard == 'windows-1' && steps.need.outputs.winsh == 'true'
+        if: matrix.shard == 'windows-10' && steps.need.outputs.retro == 'true'
         run: bash tests/retro/run.sh sh
       - name: The status line saves its files and leaves no temp file (bash)
         if: (matrix.shard == 'ubuntu-6' || matrix.shard == 'macos-2') && steps.need.outputs.statusline == 'true'
@@ -486,25 +466,14 @@ jobs:
       - name: report-issue against a stub gh (bash)
         if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-1') && steps.need.outputs.reportissue == 'true'
         run: bash tests/report-issue/run.sh sh
-      - name: report-issue against a stub gh (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-5' && steps.need.outputs.reportissue == 'true'
-        run: bash tests/report-issue/run.sh ps pwsh
-      # #405: the long report-issue set on Windows in two parts (RI_PART=<k>/2 on each of its three commands: a section's part by its
+      # #405: the long report-issue set on Windows in two parts (RI_PART=<k>/2 on its one command: a section's part by its
       # index among the `# --- ` lines of tests/report-issue/run.sh), the same body in every part, on two shards
-      - name: report-issue against a stub gh (Git Bash, Windows PowerShell 5.1 and PowerShell 7) - part 1/2
+      - name: report-issue against a stub gh (Git Bash) - part 1/2
         if: matrix.shard == 'windows-3' && steps.need.outputs.reportissue == 'true'
-        run: |
-          RI_PART=1/2 bash tests/report-issue/run.sh sh
-          RI_PART=1/2 bash tests/report-issue/run.sh ps powershell
-          [ '${{ steps.need.outputs.winpwsh }}' = true ] || exit 0   # pwsh on Windows: not on a pull request (#561)
-          RI_PART=1/2 bash tests/report-issue/run.sh ps pwsh
-      - name: report-issue against a stub gh (Git Bash, Windows PowerShell 5.1 and PowerShell 7) - part 2/2
+        run: RI_PART=1/2 bash tests/report-issue/run.sh sh
+      - name: report-issue against a stub gh (Git Bash) - part 2/2
         if: matrix.shard == 'windows-9' && steps.need.outputs.reportissue == 'true'
-        run: |
-          RI_PART=2/2 bash tests/report-issue/run.sh sh
-          RI_PART=2/2 bash tests/report-issue/run.sh ps powershell
-          [ '${{ steps.need.outputs.winpwsh }}' = true ] || exit 0   # pwsh on Windows: not on a pull request (#561)
-          RI_PART=2/2 bash tests/report-issue/run.sh ps pwsh
+        run: RI_PART=2/2 bash tests/report-issue/run.sh sh
       - name: watch-sessions against a stub claude (bash)
         if: (matrix.shard == 'ubuntu-6' || matrix.shard == 'macos-1') && steps.need.outputs.watch == 'true'
         run: bash tests/watch-sessions/run.sh sh
@@ -696,28 +665,6 @@ jobs:
             a="$(printf '%s' "$j" | HOME="$home" bash scripts/statusline.sh)"
             b="$(printf '%s' "$j" | HOME="$home" LC_ALL=de_DE.UTF-8 pwsh -NoProfile -File scripts/statusline.ps1)"
             [ "$a" = "$b" ] || { echo "statusline differs: sh '$a' / ps '$b'"; exit 1; }
-          done
-          # session-insights: the same lines under another time zone and a German locale
-          for id in b1 e1 e0 r1 sub1 a1; do
-            diff <(CLAUDE_CONFIG_DIR=tests/session-insights/claude bash scripts/session-insights.sh $id --detail) \
-                 <(CLAUDE_CONFIG_DIR=tests/session-insights/claude TZ=America/New_York LC_ALL=de_DE.UTF-8 pwsh -NoProfile -File scripts/session-insights.ps1 $id -Detail)
-          done
-          for since in 2026-10-05T17:00:00Z 1791219600; do
-            diff <(CLAUDE_CONFIG_DIR=tests/session-insights/multi bash scripts/session-insights.sh --since $since) \
-                 <(CLAUDE_CONFIG_DIR=tests/session-insights/multi TZ=America/New_York LC_ALL=de_DE.UTF-8 pwsh -NoProfile -File scripts/session-insights.ps1 -Since $since)
-          done
-          # session-insights' retro filters, and the retro's report and public body: the same under another
-          # time zone and a German locale
-          r=tests/retro
-          for p in C:/work/acme-shop 'C:/work/acme-shop|C:/work/acme-shop-wt'; do
-            diff <(CLAUDE_CONFIG_DIR=$r/claude bash scripts/session-insights.sh --since 2026-10-05T00:00:00Z --until 2026-10-12T00:00:00Z --skip-tests --project "$p") \
-                 <(CLAUDE_CONFIG_DIR=$r/claude TZ=America/New_York LC_ALL=de_DE.UTF-8 pwsh -NoProfile -File scripts/session-insights.ps1 -Since 2026-10-05T00:00:00Z -Until 2026-10-12T00:00:00Z -SkipTests -Project "$p")
-          done
-          for w in 2026-10-07 2026-09-30; do
-            diff <(CLAUDE_CONFIG_DIR=$r/claude bash scripts/retro.sh $r/coordinator/RUNS.tsv --week $w --project C:/work/acme-shop) \
-                 <(CLAUDE_CONFIG_DIR=$r/claude TZ=America/New_York LC_ALL=de_DE.UTF-8 pwsh -NoProfile -File scripts/retro.ps1 $r/coordinator/RUNS.tsv -Week $w -Project C:/work/acme-shop)
-            diff <(CLAUDE_CONFIG_DIR=$r/claude bash scripts/retro.sh $r/coordinator/RUNS.tsv --week $w --project C:/work/acme-shop --public --id 3f9a0c1b7e42) \
-                 <(CLAUDE_CONFIG_DIR=$r/claude TZ=America/New_York LC_ALL=de_DE.UTF-8 pwsh -NoProfile -File scripts/retro.ps1 $r/coordinator/RUNS.tsv -Week $w -Project C:/work/acme-shop -Public -Id 3f9a0c1b7e42)
           done
       - name: ci-times - the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr (bash)
         if: (matrix.shard == 'ubuntu-7' || matrix.shard == 'macos-2') && steps.need.outputs.citimes == 'true'
