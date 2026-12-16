@@ -746,19 +746,18 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   below), run on Windows by Git for Windows' bash (Git Bash: a Windows requirement, where Claude Code runs its Bash
   tool and hooks too). The hooks (`scripts/hooks/*`: the guard as its #564 shim below, the compaction hooks) and the
   status line stay a pair with the same behaviour and output: `<name>.sh` and `<name>.ps1`, same arguments, messages
-  and exit codes, a change to one made to the other in the same pull request. Any other `.ps1` still in the tree is
-  one of three: a full half kept until its batch of #705 (the pair rule holds for it until then); a thin shim that
+  and exit codes, a change to one made to the other in the same pull request. Every other script is one `.sh` (since #770); any other `.ps1` still in the tree is a thin shim that
   runs the `.sh` beside it (`check-core`, `check-contract`, `check-bounds`, `run-stats`, `runs`, `session-tokens`,
-  `ci-times`, `cc-formats`, `retro`, `session-insights`, `report-issue`, `selftest`, `reset-coordinator`, `watch-sessions`: at most 60 lines naming the `.sh` in their header; Git Bash found as the guard's shim finds it, never WSL's; the arguments mapped, `-Field` to
-  `--field`, `-ErrorText` to `--error`, retro's in retro.sh's order, selftest's step first, reset-coordinator's double-dash arguments as given, `-PrJson:-` to `--pr-json -` with the pipeline on the `.sh`'s stdin; the output as UTF-8 lines on the PowerShell pipeline as the `.sh` prints them, the exit code passed through; no bash: one line,
+  `ci-times`, `cc-formats`, `retro`, `session-insights`, `report-issue`, `selftest`, `reset-coordinator`, `watch-sessions`, `merge-queue`, `start-worker`, `cleanup-worker`: at most 60 lines naming the `.sh` in their header; Git Bash found as the guard's shim finds it, never WSL's; the arguments mapped, `-Field` to
+  `--field`, `-ErrorText` to `--error`, retro's in retro.sh's order, selftest's step first, reset-coordinator's double-dash arguments as given, merge-queue's `-Pr a,b` as its PRs and one `--shared` / `--touches` per item; the last batch's three and run-stats pass the `.sh`'s own `--option value` through too (#770, #771); `-PrJson:-` to `--pr-json -` with the pipeline on the `.sh`'s stdin; the output as UTF-8 lines on the PowerShell pipeline as the `.sh` prints them, the exit code passed through; no bash: one line,
   exit 2; `tests/check-shims/run.sh`); or `check-scripts.ps1`, the PowerShell parser `check-scripts.sh` calls.
   check-core still wants a `.ps1` beside every `.sh` (a shim counts) until the shims go (#705).
 - **The hooks exception (#564):** the guard is one script, `hooks/safety-guard.sh`, run by bash on every OS
   (Windows: Git Bash, as Claude Code runs hooks there); its other half `hooks/safety-guard.ps1` is a thin shim
   for a settings file written before and not yet moved (the update of the core moves it to `bash …/safety-guard.sh`, UPDATE-CORE step 3, #620), never a second guard: it hands each call to the `.sh` unchanged (stdin's
   bytes in; stdout, stderr and the exit code back), takes Git Bash (Claude Code's `CLAUDE_CODE_GIT_BASH_PATH`,
-  else the one beside git, else bash on PATH; never WSL's `bash.exe`; start-worker.ps1 runs a `.sh` guard's
-  self-test through it, so WSL's bash ahead of Git's on PATH refuses no worker start) and blocks when it or the `.sh` cannot run
+  else the one beside git, else bash on PATH; never WSL's `bash.exe`, as the script shims do, so WSL's bash ahead of Git's on PATH refuses no worker start; start-worker on Windows takes such an
+  older file and self-tests its hook with PowerShell, #770) and blocks when it or the `.sh` cannot run
   (`tests/safety-guard/shim.sh`). A guard rule is written once, in the `.sh`; check-core refuses a shim that does
   not name `safety-guard.sh` or grows past 80 lines.
 - **Probing the guard by hand:** write each JSON payload to a file first (`printf '%s' '<json>' > <file>`), then pipe the file in: Claude Code's removal check refuses some inline forms (a payload that only echoes `git push` was read as "a shell -c script that runs rm", #589).
@@ -820,12 +819,12 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   `hooks/safety-guard.sh` uses `jq` when present and reads the JSON with `sed -E` and `awk` otherwise
   (both paths pass the same cases; CI runs it without `jq` and with macOS `/bin/bash`).
 - **Tests:** `tests/safety-guard/run.sh <hook command>` (the shared verdicts and the hook's self-test) and
-  `tests/workers/run.sh sh|ps <powershell>` (start-worker / cleanup-worker against temporary
+  `tests/workers/run.sh sh` (start-worker / cleanup-worker against temporary
   repositories with stub `claude` and `gh`; the real `claude` is never called), and beside it
-  `tests/workers/assistant.sh sh|ps <powershell>` (an assistant's start and cleanup-worker with a listing
-  that fails or prints no JSON list, refused and nothing touched; one comparison of folders in both
-  start-worker scripts; `--assistant-dir`). The others take the same
-  `sh|ps <powershell>` (`sh` alone for the ones with a shim, #705: check-contract, check-core, check-bounds, session-tokens, run-stats, runs, ci-times, cc-formats, retro, session-insights, report-issue, the selftest sets, watch-sessions, reset-coordinator; core-copy's `ps` runs check-core's shim and check-scripts.ps1): `tests/check-contract/run.sh` (the fixture contracts against their expected
+  `tests/workers/assistant.sh sh` (an assistant's start and cleanup-worker with a listing
+  that fails or prints no JSON list, refused and nothing touched; one comparison of folders
+  however written; `--assistant-dir`). The others take the same
+  `sh|ps <powershell>` (`sh` alone for the ones with a shim, #705: check-contract, check-core, check-bounds, session-tokens, run-stats, runs, ci-times, cc-formats, retro, session-insights, report-issue, the selftest sets, watch-sessions, reset-coordinator, merge-queue, workers; core-copy's `ps` runs check-core's shim and check-scripts.ps1): `tests/check-contract/run.sh` (the fixture contracts against their expected
   output; `--runs` against `tests/check-contract/runs.tsv`: in range, above, below, time, a full model
   name, a thin history, no log), `tests/check-core/run.sh` (a core copy with a wrapped feature field and a script without its
   pair), `tests/check-scripts/run.sh` (odd folder names, extensions in capitals, 5.1's rules, a `bash`
@@ -886,7 +885,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   --method squash --shared 'messages/*' --shared 'docs/decisions.md'` (Windows: `powershell -NoProfile
   -ExecutionPolicy Bypass -File <core>/scripts/merge-queue.ps1 land -Pr 12@5f3e2a1,14@9c0d1e2 -Method
   squash -Shared 'messages/*,docs/decisions.md'`), from the project's checkout, as a `run_in_background`
-  command: it polls each PR's checks every minute (`--poll`), up to two hours (`--timeout`); `--runs <log>` names the run log (default coordinator/RUNS.tsv) its session cleanup and AFTER MERGE run-stats line read. The method
+  command (Windows too: the `.sh` in the Bash tool, not its `.ps1` shim, whose stop leaves bash to merge on): it polls each PR's checks every minute (`--poll`), up to two hours (`--timeout`); `--runs <log>` names the run log (default coordinator/RUNS.tsv) its session cleanup and AFTER MERGE run-stats line read. The method
   and the shared globs come from `PROJECT.md` *Shared files*; `@<sha>` is the commit the verifier
   approved. `status` (the same globs) before planning; `status --touches <path>…` (`-Touches a,b`) lists
   the open PRs changing a task's `touches` (start-worker runs it). Each merge ends with its
@@ -931,7 +930,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   `check (macos-latest)`, `check (windows-latest)` (`if: always()`): red when any shard of their OS failed, was
   cancelled or was skipped, so branch protection names what it named before. `concurrency` cancels a pull request's
   stale runs on its next push, never a run on main. **What a pull request skips (#561):** a `#need` line whose one pattern is `!pr` is false
-  on every PR: reset-coordinator's sets; pwsh on Windows in the non-hook script sets (a gate line ends a step before its `ps pwsh`; cc-formats' Windows pwsh line is wrapped in an `if` on the gate's output instead); pwsh on macOS (the shims and selftest's guard settings, `/bin/bash` first: #637, #657); and `winsh`, Git Bash on Windows for the .sh halves of the sets whose Windows steps ran only their .ps1 half (#703, selftest's guard settings among them; the sets of check-core, check-contract, check-bounds, run-stats, runs, session-tokens, ci-times, cc-formats, retro, session-insights and report-issue, one `.sh` and a shim, run in Git Bash on every PR, #705). These run on
+  on every PR: reset-coordinator's sets; pwsh on Windows in the non-hook script sets (a gate line ends a step before its `ps pwsh`; cc-formats' Windows pwsh line is wrapped in an `if` on the gate's output instead); and pwsh on macOS (the shims, `/bin/bash` first: #637, #657). The sets of every script that is one `.sh` and a shim run in Git Bash on Windows on a PR whose files call for them (#705, #770). These run on
   main, the nightly and a manual run only; pwsh on Windows in the guard's, the hooks' and the status line's sets runs on a PR too. **How a step lands in a shard:** every shard holds about 6 to 8
   minutes by the measured seconds (#426): `ubuntu-1`, `macos-1` and `windows-1` the common steps; every other step packed
   longest first into the shortest shard of its OS, each part of a split set on a shard of its own (the workflow's
@@ -942,7 +941,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   cases.txt is in part (i - 1) mod n + 1, so a case added at the end lands in one part by itself; the sections after the
   cases (sessions, the self-test, no-push.sh) run in part 1, about 110 to 200 s more than another part, so its shard holds
   less of the rest; `SG_LIST=1` prints a part's line numbers with no hook run,
-  and the summary names the file it read and its part. The workers set (under PowerShell 7 on Ubuntu and 5.1 on Windows)
+  and the summary names the file it read and its part. The workers set on Windows (Git Bash, #770)
   runs in three parts the same way and report-issue on Windows (Git Bash) in two, `WK_PART=<k>/3 bash tests/workers/run.sh ...` and
   `RI_PART=<k>/2 bash tests/report-issue/run.sh sh`, its one command: their case is a section, what follows a line starting
   `# --- ` of the run.sh up to the next one, section i in part (i - 1) mod n + 1; the set-up above the first section runs

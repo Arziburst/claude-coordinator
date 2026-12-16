@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The weekly retro (procedures/RETRO.md; macOS / Linux, no dependencies; Windows: retro.ps1): the coordinator
+# The weekly retro (procedures/RETRO.md; the implementation on every OS, no dependencies; retro.ps1 is a thin shim over it): the coordinator
 # measured on the owner's five goals - cost, speed, quality, predictability, stability - this week against the
 # previous one. Reads only; sends nothing.
 #   scripts/retro.sh <RUNS.tsv> [--week <YYYY-MM-DD>] [--project <folder>] [--journal <LOG.md>]

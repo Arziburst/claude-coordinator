@@ -39,8 +39,8 @@
 # Its files, in the temp folder: watch-sessions-long/<sessionId> (LONG's last time), watch-sessions-blocked/<sessionId>
 # (BLOCKED printed for this stretch; removed when the session is seen at work) and one folder per call (mktemp -d) holding claude's stdout and stderr - read
 # from files, not a pipe, so a process left under a killed claude cannot hang the watcher - removed as
-# soon as it is read and on every way out. It never stops, messages or changes a session (Windows:
-# watch-sessions.ps1, the same output and exit codes).
+# soon as it is read and on every way out. It never stops, messages or changes a session (the
+# implementation on every OS; watch-sessions.ps1 is a thin shim over it).
 set -u
 
 list="" interval=120 qmin=20 qsec="" lmin=45 lsec="" emin=30 esec="" atimeout=60 once=0

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Checks of start-worker and cleanup-worker against temporary repositories, with stub `claude` and `gh`
 # commands on PATH (the real claude is never called).
-#   tests/workers/run.sh sh                    # the .sh scripts, with the bash running this file
-#   tests/workers/run.sh ps pwsh               # the .ps1 scripts (or: ps powershell)
+#   tests/workers/run.sh sh                    # the .sh scripts, with the bash running this file (Git Bash on Windows)
+# start-worker.ps1 and cleanup-worker.ps1 are thin shims over them (#705): tests/check-shims/run.sh.
 # Exit 1 if any check fails.
 # Access point of the `watch:` checks (#365): a started session's short id is the one the launch prints,
 # `backgrounded · <id> · <name>` (the stub below prints it; start-worker already reads that line); a dry run
 # has no id yet, so its line holds the session's name.
-# Access points of the round and money gate (#381): --owner-ok <the owner's words> (.ps1: -OwnerOk <words>); the log
+# Access points of the round and money gate (#381): --owner-ok <the owner's words>; the log
 # is <repo>/coordinator/RUNS.tsv, columns by its header. For the contract's id (--contract, or the contract in the
 # brief): rounds = its worker rows + the session starting; round 3 or later, or its rows of every role summing to at
 # least twice budget.cost, is refused, exit 1, before the [dry-run] lines: one line starting `refused: ` holding
@@ -17,15 +17,15 @@
 # roles/lead.md step 2) or an assistant: no gate, exactly one line starting `round gate: `.
 # Access point of the contract's copy (#387): a start of a worker or a lead whose contract (--contract or in the brief) has `bounds:` leaves
 # <repo>/coordinator/briefs/<branch, / as ->-contract.md; exactly one output line names that file name, a dry run's too (which writes nothing).
-# Access point of the state folder (#613): --state <folder> (.ps1: -State), start-worker and merge-queue alike - the coordinator's state folder, default
+# Access point of the state folder (#613): --state <folder>, start-worker and merge-queue alike - the coordinator's state folder, default
 # <repo>/coordinator: the run log's default is <state>/RUNS.tsv, the contract's copy goes to and is read from <state>/briefs/, an assistant's folder is
 # <state>/assistants/<name>; a --state that is not a folder: exit 1, one line naming it. Without it: as before.
 # WK_PART=<k>/<n> (#405): the k-th of n parts of the sections (a section: from a line starting `# --- ` to the next; section i in part
 # (i - 1) mod n + 1, so a new section lands in one part by itself); the set-up above the first section runs in every part, the summary
 # names the part. WK_LIST=1: that part's section lines, nothing run. What a section needs from another one is made in the set-up.
 set -u
-[ $# -gt 0 ] || { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
+kind=sh; shift
 pk=1; pn=1
 case "${WK_PART:-}" in '') ;; [0-9]*/[0-9]*) case "$WK_PART" in *[!0-9/]*|*/*/*) pk=0 ;; *) pk="${WK_PART%/*}"; pn="${WK_PART#*/}" ;; esac ;; *) pk=0 ;; esac
 { [ "$pk" -ge 1 ] && [ "$pn" -ge "$pk" ]; } 2>/dev/null || { echo "WK_PART: expected <k>/<n> with 1 <= k <= n, got ${WK_PART:-}" >&2; exit 2; }
@@ -38,7 +38,6 @@ command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/claude" <<'EOF'
 #!/usr/bin/env bash
-[ "${!#}" = '@LASTARG' ] && { la="$(cat "$STUB_LASTARG"; printf x)"; set -- "${@:1:$#-1}" "${la%x}"; }   # #397: MSYS bash cuts a line-broken argument at 8186; claude.ps1 sends the launch text in a file
 printf '%s\n' "$*" >> "$STUB_LOG"
 # --bg: remember the folder and the session name; agents --json: list the names started so far, then
 # the sessions of $STUB_LOG.sessions (`<id> <sessionId> <state> <name>` per line, pretty-printed as the
@@ -88,22 +87,6 @@ cat > "$tmp/bin/gh" <<'EOF'
 [ -n "${STUB_HEADS:-}" ] && printf '%s\n' "$STUB_HEADS"
 exit 0
 EOF
-# PowerShell finds claude.ps1 on Windows; it hands the arguments to the bash stub as a native process,
-# as claude.exe gets them (a script called in-process would see 5.1's quote escaping, which the
-# command line consumes)
-cat > "$tmp/bin/claude.ps1" <<'EOF'
-if ($args[0] -eq 'RECV') { [IO.File]::WriteAllText($args[1], $args[-1], (New-Object Text.UTF8Encoding($false))); exit }
-$a = @($args); $f = Join-Path $PSScriptRoot 'lastarg.txt'
-if ($a[0] -eq '--bg') { & (Get-Process -Id $PID).Path -NoProfile -File $PSCommandPath RECV $f @a; $a[-1] = '@LASTARG'; $env:STUB_LASTARG = $f }
-& $(if ($env:STUB_BASH) { $env:STUB_BASH } else { 'bash' }) (Join-Path $PSScriptRoot 'claude') @a
-exit $LASTEXITCODE
-EOF
-cat > "$tmp/bin/gh.ps1" <<'EOF'
-if ($env:STUB_GH_LOG) { "$args" | Add-Content $env:STUB_GH_LOG }
-if ($env:STUB_GH_RC -and $env:STUB_GH_RC -ne '0') { if ($env:STUB_GH_ERR) { [Console]::Error.WriteLine($env:STUB_GH_ERR) }; exit [int]$env:STUB_GH_RC }
-if ($env:STUB_HEADS) { $env:STUB_HEADS }
-exit 0
-EOF
 chmod +x "$tmp/bin/claude" "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH" STUB_LOG="$tmp/claude.log" CLAUDE_CONFIG_DIR="$tmp/cfg"   # start-worker keeps briefs under it
 : > "$STUB_LOG"
@@ -113,50 +96,14 @@ git init -q --bare "$tmp/remote.git"
 git init -q -b main "$tmp/repo" && g -C "$tmp/repo" commit -q --allow-empty -m init
 git -C "$tmp/repo" remote add origin "$tmp/remote.git" && git -C "$tmp/repo" push -q origin main 2>/dev/null
 printf 'Fix the thing.\nSecond line "quoted".\n' > "$tmp/brief.md"
-if [ "$kind" = ps ]; then
-  sed 's#C:/ABSOLUTE/PATH/scripts/hooks/#'"$core"'/scripts/hooks/#g' "$core/settings.example.windows.json" > "$tmp/safety.json"
-else
-  sed "s#/ABSOLUTE/PATH#$core#g" "$core/settings.example.json" > "$tmp/safety.json"
-fi
+sed "s#/ABSOLUTE/PATH#$core#g" "$core/settings.example.json" > "$tmp/safety.json"
 grep -q "$core/scripts/hooks/safety-guard" "$tmp/safety.json" || { echo "FAIL: could not point the safety settings at $core"; exit 1; }
 # #613: start-worker runs the guard's self-test with the file's env, so its protected root is a folder here: the test repository
 proot="$(cygpath -m "$tmp/repo" 2>/dev/null || printf '%s' "$tmp/repo")"
-sed "s#C:/ABSOLUTE/PROJECT#$proot#; s#/ABSOLUTE/PROJECT#$proot#" "$tmp/safety.json" > "$tmp/safety.fill" && mv "$tmp/safety.fill" "$tmp/safety.json"
+sed "s#/ABSOLUTE/PROJECT#$proot#" "$tmp/safety.json" > "$tmp/safety.fill" && mv "$tmp/safety.fill" "$tmp/safety.json"
 
-start() {
-  if [ "$kind" = ps ]; then
-    local a=()
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        --repo) a+=(-Repo "$2"); shift 2 ;; --name) a+=(-Name "$2"); shift 2 ;;
-        --branch) a+=(-Branch "$2"); shift 2 ;; --model) a+=(-Model "$2"); shift 2 ;;
-        --mode) a+=(-Mode "$2"); shift 2 ;; --brief-file) a+=(-BriefFile "$2"); shift 2 ;;
-        --safety) a+=(-Safety "$2"); shift 2 ;; --dry-run) a+=(-DryRun); shift ;;
-        --launch-from) a+=(-LaunchFrom "$2"); shift 2 ;;
-        --report-to) a+=(-ReportTo "$2"); shift 2 ;;
-        --worktree-root) a+=(-WorktreeRoot "$2"); shift 2 ;; --base) a+=(-Base "$2"); shift 2 ;;
-        --effort) a+=(-Effort "$2"); shift 2 ;; --contract) a+=(-Contract "$2"); shift 2 ;;
-        --tester-commit) a+=(-TesterCommit "$2"); shift 2 ;; --tester-tests) a+=(-TesterTests "$2"); shift 2 ;;
-        --owner-ok) a+=(-OwnerOk "$2"); shift 2 ;; --runs) a+=(-Runs "$2"); shift 2 ;; --go) a+=(-Go "$2"); shift 2 ;; --state) a+=(-State "$2"); shift 2 ;;
-        *) a+=("$1"); shift ;;
-      esac
-    done
-    "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/start-worker.ps1" "${a[@]}"
-  else bash "$core/scripts/start-worker.sh" "$@"; fi
-}
-cleanup() {
-  if [ "$kind" = ps ]; then
-    local a=()
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        --worktree) a+=(-Worktree "$2"); shift 2 ;; --session) a+=(-Session "$2"); shift 2 ;;
-        --dry-run) a+=(-DryRun); shift ;; --task) a+=(-Task "$2"); shift 2 ;; --runs) a+=(-Runs "$2"); shift 2 ;; --state) a+=(-State "$2"); shift 2 ;; *) a+=("$1"); shift ;;
-      esac
-    done
-    "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/cleanup-worker.ps1" "${a[@]}"
-  else bash "$core/scripts/cleanup-worker.sh" "$@"; fi
-}
-PS=("$@")
+start() { bash "$core/scripts/start-worker.sh" "$@"; }
+cleanup() { bash "$core/scripts/cleanup-worker.sh" "$@"; }
 fail=0; n=0
 check() {   # check <expected exit> <description> -- command...
   local want="$1" what="$2" out rc; shift 3
@@ -275,9 +222,7 @@ if [ "\$3 \$4" = "worktree remove" ] && [ -f "$tmp/leave-folder" ]; then
 fi
 exec "$realgit" "\$@"
 EOF
-# (MSYS noglob: the bash started from PowerShell gets git's arguments as given - its own globbing would
-# expand the braces of `<ref>^{commit}`)
-printf '%s\n' '$env:MSYS = ("$env:MSYS noglob").Trim()' '& bash (Join-Path $PSScriptRoot "git") @args' 'exit $LASTEXITCODE' > "$gitw/git.ps1"; chmod +x "$gitw/git"
+chmod +x "$gitw/git"
 wtg="$tmp/repo/.claude/worktrees/77-gate"   # the tests_first gate's reused worktree: made in the contract section, removed after the round-3 section
 me() {   # me <branch> [<start>]: a worktree on a new branch with no commits of its own, not pushed
   w="$tmp/repo/.claude/worktrees/$1"
@@ -287,7 +232,7 @@ me() {   # me <branch> [<start>]: a worktree on a new branch with no commits of 
 [ -z "${WK_PART:-}" ] || { LC_ALL=C awk -v k="$pk" -v n="$pn" '{ sub(/\r$/, "") } /^# --- / { s++; p = ((s - 1) % n == k - 1) } /^echo "worker scripts \(/ { p = 1 } s && p' "$0" > "$tmp/part.sh"; . "$tmp/part.sh"; exit "$fail"; }
 
 # --- start-worker ---
-if [ "$kind" = sh ]; then check 1 "start: --model without a value" -- start --repo "$tmp/repo" --model; fi
+check 1 "start: --model without a value" -- start --repo "$tmp/repo" --model
 check 1 "start: bypassPermissions refused" -- start "${S[@]}" --mode bypassPermissions
 expect_in "only the owner's own explicit setup"
 check 1 "start: not a git repository" -- start --repo "$tmp" --name x --branch 12-fix --model opus --brief-file "$tmp/brief.md" --safety "$tmp/safety.json" --report-to x
@@ -412,7 +357,6 @@ sed "${gl}s#safety-guard\.#other-tool.#" "$tmp/safety.json" > "$tmp/safety-none.
 check 1 "start: no PreToolUse guard" -- start --repo "$tmp/repo" --name "#32 worker: a" --branch 32-a "${W[@]}" --safety "$tmp/safety-none.json"
 expect_in "no PreToolUse safety-guard hook"
 mkdir -p "$tmp/silent"; printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/silent/safety-guard.sh"   # every settings example names the .sh (#564)
-cp "$core/scripts/hooks/safety-guard.ps1" "$tmp/silent/"   # the real shim beside it: on Windows start-worker.ps1 runs the self-test through it
 sed "s#$core/scripts/hooks/#$mtmp/silent/#g" "$tmp/safety.json" > "$tmp/safety-silent.json"
 check 1 "start: a guard whose self-test prints nothing" -- start --repo "$tmp/repo" --name "#33 worker: a" --branch 33-a "${W[@]}" --safety "$tmp/safety-silent.json"
 expect_in "printed nothing"
@@ -549,16 +493,15 @@ T=(--repo "$tmp/repo" --branch 12-fix --model opus --brief-file "$tmp/brief-touc
 STUB_HEADS="$(printf '31\tMERGEABLE\tCLEAN\t31-a\tsrc/a.ts\tlib/b.ts')" check 0 "start: the conflict foresight" -- start --name "#12 worker: Fix" "${T[@]}"
 expect_in "foresight: TOUCHES #31: 31-a - src/a.ts"
 expect_in "foresight: merge-queue status: 1 open, 0 conflicting, 0 overlapping pairs, 1 touching the task"
-# gh failing as on an origin not on GitHub (#673): one line, nothing of gh's error, the start goes on - gh.ps1, and a native gh
-# (gh.cmd on Windows, the bash stub elsewhere: no gh.ps1 beside it); merge-queue failing without gh: today's "failed" line
-mkdir -p "$tmp/ngh" && cp "$tmp/bin/gh" "$tmp/ngh/" && printf '@echo %%STUB_GH_ERR%% 1>&2\r\n@exit /b %%STUB_GH_RC%%\r\n' > "$tmp/ngh/gh.cmd"
+# gh failing as on an origin not on GitHub (#673): one line, nothing of gh's error, the start goes on; merge-queue failing without gh: today's "failed" line
+mkdir -p "$tmp/ngh" && cp "$tmp/bin/gh" "$tmp/ngh/"
 for gp in "$tmp/bin" "$tmp/ngh"; do
 PATH="$gp:$PATH" STUB_GH_RC=1 STUB_GH_ERR="none of the git remotes configured for this repository point to a known GitHub host" check 0 "start: the conflict foresight, gh failing (${gp##*/})" -- start --name "#12 lead: Fix" "${T[@]}"
 expect_in "foresight: merge-queue status skipped - gh cannot read this origin's pull requests; check the open PRs by hand (CORE §4a)"
 expect_in "[dry-run]"
 case "$LAST" in *"known GitHub host"*|*"gh pr list"*) echo "FAIL (#673): gh's error printed by the foresight"; fail=1 ;; esac
 done
-mkdir -p "$tmp/mqf" && cp -R "$core/scripts" "$core/roles" "$tmp/mqf/" && printf 'echo "merge-queue: broken" >&2; exit 1\n' > "$tmp/mqf/scripts/merge-queue.sh" && printf "[Console]::Error.WriteLine('merge-queue: broken'); exit 1\n" > "$tmp/mqf/scripts/merge-queue.ps1"
+mkdir -p "$tmp/mqf" && cp -R "$core/scripts" "$core/roles" "$tmp/mqf/" && printf 'echo "merge-queue: broken" >&2; exit 1\n' > "$tmp/mqf/scripts/merge-queue.sh"
 core="$tmp/mqf" check 0 "start: the conflict foresight, merge-queue failing without gh" -- start --name "#12 worker: Fix" "${T[@]}"
 expect_in "foresight: merge-queue status failed - check the open PRs against the task yourself (CORE §4a): merge-queue: broken"
 check 0 "start: no conflict foresight for a verifier" -- start --name "#12 verifier: Fix" "${T[@]}"
@@ -594,7 +537,7 @@ STUB_HEADS="$(printf '31\tMERGEABLE\tCLEAN\t31-a\tsort.sh\tlib/b.ts')" check 0 "
 expect_in "foresight: TOUCHES #31: 31-a - lib/b.ts"; case "$LAST" in *"- sort.sh"*) echo "FAIL (#514): --contract's touches over the brief's"; fail=1 ;; esac
 # --- the contract passes check-contract before a worker or a lead starts (CORE §4, #267): the one in the brief
 # (a block after a `---` line holding any key check-contract requires; a rule above it is no contract) or
-# --contract; the temporary copy of the brief's contract is removed (TMPDIR for .sh, TMP / TEMP for .ps1) ---
+# --contract; the temporary copy of the brief's contract is removed (TMPDIR) ---
 ct="$tmp/ct"; mkdir -p "$ct"; ctw="$ct"; command -v cygpath >/dev/null 2>&1 && ctw="$(cygpath -m "$ct")"
 { printf 'Do it.\n---\nnot a contract\n'; tfno "$cc/budget-time.md"; printf '\nThe rest of the brief.\n'; } > "$tmp/brief-cwarn.md"
 { printf 'Do it.\n\n'; cat "$cc/tests-first-missing.md"; } > "$tmp/brief-cerr.md"
@@ -789,17 +732,14 @@ git -C "$tmp/repo" worktree remove --force "$tmp/repo/.claude/worktrees/88-lead"
 # itself, so the two cannot disagree. Access point: check-contract's read-only option that prints the value
 # of a key as its own extraction reads it (the key's text with its continuation lines, comment and quotes
 # removed), exit 0 and the value on one line when the contract passes, else its usual errors and exit -
-# `check-contract.sh --<fopt> tests_first <file>` / `check-contract.ps1 -<fopt> tests_first <file>`; the
-# worker names it: set fopt to that name (PowerShell takes it in any case) ---
+# `check-contract.sh --<fopt> tests_first <file>`; the worker names it: set fopt to that name ---
 fopt=field
-cc_run() {   # cc_run [option args] <file>: check-contract of this kind, its output without CRs
-  if [ "$kind" = ps ]; then "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/check-contract.ps1" "$@" 2>&1 | tr -d '\r'
-  else bash "$core/scripts/check-contract.sh" "$@" 2>&1 | tr -d '\r'; fi
+cc_run() {   # cc_run [option args] <file>: check-contract, its output without CRs
+  bash "$core/scripts/check-contract.sh" "$@" 2>&1 | tr -d '\r'
   return "${PIPESTATUS[0]}"
 }
 cc_decide() {   # cc_decide <file>: what check-contract reads - fail, yes or no into GD (a FAIL if its option and check-contract disagree)
   local out rc prc v d=--
-  [ "$kind" = ps ] && d=-
   cc_run "$1" > /dev/null; prc=$?
   out="$(cc_run "$d$fopt" tests_first "$1")"; rc=$?
   if [ "$rc" != "$prc" ]; then
@@ -911,7 +851,7 @@ git -C "$tmp/repo" worktree remove --force "$tmp/repo/.claude/worktrees/54-effor
 # path); a dry run says so too and creates nothing; at or below the threshold nothing changes. A launch
 # that fails: a non-zero exit and a line naming what was created and cleanup-worker. (brief-big.md: the set-up)
 # the role's body as start-worker puts it in front of the brief (CRs dropped for the comparison)
-# (its leading blank lines are not compared: the .sh keeps them, the .ps1 drops them)
+# (its leading blank lines are not compared)
 wbody="$(awk 'NR == 1 && /^---/ { f = 1; next } f && /^---/ { f = 0; next } !f' "$core/roles/worker.md" | tr -d '\r' | awk 'length || s { s = 1; print }')"
 big0=(--repo "$tmp/repo" --name "#91 worker: Big" --model opus --safety "$tmp/safety.json" --report-to "Core lead"); big=("${big0[@]}" --brief-file "$tmp/brief-big.md")
 bd291="$tmp/cfg/coordinator/briefs"
@@ -1157,19 +1097,6 @@ for v in "--safety|$tsf"; do
   asnothing "an assistant without $vf"
   expect_no_line "watch:"; expect_no_line "subscribe:"   # refused: neither line (#365)
 done
-# a `bash` first on PATH that answers nothing, as the WSL launcher (#465): Git's bash is used where there is one, else no working bash is said
-if [ "$kind" = ps ]; then
-  wsl="$tmp/wslbin"; export STUB_BASH="$(command -v bash)"; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) STUB_BASH="$(cygpath -w "$STUB_BASH")" ;; esac; mkdir -p "$wsl"; printf '#!/bin/sh\nexit 1\n' > "$wsl/bash"; chmod +x "$wsl/bash"; printf '@exit /b 1\r\n' > "$wsl/bash.cmd"
-  mkas wsl1; : > "$STUB_LOG"
-  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
-    PATH="$wsl:$PATH" check 0 "start: an assistant, the WSL launcher first on PATH" -- start "${A[@]}" --name "assistant: wsl1" --brief-file "$ad/BRIEF.md" --safety "$asf" --dry-run
-    expect_in "[dry-run]"; asnothing "an assistant, the WSL launcher first on PATH" ;;
-  *) # no Git's bash outside Windows (on Windows Git is always found): the bash on PATH answers nothing
-    PATH="$wsl:$PATH" check 1 "start: an assistant, no working bash" -- start "${A[@]}" --name "assistant: wsl1" --brief-file "$ad/BRIEF.md" --safety "$asf" --dry-run
-    says "an assistant, no working bash" "no working bash" "tried"; asnothing "an assistant, no working bash"
-    printf '%s\n' "$LAST" | grep -qiE 'brief is' && { echo "FAIL (an assistant, no working bash): the message blames the path"; fail=1; } ;;
-  esac
-fi
 
 # --- the round and money gate (#381, the header): dry runs on a fixture run log, its columns in their own order ---
 rg="$tmp/rgrepo"; git init -q -b main "$rg"; git -C "$rg" config core.autocrlf false; mkdir -p "$rg/coordinator"
@@ -1282,7 +1209,7 @@ for x in "750-a|$cb" "750-b|$tmp/cb2"; do xb="${x%%|*}" xr="${x#*|}"; rm -f "$ST
   p="$(tr -d '\r' < "$STUB_LOG.arg" | grep -F check-bounds | grep -oE '([A-Za-z]:)?[/\\][^ "`<>()]*contract[^ "`<>()/\\]*\.md' | head -n 1)"
   [ -f "$p" ] || { echo "FAIL (#745 $xb): no line of the launch text with check-bounds names a contract file that exists: '$p'"; fail=1; continue; }
   [ "$xb" = 750-b ] || case "$p" in *coordinator[/\\]briefs[/\\]750-a-contract.md) ;; *) echo "FAIL (#745 $xb): not the queue's copy: $p"; fail=1 ;; esac
-  n=$((n + 1)); o="$(cd "$xr" && if [ "$kind" = ps ]; then "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/check-bounds.ps1" "$p" main...HEAD; else bash "$core/scripts/check-bounds.sh" "$p" main...HEAD; fi 2>&1)" && case "$o" in *"check-bounds: OK"*) ;; *) false ;; esac || { echo "FAIL (#745 $xb): check-bounds does not accept $p:"; printf '%s\n' "$o" | sed 's/^/    /'; fail=1; }
+  n=$((n + 1)); o="$(cd "$xr" && bash "$core/scripts/check-bounds.sh" "$p" main...HEAD 2>&1)" && case "$o" in *"check-bounds: OK"*) ;; *) false ;; esac || { echo "FAIL (#745 $xb): check-bounds does not accept $p:"; printf '%s\n' "$o" | sed 's/^/    /'; fail=1; }
 done
 
 # --- one coordinator, a second repository (#613, the header): the whole cycle from the first repository's state folder - the round gate, the contract's copy, the merge queue's bounds - in a repository with no coordinator/ ---
@@ -1312,7 +1239,7 @@ tr -d '\r' < "$st/briefs/gps-7-x-contract.md" 2>/dev/null | cmp -s - "$tmp/st.md
   { echo "FAIL (state): <state>/briefs/gps-7-x-contract.md is not the contract, or the second repository got a coordinator/"; fail=1; }
 # the merge queue in the second repository, its PR's head five lines over a bound of three: found through the same --state (the stub gh answers `pr view` with $STUB_HEADS)
 stw="$s2/.claude/worktrees/gps-7-x"; mkdir -p "$stw/tests/a"; printf '1\n2\n3\n4\n5\n' > "$stw/tests/a/run.sh"; g -C "$stw" add -A; g -C "$stw" commit -q -m five; git -C "$stw" push -q origin gps-7-x 2>/dev/null
-stq() { cd "$s2" || return 9; if [ "$kind" = ps ]; then "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/merge-queue.ps1" land -Pr 7 -DryRun -State "$st"; else bash "$core/scripts/merge-queue.sh" land 7 --dry-run --state "$st"; fi; }
+stq() { cd "$s2" || return 9; bash "$core/scripts/merge-queue.sh" land 7 --dry-run --state "$st"; }
 STUB_HEADS="OPEN false $(git -C "$stw" rev-parse HEAD) gps-7-x main false" check 3 "state: the merge queue finds the copy and checks the bounds there" -- stq
 printf '%s\n' "$LAST" | tr -d '\r' | grep -qxF 'OVER BOUNDS 7 tests/*/run.* 5/3' || { echo "FAIL (state: the merge queue): no line OVER BOUNDS 7 tests/*/run.* 5/3"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
 mkas st-a; mkdir -p "$ar/coordinator/briefs"; check 0 "state: an assistant's folder is <state>/assistants/<name>" -- start --name "assistant: st-a" --repo "$s2" --state "$ar/coordinator" --model sonnet --report-to x --brief-file "$ad/BRIEF.md" --safety "$asf" --dry-run; expect_in "[dry-run]"
@@ -1507,7 +1434,7 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*|Darwin)
   expect_in "[dry-run] claude rm f0e1d2c3" ;;
 esac
 # no claude on PATH (only where the stub is the only claude): nothing can be removed - SESSION KEPT, exit 4
-nocl="$tmp/nocl"; mkdir -p "$nocl"; cp "$tmp/bin/gh" "$tmp/bin/gh.ps1" "$nocl/"
+nocl="$tmp/nocl"; mkdir -p "$nocl"; cp "$tmp/bin/gh" "$nocl/"
 p2="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$tmp/bin" | paste -sd: -)"
 if ! PATH="$nocl:$p2" command -v claude >/dev/null 2>&1; then
   mk 25-fix
@@ -1768,7 +1695,7 @@ nwkept 57-lead "merged, the notes path a worktree"
 me 58-lead origin/main; nwtree 58-lead; n=$((n + 1))
 LAST="$(STUB_GH_RC=1 cleanup --worktree "$w" 2>&1)"
 nwkept 58-lead "empty branch, the notes path a worktree"
-# a worktree path given with a trailing backslash (Windows) - its notes folder goes with it, as in the .ps1
+# a worktree path given with a trailing backslash (Windows) - its notes folder goes with it
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
   mk 59-lead; notes
   STUB_HEADS="$h" check 0 "cleanup: merged, a trailing backslash - the notes folder removed" -- cleanup --worktree "$(native "$w")\\"
@@ -1812,14 +1739,14 @@ printf '%s %s %s %s\n' c0ffee60 c0ffee60-1111-4222-8333-444455556666 running "#6
 printf 'c0ffee60\t%s\n' "$(native "$tmp/repo")" > "$SS.cwd"
 STUB_HEADS="$h" check 0 "cleanup: a worker whose title holds assistant:" -- cleanup --worktree "$w" --session c0ffee60
 expect_in "cleaned: c0ffee60"
-for f in cleanup-worker.sh cleanup-worker.ps1; do
+for f in cleanup-worker.sh; do
   awk 'NR > 1 && !/^#/ { exit } { sub(/^# ?/, ""); print }' "$core/scripts/$f" | tr -d '\r' | tr '\n' ' ' | grep -q '6 ASSISTANT KEPT' ||
     { echo "FAIL: the header of $f does not document exit code 6 (ASSISTANT KEPT)"; fail=1; }
 done
 
 # --- --contract with its text not in the brief: one WARN line (#331; a worker's or a lead's goes into the launch text, the #504 section) ---
 # given --contract <file> whose text is not in the brief (its `id:` line and its `title:` line both absent
-# from the brief file): one line holding WARN and --contract (-Contract in the .ps1) says so, and the start
+# from the brief file): one line holding WARN and --contract says so, and the start
 # goes on - a real start calls claude, a dry run prints the line and creates nothing. With the contract's
 # text in the brief, or without --contract, no such line
 tfno "$cc/budget-time-ok.md" > "$tmp/c331.md"
@@ -1843,9 +1770,9 @@ check 0 "start: no --contract" -- start --name "#331 worker: W" --repo "$tmp/rep
 [ "$(cwarn)" = 0 ] || { echo "FAIL (no --contract): a line holding WARN and --contract"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
 
 # --- the after-compact hook: one instruction into the context, as JSON (plain stdout never reaches the model)
-ac() { local role="$1"; shift
-  if [ "$kind" = ps ]; then "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/hooks/after-compact.ps1" "$role"
-  else bash "$core/scripts/hooks/after-compact.sh" "$role"; fi; }
+# the hook stays a pair (#705): the .sh, then the .ps1 where a PowerShell is on PATH (5.1 on Windows, pwsh elsewhere)
+ac() { if [ -n "$acp" ]; then "$acp" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/hooks/after-compact.ps1" "$1"; else bash "$core/scripts/hooks/after-compact.sh" "$1"; fi; }
+for acp in "" "$(command -v powershell || command -v pwsh || true)"; do [ -n "$acp" ] || [ -z "${acdone:-}" ] || continue; acdone=1; f0=$fail
 cfgw="$tmp/cfg"; command -v cygpath >/dev/null 2>&1 && cfgw="$(cygpath -m "$tmp/cfg")"
 kb0="$tmp/cfg/coordinator/briefs/5e550000-0000-4000-8000-000000000001.md"; mkdir -p "${kb0%/*}"   # the kept brief of the first start: made by a real start in this part, else here
 [ -f "$kb0" ] || printf 'You implement one contract\n' > "$kb0"
@@ -1909,6 +1836,7 @@ out="$(set -o pipefail; printf '%s' "$jc" | CLAUDE_CONFIG_DIR="$cfgw" COORD_ASSI
 [ "$rc" = 0 ] && [ -z "$out" ] || { echo "FAIL: the coordinator variant spoke in an assistant's session: exit $rc, printed '$out'"; fail=1; }
 err="$(printf '%s' "$j" | ac nobody 2>&1 >/dev/null | tr -d '\r')"
 case "$err" in *usage*assistant*) ;; *) echo "FAIL: the after-compact usage line does not name assistant: '$err'"; fail=1 ;; esac
+[ "$fail" = "$f0" ] || echo "(the after-compact FAIL lines above: ${acp:-the .sh})"; done
 
 # --- the board line (#466): `board: ...`, exactly as below, the line before `watch:`; <n> where the session's name holds no number; a tester, a worker, a lead; a verifier, an assistant, a researcher none; printed only: gh not called ---
 bl() { export STUB_GH_LOG="$mtmp/gh-466.log"; : > "$STUB_GH_LOG"; start "${F[@]}" --brief-file "$tmp/brief.md" --branch 77-board --name "#77 worker: B" --dry-run && echo "== verifier" && start "${F[@]}" --brief-file "$tmp/brief.md" --branch 77-board --name "#77 verifier: B" --dry-run; }
@@ -1920,7 +1848,7 @@ printf '%s\n' "$bo" | sed -n '/^== verifier/,$p' | grep -q '^board:' && { echo "
 
 # --- a started session never listed, and a lead's watch line (#370 items 2 and 3) ---
 # the listing never has the session (a project whose listing is late): the start still exits 0, says so, and prints its watch: line
-[ "$kind" = ps ] || { export STUB_NOLIST=1; check 0 "never listed: the start goes on" -- start "${F[@]}" --brief-file "$tmp/brief.md" --branch 78-nolist --name "#78 worker: N"; unset STUB_NOLIST; expect_in "no sessionId in the listing"; expect_watch "$(stub_id)"; }
+{ export STUB_NOLIST=1; check 0 "never listed: the start goes on" -- start "${F[@]}" --brief-file "$tmp/brief.md" --branch 78-nolist --name "#78 worker: N"; unset STUB_NOLIST; expect_in "no sessionId in the listing"; expect_watch "$(stub_id)"; }
 # a lead's entry is `<id> @120`, a worker's the bare id (a dry run: the name)
 check 0 "a lead's real start: its watch line ends with @120" -- start "${F[@]}" --brief-file "$tmp/brief.md" --branch 79-lead --name "#79 lead: L"
 expect_watch "$(stub_id) @120"
@@ -2041,9 +1969,30 @@ done
 check 0 "start: a sound root list, dry run" -- start "${RL[@]}" --safety "$tmp/safety-list.json" --dry-run
 expect_in "[dry-run] (cd "
 # a guard that prints what it was given: the other keys of the env block reach the self-test too, JSON escapes decoded
-printf '#!/usr/bin/env bash\necho "safety-guard: mark=${COORD_T613:-unset}"\n' > "$tmp/envg/safety-guard.sh"; cp "$core/scripts/hooks/safety-guard.ps1" "$tmp/envg/"
+printf '#!/usr/bin/env bash\necho "safety-guard: mark=${COORD_T613:-unset}"\n' > "$tmp/envg/safety-guard.sh"
 sed -e "s#$core/scripts/hooks/#$mtmp/envg/#g" -e 's#"COORD_PROTECTED_BRANCHES": ""#"COORD_PROTECTED_BRANCHES": "", "COORD_T613": "a b\\\\c"#' "$tmp/safety.json" > "$tmp/safety-env.json"
 check 1 "start: the self-test runs with every key of the file's env" -- start "${RL[@]}" --safety "$tmp/safety-env.json"
 expect_in 'safety-guard: mark=a b\c'; nothing_made 613-a
+# --- what only start-worker.ps1 did on Windows, now start-worker.sh's (#770): an older settings file whose guard hook is safety-guard.ps1, self-tested with PowerShell -File ... -SelfTest; a --worktree-root with backslashes reaches the brief with forward slashes ---
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
+  psrun='powershell -NoProfile -ExecutionPolicy Bypass -File'
+  sed -e "s#C:/ABSOLUTE/PATH/scripts/hooks/#$core/scripts/hooks/#g" -e "s#C:/ABSOLUTE/PROJECT#$proot#" -e "s#bash \([^\"]*safety-guard\)\.sh --self-test\"#$psrun \1.ps1 -SelfTest\"#" -e "s#bash \([^\"]*safety-guard\)\.sh\"#$psrun \1.ps1\"#" "$core/settings.example.windows.json" > "$tmp/safety-ps1.json"
+  [ "$(grep -c "$psrun .*safety-guard\.ps1" "$tmp/safety-ps1.json")" = 2 ] || { echo "FAIL: could not write the PowerShell-hook settings"; fail=1; }
+  P1=(--repo "$tmp/repo" --name "#770 worker: a" --branch 770-ps1 "${W[@]}")
+  : > "$STUB_LOG"; check 0 "start: the guard hook is safety-guard.ps1 (an older settings file)" -- start "${P1[@]}" --safety "$tmp/safety-ps1.json" --dry-run; expect_in "[dry-run] (cd "
+  # its self-test decides, run with -SelfTest and the file's env: one that does not answer OK refuses before anything is created
+  mkdir -p "$tmp/ps1bad"; printf '%s\n' 'param([switch]$SelfTest)' 'if ($SelfTest) { "safety-guard: broken, root=$env:COORD_PROTECTED_ROOT" }' > "$tmp/ps1bad/safety-guard.ps1"
+  sed "s#$core/scripts/hooks/#$mtmp/ps1bad/#g" "$tmp/safety-ps1.json" > "$tmp/safety-ps1bad.json"
+  : > "$STUB_LOG"; check 1 "start: a safety-guard.ps1 hook whose self-test fails" -- start "${P1[@]}" --safety "$tmp/safety-ps1bad.json"; expect_in "safety-guard: broken, root=$proot"; nothing_made 770-ps1
+  : > "$STUB_LOG"; check 0 "start: --worktree-root with backslashes" -- start --repo "$tmp/repo" --name "#770 worker: b" --branch 770-bs "${W[@]}" --safety "$tmp/safety.json" --worktree-root "$(cygpath -w "$tmp/wtbs")"
+  grep -qF "path = $mtmp/wtbs/770-bs. " "$STUB_LOG.arg" || { echo "FAIL: the brief does not name the worktree with forward slashes: $(head -n 1 "$STUB_LOG.arg")"; fail=1; }
+  git -C "$tmp/repo" worktree remove "$tmp/wtbs/770-bs" 2>/dev/null
+  # a relative --worktree-root reaches the brief as C:/..., the safety file too; a brief saved with a UTF-8 BOM goes without it
+  { printf '\357\273\277'; cat "$tmp/brief.md"; } > "$tmp/brief-bom.md"; : > "$STUB_LOG"
+  check 0 "start: a relative --worktree-root, a brief with a BOM" -- start --repo "$tmp/repo" --name "#770 worker: c" --branch 770-rel "${W[@]}" --brief-file "$tmp/brief-bom.md" --safety "$tmp/safety.json" --worktree-root "wtrel$$"
+  { grep -qF "/wtrel$$/770-rel. " "$STUB_LOG.arg" && head -n 1 "$STUB_LOG.arg" | grep -q 'path = [A-Za-z]:/' && grep -qF -- "--settings $mtmp/safety.json " "$STUB_LOG"; } || { echo "FAIL: the worktree or the safety file is not named in the C:/ form: $(head -n 1 "$STUB_LOG.arg")"; fail=1; }
+  LC_ALL=C grep -q "$(printf '\357\273\277')" "$STUB_LOG.arg" && { echo "FAIL: the brief's BOM is in the launch text"; fail=1; }
+  git -C "$tmp/repo" worktree remove "$(pwd)/wtrel$$/770-rel" && rmdir "wtrel$$" ;;
+esac
 echo "worker scripts ($kind${WK_PART:+ part $pk/$pn}): $n checks ($nr agreement-guard starts kept from earlier cases), $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail

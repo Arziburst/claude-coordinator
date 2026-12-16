@@ -3,9 +3,7 @@
 # 281.3, the 281.2 review's M1-M4), against temporary repositories with stub `claude` and `gh` commands on PATH
 # (the real claude is never called).
 #   tests/workers/assistant.sh sh                 # the .sh scripts, with the bash running this file
-#   tests/workers/assistant.sh ps pwsh            # the .ps1 scripts (or: ps powershell)
-# The comparison of the two start-worker scripts (M1) runs both in either mode: with the PowerShell given, else
-# powershell or pwsh from PATH (none: those cases are skipped, one line says so).
+# start-worker.ps1 and cleanup-worker.ps1 are thin shims over the .sh (#705): tests/check-shims/run.sh.
 # Exit 1 if any check fails.
 #
 # Access points (281.3; the worker implements them as written here):
@@ -18,13 +16,13 @@
 #   - M3: cleanup-worker --worktree <w> --session <id> whose listing fails or prints no JSON list: no claude stop,
 #     no claude rm, the worktree, the branch and the session kept, an exit code that keeps (3, 4, 5 or 6 - never 0
 #     or 1), one output line holding `claude agents`. With a working listing: cleaned as before (exit 0).
-#   - M1: start-worker.sh and start-worker.ps1 (--dry-run) give the same exit for COORD_ASSISTANT_DIR written with
-#     a trailing slash and with a `..` segment; both are the same folder (both 0).
+#   - M1: start-worker (--dry-run) takes COORD_ASSISTANT_DIR written with a trailing slash and with a `..` segment as
+#     the same folder (exit 0).
 #   - M4: scripts/retro.sh's header (its top comment) says, in the sentence of the run log's rows by role, that
 #     assistant rows are left out (`rows of the period by role` followed by `assistant` before the next period).
 set -u
-[ $# -gt 0 ] || { sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift; PS=("$@")
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 2; }
+kind=sh
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
@@ -64,14 +62,6 @@ cat > "$tmp/bin/gh" <<'EOF'
 [ -n "${STUB_HEADS:-}" ] && printf '%s\n' "$STUB_HEADS"
 exit 0
 EOF
-cat > "$tmp/bin/claude.ps1" <<'EOF'
-& bash (Join-Path $PSScriptRoot 'claude') @args
-exit $LASTEXITCODE
-EOF
-cat > "$tmp/bin/gh.ps1" <<'EOF'
-if ($env:STUB_HEADS) { $env:STUB_HEADS }
-exit 0
-EOF
 chmod +x "$tmp/bin/claude" "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH" STUB_LOG="$tmp/claude.log" CLAUDE_CONFIG_DIR="$tmp/cfg"
 : > "$STUB_LOG"; unset STUB_AGENTS
@@ -81,34 +71,12 @@ git init -q --bare "$tmp/remote.git"
 git init -q -b main "$tmp/repo" && g -C "$tmp/repo" commit -q --allow-empty -m init
 git -C "$tmp/repo" remote add origin "$tmp/remote.git" && git -C "$tmp/repo" push -q origin main 2>/dev/null
 printf 'Fix the thing.\n' > "$tmp/brief.md"
-sw() {   # sw <sh|ps>: the worker safety settings for that variant's guard
-  if [ "$1" = ps ]; then sed 's#C:/ABSOLUTE/PATH/scripts/hooks/#'"$core"'/scripts/hooks/#g' "$core/settings.example.windows.json"
-  else sed "s#/ABSOLUTE/PATH#$core#g" "$core/settings.example.json"; fi
-}
-sw "$kind" | sed "s#C:/ABSOLUTE/PROJECT#$mtmp/repo#; s#/ABSOLUTE/PROJECT#$mtmp/repo#" > "$tmp/safety.json"   # #613: the self-test sees the file's env, so its root is a folder
+sw() { sed "s#/ABSOLUTE/PATH#$core#g" "$core/settings.example.json"; }   # the worker safety settings
+sw | sed "s#/ABSOLUTE/PROJECT#$mtmp/repo#" > "$tmp/safety.json"   # #613: the self-test sees the file's env, so its root is a folder
 grep -q "$core/scripts/hooks/safety-guard" "$tmp/safety.json" || { echo "FAIL: could not point the safety settings at $core"; exit 1; }
 
-# runs <sh|ps> <script> <arguments in the .sh form>: the variant's script; the .ps1 with its own parameter names
-runs() {
-  local v="$1" f="$2"; shift 2
-  if [ "$v" = ps ]; then
-    local a=()
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        --repo) a+=(-Repo "$2"); shift 2 ;; --name) a+=(-Name "$2"); shift 2 ;; --branch) a+=(-Branch "$2"); shift 2 ;;
-        --model) a+=(-Model "$2"); shift 2 ;; --brief-file) a+=(-BriefFile "$2"); shift 2 ;; --safety) a+=(-Safety "$2"); shift 2 ;;
-        --report-to) a+=(-ReportTo "$2"); shift 2 ;; --dry-run) a+=(-DryRun); shift ;;
-        --assistant-dir) a+=(-AssistantDir "$2"); shift 2 ;; --mode) a+=(-Mode "$2"); shift 2 ;;
-        --worktree) a+=(-Worktree "$2"); shift 2 ;; --session) a+=(-Session "$2"); shift 2 ;;
-        *) a+=("$1"); shift ;;
-      esac
-    done
-    "${PSX[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/$f.ps1" "${a[@]}"
-  else bash "$core/scripts/$f.sh" "$@"; fi
-}
-PSX=(${PS[@]+"${PS[@]}"})
-start() { runs "$kind" start-worker "$@"; }
-cleanup() { runs "$kind" cleanup-worker "$@"; }
+start() { bash "$core/scripts/start-worker.sh" "$@"; }
+cleanup() { bash "$core/scripts/cleanup-worker.sh" "$@"; }
 fail=0; n=0
 check() {   # check <expected exit> <description> -- command...
   local want="$1" what="$2" out rc; shift 3
@@ -124,11 +92,11 @@ listing_line() {   # listing_line <what>: one output line names the listing (cla
 # --- M2: an assistant start fails closed when the listing of sessions fails ---
 ar="$tmp/arepo"; mar="$mtmp/arepo"
 git init -q -b main "$ar" && g -C "$ar" commit -q --allow-empty -m init
-mkas() {   # mkas <name> <env folder> [<settings variant>]: the folder with BRIEF.md and NOTES.md; settings in $asf
+mkas() {   # mkas <name> <env folder>: the folder with BRIEF.md and NOTES.md; settings in $asf
   ad="$ar/coordinator/assistants/$1"; mkdir -p "$ad"
   printf 'Log the hours (%s).\n' "$1" > "$ad/BRIEF.md"; printf '# Notes\n' > "$ad/NOTES.md"
-  asf="$tmp/as-$1-${3:-$kind}.json"
-  sw "${3:-$kind}" | awk -v d="$2" '/"COORD_PROTECTED_ROOT"/ { print "    \"COORD_ASSISTANT_DIR\": \"" d "\"," } /"permissions": [{]/ { print; print "    \"defaultMode\": \"dontAsk\","; next } { print }' > "$asf"
+  asf="$tmp/as-$1.json"
+  sw | awk -v d="$2" '/"COORD_PROTECTED_ROOT"/ { print "    \"COORD_ASSISTANT_DIR\": \"" d "\"," } /"permissions": [{]/ { print; print "    \"defaultMode\": \"dontAsk\","; next } { print }' > "$asf"
   grep -q '"COORD_ASSISTANT_DIR"' "$asf" || { echo "FAIL: could not write the assistant settings $asf"; fail=1; }
 }
 mkas fc "$mar/coordinator/assistants/fc"
@@ -153,8 +121,8 @@ n=$((n + 1)); grep -q -- '--bg' "$STUB_LOG" && { echo "FAIL (an assistant's old 
 # --- the worker's own cases (281.3): --assistant-dir, and the settings never inside the assistant's folder ---
 mkx() {   # mkx <folder> <name>: a folder with BRIEF.md and NOTES.md outside the repository; settings in $asf
   mkdir -p "$1"; printf 'Log the hours.\n' > "$1/BRIEF.md"; printf '# Notes\n' > "$1/NOTES.md"
-  asf="$tmp/ax-$2-$kind.json"
-  sw "$kind" | awk -v d="$(cygpath -m "$1" 2>/dev/null || printf '%s' "$1")" '/"COORD_PROTECTED_ROOT"/ { print "    \"COORD_ASSISTANT_DIR\": \"" d "\"," } /"permissions": [{]/ { print; print "    \"defaultMode\": \"dontAsk\","; next } { print }' > "$asf"
+  asf="$tmp/ax-$2.json"
+  sw | awk -v d="$(cygpath -m "$1" 2>/dev/null || printf '%s' "$1")" '/"COORD_PROTECTED_ROOT"/ { print "    \"COORD_ASSISTANT_DIR\": \"" d "\"," } /"permissions": [{]/ { print; print "    \"defaultMode\": \"dontAsk\","; next } { print }' > "$asf"
 }
 xd() { local x="$1" y="$2"; shift 2; start --repo "$ar" --name "assistant: $x" --model sonnet --brief-file "$y/BRIEF.md" --safety "$asf" --report-to x --assistant-dir "$y" "$@" --dry-run; }
 mkx "$tmp/ext/assistants/xa" xa
@@ -212,33 +180,14 @@ printf '%s %s %s %s\n' c0ffee81 c0ffee81-1111-4222-8333-444455556666 running "#8
 STUB_HEADS="$h" check 0 "cleanup: a worker, the listing works" -- cleanup --worktree "$w" --session c0ffee81
 n=$((n + 1)); grep -qx "rm c0ffee81" "$STUB_LOG" && [ ! -d "$w" ] || { echo "FAIL (cleanup: a worker, the listing works): not cleaned"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
 
-# --- M1: one decision in start-worker.sh and start-worker.ps1 on COORD_ASSISTANT_DIR and the brief's folder ---
-if [ -z "${PSX[*]+x}" ]; then
-  if command -v powershell >/dev/null 2>&1; then PSX=(powershell); elif command -v pwsh >/dev/null 2>&1; then PSX=(pwsh); fi
-fi
-if [ -z "${PSX[*]+x}" ]; then echo "SKIP: no PowerShell on PATH - the .sh / .ps1 comparison (M1) did not run"
-else
-  # agree <what> <expected exit or -> <name> <env folder> [<brief file>]: both variants (each with its own guard's
-  # settings), --dry-run; the same exit, and the expected one when given
-  agree() {
-    local what="$1" want="$2" nm="$3" env="$4" bf="${5:-}" rs rp os op
-    mkas "$nm" "$env" sh; local fs="$asf"; mkas "$nm" "$env" ps; local fp="$asf"
-    [ -n "$bf" ] || bf="$ad/BRIEF.md"
-    os="$(runs sh start-worker --repo "$ar" --name "assistant: $nm" --model sonnet --brief-file "$bf" --safety "$fs" --report-to x --dry-run 2>&1)"; rs=$?
-    op="$(runs ps start-worker --repo "$ar" --name "assistant: $nm" --model sonnet --brief-file "$bf" --safety "$fp" --report-to x --dry-run 2>&1)"; rp=$?
-    n=$((n + 1))
-    if [ "$rs" != "$rp" ]; then
-      echo "FAIL (M1 $what): start-worker.sh exits $rs, start-worker.ps1 exits $rp"
-      printf '%s\n' "$os" | sed 's/^/    sh: /'; printf '%s\n' "$op" | sed 's/^/    ps: /'; fail=1
-    elif [ "$want" != - ] && [ "$rs" != "$want" ]; then
-      echo "FAIL (M1 $what): both exit $rs, expected $want"; printf '%s\n' "$os" | sed 's/^/    sh: /'; fail=1
-    fi
-  }
-  base="$mar/coordinator/assistants"
-  agree "a trailing slash" 0 cmp1 "$base/cmp1/"
-  mkdir -p "$ar/coordinator/assistants/other"   # Linux and macOS resolve a .. only through a folder that exists
-  agree "a .. segment" 0 cmp2 "$base/other/../cmp2"
-fi
+# --- M1: one decision on COORD_ASSISTANT_DIR and the brief's folder, however the folder is written ---
+agree() {   # agree <what> <name> <env folder>: a dry run takes it as the assistant's folder
+  mkas "$2" "$3"; check 0 "M1 $1" -- start --repo "$ar" --name "assistant: $2" --model sonnet --brief-file "$ad/BRIEF.md" --safety "$asf" --report-to x --dry-run
+}
+base="$mar/coordinator/assistants"
+agree "a trailing slash" cmp1 "$base/cmp1/"
+mkdir -p "$ar/coordinator/assistants/other"   # Linux and macOS resolve a .. only through a folder that exists
+agree "a .. segment" cmp2 "$base/other/../cmp2"
 
 # --- M4: the retro's header says assistant rows are left out of the runs by role ---
 n=$((n + 1))

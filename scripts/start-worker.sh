@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Start a named worker session in its own git worktree, with the safety settings applied.
+# Start a named worker session in its own git worktree, with the safety settings applied (the implementation on every OS;
+# start-worker.ps1 is a thin shim over it).
 #   scripts/start-worker.sh --repo <project repo path> --name "#12 worker: Fix login" --branch 12-fix-login \
 #       --model opus [--effort high] --brief-file brief.md --safety <worker settings .json> [--mode auto] [--base main]
 #       --report-to <coordinator session> [--contract <file>] [--tester-commit <sha> | --tester-tests <path>]
@@ -72,10 +73,9 @@
 # --brief-file <state>/assistants/<name>/BRIEF.md (<state>: --state, default <repo>/coordinator) start a persistent session with NO worktree and NO
 # branch, in permission mode dontAsk (#563; another --mode refused),
 # launched from the repository root, --settings the --safety file, whose env COORD_ASSISTANT_DIR must
-# name that same folder. Folders are compared in one way in both start-worker scripts (the .ps1 runs this same
-# bash code): as on disk (links and junctions resolved, `..` taken), C:/... on Windows (a Git Bash /c/ form
+# name that same folder. Folders are compared in one way: as on disk (links and junctions resolved, `..` taken), C:/... on Windows (a Git Bash /c/ form
 # too), no trailing /, in one letter case where paths ignore it; a folder that does not exist is compared as
-# written, so the two disagree only by refusing. --assistant-dir <folder> (an assistant only; the self-test's
+# written. --assistant-dir <folder> (an assistant only; the self-test's
 # throwaway assistant, `selftest assistant`) puts the folder elsewhere: it must exist, be named <name>, lie in
 # a folder named `assistants`, and no git working tree may see it (outside any, or ignored there). The
 # --safety file inside the assistant's folder is refused (the guard lets the assistant write there). Its launch
@@ -161,17 +161,20 @@ fi
 [ -z "$state" ] || [ -d "$state" ] || { echo "--state: $state is not a folder - give the coordinator's state folder (<its repository>/coordinator, #613)" >&2; exit 1; }
 [ -z "$state" ] || [ -e "$state/RUNS.tsv" ] || [ -d "$state/briefs" ] || { echo "--state: $state holds neither RUNS.tsv nor briefs/ - not a coordinator's state folder, give <its repository>/coordinator, or make briefs/ in a new one (#635)" >&2; exit 1; }
 [ -z "$runs" ] || [ -f "$runs" ] || { echo "--runs: $runs does not exist - the round gate reads it, a mistyped path would switch the gate off: give the run log (<state>/RUNS.tsv, #633)" >&2; exit 1; }
-# a --state is named by its absolute path (#635), C:/... on Windows, as start-worker.ps1 names it
+# a --state is named by its absolute path (#635), C:/... on Windows
 [ -z "$state" ] || { state="$(cd "$state" && pwd)"; ! command -v cygpath >/dev/null 2>&1 || state="$(cygpath -m "$state")"; }
 [ -z "$tcommit" ] || [ -z "$ttests" ] || { echo "--tester-commit and --tester-tests are alternatives: give one - the tester's commit, or (a lead's case) the path of the tests its tester returned (CORE §4 step 3)" >&2; exit 1; }
 [ "$(printf '%s' "$mode" | tr '[:upper:]' '[:lower:]')" = "bypasspermissions" ] && { echo "refusing bypassPermissions for a worker (TOOLKIT.md Safety: only the owner's own explicit setup)" >&2; exit 1; }
 case "$effort" in ""|low|medium|high|xhigh|max) ;; *) echo "--effort: low, medium, high, xhigh or max (got $effort)" >&2; exit 1 ;; esac
 eff=(); [ -z "$effort" ] || eff=(--effort "$effort")
+# Windows: a path the session (a native program) is given is C:/..., not /c/... or with backslashes (#770)
+winp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 # Absolute paths: both files are used after "cd" into the worktree.
-abs() { (cd "$(dirname "$1")" && printf '%s/%s' "$(pwd)" "$(basename "$1")"); }
+abs() { winp "$(cd "$(dirname "$1")" && printf '%s/%s' "$(pwd)" "$(basename "$1")")"; }
 safety="$(abs "$safety")"; brief="$(abs "$brief")"
 # a relative --worktree-root is taken from the current folder (git would resolve it against the repository)
-case "$wtroot" in ""|/*|[A-Za-z]:[/\\]*) ;; *) wtroot="$(pwd)/$wtroot" ;; esac
+case "$wtroot" in ""|/*|[A-Za-z]:[/\\]*) ;; '\\'*) command -v cygpath >/dev/null 2>&1 || wtroot="$(pwd)/$wtroot" ;; *) wtroot="$(pwd)/$wtroot" ;; esac
+[ -z "$wtroot" ] || ! command -v cygpath >/dev/null 2>&1 || { wtroot="$(winp "$wtroot")"; wtroot="${wtroot%/}"; }
 # the same folder in another letter case is the same folder on Windows and (by default) macOS
 fold() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*|Darwin) printf '%s' "$1" | tr '[:upper:]' '[:lower:]' ;; *) printf '%s' "$1" ;; esac; }
 
@@ -184,7 +187,7 @@ if [ -n "$asst" ]; then
   { [ "assistant: $aname" = "$name" ] && [[ "$aname" =~ ^[A-Za-z0-9._-]+$ ]] && case "$aname" in *[!.]*) true ;; *) false ;; esac; } ||
     { echo "refused: the assistant name \"${name#assistant:}\" in --name \"$name\" - write \"assistant: <name>\", <name> letters, digits, . _ - (not dots only)" >&2; exit 1; }
   adir="$sdir/assistants/$aname"
-  # the one comparison of folders (M1): start-worker.ps1 runs this same code through bash - a folder as it lies
+  # the one comparison of folders (M1): a folder as it lies
   # on disk (links resolved), C:/... on Windows, no trailing /, in one letter case where paths ignore it; one
   # that does not exist as written
   fcanon() { local q; q="$( (cd -P -- "$1" 2>/dev/null && pwd -P) || true)"; [ -n "$q" ] || q="$1"
@@ -260,15 +263,21 @@ done <<EOF
 $(grep 'safety-guard\.' "$safety")
 EOF
 hook="$(hookpath "$(sed -n "${n}p" "$safety")")"
-case "$hook" in *.sh) ;; *) hook="" ;; esac
-[ -n "$hook" ] || { echo "safety settings: the PreToolUse guard is not safety-guard.sh - start a PowerShell-hook file with start-worker.ps1" >&2; exit 1; }
+# a safety-guard.ps1 hook (an older settings file, TOOLKIT *Guard*) runs on Windows only, where it is accepted (#770)
+case "$hook" in *.sh) ;; *) command -v cygpath >/dev/null 2>&1 || hook="" ;; esac
+[ -n "$hook" ] || { echo "safety settings: the PreToolUse guard is not safety-guard.sh - a PowerShell hook runs on Windows only: fill the file from settings.example.json" >&2; exit 1; }
 grep -q 'bgIsolation' "$safety" || { echo "safety settings: add \"worktree\": {\"bgIsolation\": \"none\"}" >&2; exit 1; }
 # the self-test runs with the safety file's env block (#613), as the session's guard will: a root list with an entry
 # that protects nothing is refused here, before any worktree (the block's string values, JSON escapes taken out)
 senv=(); while IFS= read -r l; do [ -z "$l" ] || senv+=("$l"); done <<EOF
 $(tr -d '\r\n' < "$safety" | sed -nE 's/.*"env"[[:space:]]*:[[:space:]]*\{([^{}]*)\}.*/\1/p' | { grep -oE '"[A-Za-z_][A-Za-z0-9_]*"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"' || true; } | sed -E 's/^"([^"]*)"[[:space:]]*:[[:space:]]*"(.*)"$/\1=\2/; s/\\(.)/\1/g')
 EOF
-selftest=$(env ${senv[@]+"${senv[@]}"} bash "$hook" --self-test || true)
+case "$hook" in
+  *.ps1)   # the way the hook runs: the PowerShell its command names (pwsh, else Windows PowerShell)
+    psx=powershell; case "$(sed -n "${n}p" "$safety")" in *pwsh*) psx=pwsh ;; esac
+    selftest=$(env ${senv[@]+"${senv[@]}"} "$psx" -NoProfile -ExecutionPolicy Bypass -File "$hook" -SelfTest </dev/null | tr -d '\r' || true) ;;
+  *) selftest=$(env ${senv[@]+"${senv[@]}"} bash "$hook" --self-test || true) ;;
+esac
 [ -n "$selftest" ] || { echo "safety settings: the hook's self-test printed nothing ($hook)" >&2; exit 1; }
 [ "$selftest" = "safety-guard: OK" ] || { echo "$selftest" >&2; exit 1; }
 # an assistant is one session per name: one already listed (running or stopped) is refused, never a second
@@ -489,8 +498,7 @@ ${first#*"$nl"}"
 fi
 # the contract as a file for the session's check-bounds (#745): the queue's copy (#387), else one in <config>/coordinator/briefs/
 bd="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/coordinator/briefs"
-# the session (a native program on Windows) reads the path it is given: C:/..., not /c/...
-command -v cygpath >/dev/null 2>&1 && bd="$(cygpath -m "$bd")"
+bd="$(winp "$bd")"
 cto="" cdo="copy the contract to" cdid="contract copied for the merge queue:"
 if [ -n "$cfile" ] && case "$crole" in worker|lead|"") [ -n "$(bash "$sd/check-contract.sh" --field bounds "$cfile" 2>/dev/null | tr -d '\r')" ] ;; *) false ;; esac; then
   cto="$sdir/briefs/$(printf '%s' "$branch" | tr / -)-contract.md"
@@ -502,7 +510,7 @@ full="$first
 
 ${roletext:+$roletext
 
-}$(cat "$brief")"
+}$(LC_ALL=C sed "1s/^$(printf '\357\273\277')//" "$brief")"
 ctext=""; [ -z "$cadd$kadd" ] || ctext="
 
 The contract of this task, whole (start-worker added it: your brief does not hold it):
@@ -669,9 +677,10 @@ else
   fi
   # a launch that fails leaves the worktree and branch: say so, and how to clean them
   # the launch output is read for its id (`backgrounded · <id> · <name>`), then printed as it came
+  # (its stderr through a file too: a process it leaves running must not hold the pipe start-worker.ps1 reads, #770)
   bgo="$(mktemp "${TMPDIR:-/tmp}/start-worker-bg.XXXXXX")"
-  lrc=0; ( cd "$from" && claude --bg --name "$name" --model "$model" ${eff[@]+"${eff[@]}"} --permission-mode "$mode" --settings "$safety" "$msg" ) > "$bgo" || lrc=$?
-  cat "$bgo"; bgid="$(tr -d '\r' < "$bgo" | sed -n 's/.*backgrounded[^0-9A-Za-z]*\([0-9A-Za-z][0-9A-Za-z-]*\).*/\1/p' | head -n 1)"; rm -f "$bgo"
+  lrc=0; ( cd "$from" && claude --bg --name "$name" --model "$model" ${eff[@]+"${eff[@]}"} --permission-mode "$mode" --settings "$safety" "$msg" ) > "$bgo" 2> "$bgo.err" || lrc=$?
+  cat "$bgo"; cat "$bgo.err" >&2; bgid="$(tr -d '\r' < "$bgo" | sed -n 's/.*backgrounded[^0-9A-Za-z]*\([0-9A-Za-z][0-9A-Za-z-]*\).*/\1/p' | head -n 1)"; rm -f "$bgo" "$bgo.err"
   [ "$lrc" = 0 ] ||
     { [ -z "$lfile" ] || rm -f "$lfile"
       if [ -n "$asst" ]; then echo "launch failed: claude --bg did not start the session. Created: $made - start again" >&2; exit 1; fi

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Clean up after a merged task: stop and remove the worker session, remove its worktree and branch —
+# Clean up after a merged task (the implementation on every OS; cleanup-worker.ps1 is a thin shim over it): stop and remove the worker session, remove its worktree and branch —
 # only if the worktree exists, is clean, every commit is on the remote and a merged PR has exactly the
 # pushed head (a reused branch name with newer commits does not count) (CORE §8). Also, with no PR, a
 # branch that holds nothing to lose (#257): no commits beyond its base (origin's default branch; with no
@@ -19,7 +19,7 @@
 # listing names the session `assistant: <name>` (#281) - nothing is stopped, removed or changed, decided before
 # any other check: an assistant is removed only on the owner's word; with --session, a listing that fails or
 # prints no JSON list is exit 3 (LISTING FAILED, nothing stopped, removed or changed) - it cannot tell an
-# assistant (Windows: cleanup-worker.ps1, the same checks and codes).
+# assistant.
 #   scripts/cleanup-worker.sh --task <id> [--runs <log>] [--state <folder>] [--dry-run]     alone, from the project's root; or with --worktree: after its cleanup
 # --task (#621; after a merge by a human, which merge-queue's removal of them never follows): the finished sessions of task <id> in this
 # project (the folder it runs in; with --worktree that repository's main checkout), found by merge-queue's rule (#493, #521; kept equal to it by
@@ -316,7 +316,7 @@ elif [ -n "$empty" ]; then
   else echo "EMPTY: $branch has no commits beyond $base and was never pushed - removed"; fi
 else run git -C "$root" branch -d "$branch" || echo "branch $branch kept (not fully merged locally)"; fi
 # a lead's notes folder beside its worktree (#310) goes with the worktree, never before it
-# (a trailing / or \ dropped, as the .ps1 does); a git working copy there (a registered worktree, or a
+# (a trailing / or \ dropped); a git working copy there (a registered worktree, or a
 # folder holding a .git entry) is never removed
 nd="$wt"; while :; do case "$nd" in ?*/|?*\\) nd="${nd%?}" ;; *) break ;; esac; done; nd="$nd.lead"
 if [ -d "$nd" ]; then

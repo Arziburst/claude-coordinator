@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Land approved PRs one at a time, in the order given (CORE §4a): parallel work, serial merging - each PR
-# merges main once, when its turn comes, never after every other merge.
+# merges main once, when its turn comes, never after every other merge. The implementation on every OS; merge-queue.ps1 is a thin shim over it.
 #   scripts/merge-queue.sh land <pr>[@<approved sha>]... [--method squash|merge|rebase] [--shared <glob>]...
 #                               [--poll <seconds>] [--timeout <minutes>] [--over-bounds-ok <pr>:<the owner's words>] [--runs <log>] [--state <folder>] [--dry-run]
 # --runs: the run log (as check-contract takes it, #525) the finished sessions are judged by and the AFTER MERGE run-stats line names; default <state>/RUNS.tsv.
@@ -31,7 +31,7 @@
 # The folder (#387), land and --dry-run, checked before any PR merges: the cwd is a repository's root whose origin has each open PR's branch (`git ls-remote`; a fork's PR has no branch there, so only the root holds for it), else a usage error naming the folder,
 # exit 1. Origin unreadable: exit 1, a line saying so, never read as a missing branch. A limit: another repository whose origin has a branch of the same name passes. status: no folder check.
 # Exit codes: 0 every PR merged (status: always 0); 1 usage error or gh failed; 3 a PR was left (its line
-# says why; the queue goes on with the next). gh is called, and git only to read the folder and origin and to fetch the head check-bounds reads, and `claude agents` once after a merge for the sessions line (Windows: merge-queue.ps1).
+# says why; the queue goes on with the next). gh is called, and git only to read the folder and origin and to fetch the head check-bounds reads, and `claude agents` once after a merge for the sessions line.
 set -uo pipefail
 
 usage="usage: land <pr>[@<sha>]... [--method squash|merge|rebase] [--shared <glob>]... [--poll <s>] [--timeout <min>] [--over-bounds-ok <pr>:<words>] [--runs <log>] [--state <folder>] [--dry-run] | status [--shared <glob>]... [--touches <path>]..."
@@ -55,6 +55,8 @@ while [ $# -gt 0 ]; do
     *) echo "unknown argument: $1; $usage" >&2; exit 1 ;;
   esac
 done
+# Windows: a --state with backslashes is named with forward slashes, no trailing one (#770)
+if command -v cygpath >/dev/null 2>&1; then sdir="${sdir//\\//}"; sdir="${sdir%/}"; fi
 rlog="${rlog:-$sdir/RUNS.tsv}"
 case "$method" in squash|merge|rebase) ;; *) echo "--method: squash, merge or rebase; $usage" >&2; exit 1 ;; esac
 case "$poll$timeout" in *[!0-9]*) echo "--poll and --timeout take whole numbers; $usage" >&2; exit 1 ;; esac
@@ -120,7 +122,7 @@ if [ "$mode" = status ]; then
   exit 0
 fi
 
-here="$(pwd)"; rp="$(git rev-parse --show-prefix 2>/dev/null)" && [ -z "$rp" ] || { echo "land: folder $here is not the root of a repository (a subfolder, or no repository) - land runs from the root of the repository holding the PR's branch; $usage" >&2; exit 1; }
+here="$(pwd -W 2>/dev/null || pwd)"; rp="$(git rev-parse --show-prefix 2>/dev/null)" && [ -z "$rp" ] || { echo "land: folder $here is not the root of a repository (a subfolder, or no repository) - land runs from the root of the repository holding the PR's branch; $usage" >&2; exit 1; }
 for item in "${prs[@]}"; do pr="${item%%@*}"; v="$(pr_view "$pr")" || exit 1; read -r state _ _ branch _ fork <<< "$v"; [ "$state" = OPEN ] && [ "$fork" != true ] || continue
   e="$(git ls-remote -q --exit-code origin "refs/heads/$branch" 2>&1 >/dev/null)"; lrc=$?
   [ "$lrc" != 2 ] || { echo "land: folder $here - its origin has no branch $branch of #$pr: land runs from the root of the repository holding the PR's branch; $usage" >&2; exit 1; }

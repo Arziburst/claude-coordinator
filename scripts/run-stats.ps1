@@ -8,14 +8,17 @@
 # under -File the redirected stdin, #479) to run-stats.sh's stdin; no pipeline: an empty stdin, never the console.
 # Its stdout comes back as UTF-8 text lines, its stderr on stderr, its exit code as this script's; the console encoding is restored.
 # No bash found (WSL's System32 bash.exe and its WindowsApps alias are never taken): one line and exit 2.
-param([string]$File, [string]$Kind, [string]$Model, [switch]$PerRun, [switch]$Ratio, [string]$Task, [string]$PrJson, [string]$Waits,
+[CmdletBinding(PositionalBinding = $false)]param([string]$File, [string]$Kind, [string]$Model, [switch]$PerRun, [switch]$Ratio, [string]$Task, [string]$PrJson, [string]$Waits,
   [switch]$Append, [switch]$Limits, [string]$Status, [string]$Spend5h, [string]$SpendWeek, [string]$Prices,
-  [string]$Prev5h, [string]$PrevWeek, [string]$Cap5h, [string]$CapWeek, [string]$Block, [string]$BlockTop, [string]$Now)
-$name = 'run-stats'; $in = $null
-if (@($PrJson, $Spend5h, $SpendWeek) -contains '-') { $in = -join @($input | ForEach-Object { "$_`n" }) }
+  [string]$Prev5h, [string]$PrevWeek, [string]$Cap5h, [string]$CapWeek, [string]$Block, [string]$BlockTop, [string]$Now, [Parameter(ValueFromPipeline = $true)]$Piped, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
+$name = 'run-stats'; $in = $null; $opt = @(); $pos = @(); $r = @($Rest | Where-Object { $null -ne $_ })   # run-stats.sh's own `--x <word>` goes through as it is (#770)
+for ($i = 0; $i -lt $r.Count; $i++) { if ($r[$i] -notlike '-?*') { $pos += $r[$i] } else { $opt += $r[$i]
+    if ($r[$i] -like '--*' -and $r[$i] -notin '--append', '--ratio', '--per-run', '--limits' -and $i + 1 -lt $r.Count) { $opt += $r[++$i] } } }
+foreach ($k in 'File Kind Model Task' -split ' ') { if ($pos -and -not $PSBoundParameters.ContainsKey($k)) { $PSBoundParameters[$k], $pos = $pos } }
+if ((@($PrJson, $Spend5h, $SpendWeek) + $opt) -contains '-') { $in = -join @($input | ForEach-Object { "$_`n" }) }
 $a = @(foreach ($k in 'Limits File Task PrJson Waits Append Ratio Kind Model PerRun Status Spend5h SpendWeek Prices Prev5h PrevWeek Cap5h CapWeek Block BlockTop Now' -split ' ') {
   if (-not $PSBoundParameters.ContainsKey($k)) { continue }; $v = $PSBoundParameters[$k]; $o = '--' + ($k -creplace '(?<=[a-z])(?=[A-Z0-9])', '-').ToLowerInvariant()
-  if ($v -is [Management.Automation.SwitchParameter]) { if ($v) { $o } } elseif ($k -eq 'File') { "$v" } else { $o; "$v" } })
+  if ($v -is [Management.Automation.SwitchParameter]) { if ($v) { $o } } elseif ($k -eq 'File') { "$v" } else { $o; "$v" } }) + $opt
 # Git Bash: Claude Code's own setting, else the one beside git, else bash on PATH (as safety-guard.ps1 finds it)
 $cand = @(); if ($env:CLAUDE_CODE_GIT_BASH_PATH) { $cand += $env:CLAUDE_CODE_GIT_BASH_PATH }
 if ($env:OS -eq 'Windows_NT') { foreach ($g in @(Get-Command git -CommandType Application -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })) {

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks of merge-queue against a stub `gh` on PATH (GitHub is never called): the stub answers from the
 # files of a state folder and logs every call.
-#   tests/merge-queue/run.sh sh                    # merge-queue.sh, with the bash running this file
-#   tests/merge-queue/run.sh ps pwsh               # merge-queue.ps1 (or: ps powershell)
+#   tests/merge-queue/run.sh sh                    # merge-queue.sh, with the bash running this file (Git Bash on Windows)
+# merge-queue.ps1 is a thin shim over it (#705): tests/check-shims/run.sh.
 # Exit 1 if any check fails.
 # Access points of the bounds (#381, #387): land reads the PR's contract at coordinator/briefs/<head branch, / as ->-contract.md, then by the id
 # its branch starts with (`<id>-...`: coordinator/briefs/<id>-contract.md) and runs check-bounds on it and
@@ -10,7 +10,7 @@
 # `left: #<pr> (OVER BOUNDS)`, the queue goes on, exit 3. No contract, or a branch with no id: one line
 # `BOUNDS #<pr>: no contract ...` (nothing at that path), no stop. check-bounds exiting 2 (a folder at that path, a
 # malformed bound, a head git cannot read) stops that PR, fail-closed: the line `BOUNDS #<pr>: check-bounds ...`, no
-# merge, in the summary as `left: #<pr> (BOUNDS)`, the queue goes on, exit 3. --over-bounds-ok <pr>:<the owner's words> (.ps1: -OverBoundsOk): that PR
+# merge, in the summary as `left: #<pr> (BOUNDS)`, the queue goes on, exit 3. --over-bounds-ok <pr>:<the owner's words>: that PR
 # passes and one line holds the words; another PR's stays stopped; no words, blank words, or no number before the colon: a usage
 # error, exit 1. The folder (#387): land's cwd must be a repository's root (`git rev-parse --show-prefix` empty) whose origin has each open PR's
 # branch (`git ls-remote origin <branch>`), checked before any PR merges: else exit 1, one line naming the cwd's folder, --dry-run too. status: anywhere.
@@ -19,10 +19,10 @@
 # Access point (#419): land stops as above only on an OVER whose glob matches or holds an important glob (check-contract's list: its defaults and the row *Important components* of the PROJECT.md
 # two folders above the scripts). Any other OVER, instead of `OVER BOUNDS`: exactly the line `bounds over, not important: <pr> <glob> <added>/<max>`, and if no OVER stops it the PR goes on.
 # Access point (#466): after each MERGED and its AFFECTED lines, in place of the one AFTER MERGE line, exactly these `AFTER MERGE #<pr>: ` lines in this order (the case "after a merge" holds them word by word). <n> is the
-# task id the branch starts with, read as the contract lookup reads it (`466` of `466-feat`, `gps-7` of `gps-7-x`, #645), else the literal `<n>`. The .ps1 prints its own flags (-Worktree, -Task <n> -PrJson:- -Append). Printed only: gh sees no call beyond today's.
+# task id the branch starts with, read as the contract lookup reads it (`466` of `466-feat`, `gps-7` of `gps-7-x`, #645), else the literal `<n>`. Printed only: gh sees no call beyond today's.
 set -u
-[ $# -gt 0 ] || { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
+kind=sh; shift
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'cd /; rm -rf "$tmp"' EXIT
 command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
@@ -80,12 +80,6 @@ case "$1 $2" in
 esac
 exit 0
 EOF
-# PowerShell finds gh.ps1 first; it hands the arguments to the bash stub as a native process, as gh.exe
-# gets them
-cat > "$tmp/bin/gh.ps1" <<'EOF'
-& bash (Join-Path $PSScriptRoot 'gh') @args
-exit $LASTEXITCODE
-EOF
 # a stub `claude` (#493): `agents --json --all` prints $STUB_D/agents (none: an empty list), or fails when $STUB_D/agents-fail exists
 cat > "$tmp/bin/claude" <<'EOF'
 #!/usr/bin/env bash
@@ -94,31 +88,10 @@ cat > "$tmp/bin/claude" <<'EOF'
 [ -f "$STUB_D/agents-fail" ] && { echo "claude: listing failed" >&2; exit 1; }
 cat "$STUB_D/agents" 2>/dev/null || echo '[]'
 EOF
-cat > "$tmp/bin/claude.ps1" <<'EOF'
-& bash (Join-Path $PSScriptRoot 'claude') @args
-exit $LASTEXITCODE
-EOF
 chmod +x "$tmp/bin/gh" "$tmp/bin/claude"
 export PATH="$tmp/bin:$PATH"
 
-case "$kind" in
-  sh) mq() { bash "$core/scripts/merge-queue.sh" "$@"; } ;;
-  ps) ps="${1:-pwsh}"
-      # the .sh's flags as the .ps1's parameters: land/status stay, --x y -> -X y, the PRs as -Pr a,b
-      mq() { local a=() prs="" sh="" tc="" nx=""
-        for x in "$@"; do
-          [ "$nx" = shared ] && { sh="${sh:+$sh,}$x"; nx=""; continue; }
-          [ "$nx" = touches ] && { tc="${tc:+$tc,}$x"; nx=""; continue; }
-          [ "$nx" = value ] && { a+=("$x"); nx=""; continue; }
-          case "$x" in
-          land|status) a+=("$x") ;; --method) a+=(-Method); nx=value ;; --shared) nx=shared ;; --touches) nx=touches ;;
-          --poll) a+=(-Poll); nx=value ;; --timeout) a+=(-Timeout); nx=value ;; --dry-run) a+=(-DryRun) ;;
-          --over-bounds-ok) a+=(-OverBoundsOk); nx=value ;; --runs) a+=(-Runs); nx=value ;; --state) a+=(-State); nx=value ;; --*) a+=("$x") ;;
-          [0-9]*) prs="${prs:+$prs,}$x" ;; *) a+=("$x") ;; esac; done
-        [ -n "$prs" ] && a+=(-Pr "$prs"); [ -n "$sh" ] && a+=(-Shared "$sh"); [ -n "$tc" ] && a+=(-Touches "$tc")
-        "$ps" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/merge-queue.ps1" "${a[@]}"; } ;;
-  *) echo "unknown kind: $kind" >&2; exit 2 ;;
-esac
+mq() { bash "$core/scripts/merge-queue.sh" "$@"; }
 
 pass=0 fail=0
 ok() { pass=$((pass + 1)); }
@@ -143,8 +116,7 @@ printf '11\tMERGEABLE\tCLEAN\t11-fix\tsrc/x.ts\n12\tMERGEABLE\tBEHIND\t12-feat\t
 run land 11 --poll 0
 code 0; has "MERGED #11: a111111"; has "AFFECTED #12: 12-feat - merge main now: src/x.ts, docs/LOG.md"; hasnt "AFFECTED #19"
 # the event table's merge row, printed line by line so its duties have a trigger (#242, #466)
-wtflag=-Worktree; [ "$kind" = sh ] && wtflag=--worktree
-has "AFTER MERGE #11: cleanup-worker $wtflag .claude/worktrees/11-fix (CORE §8)"; hasnt "the event table (CORE §4) -"
+has "AFTER MERGE #11: cleanup-worker --worktree .claude/worktrees/11-fix (CORE §8)"; hasnt "the event table (CORE §4) -"
 has "merge-queue: 1 merged"; called "pr merge 11 --squash --match-head-commit $H11"; notcalled "--delete-branch"
 called "api -X DELETE repos/"; called "/git/refs/heads/11-fix"; has "deleted the remote branch 11-fix"
 
@@ -152,7 +124,7 @@ fresh "after a merge: the AFTER MERGE lines in order, filled in, the issue from 
 H77=7777777777777777777777777777777777777777 H78=7878787878787878787878787878787878787878
 pr 77 $H77 466-feat; pr 78 $H78 hotfix-x; echo src/x.ts > "$STUB_D/files-77"; echo src/y.ts > "$STUB_D/files-78"; echo pass > "$STUB_D/checks-$H77"; echo pass > "$STUB_D/checks-$H78"
 printf '79\tMERGEABLE\tBEHIND\t79-other\tsrc/x.ts\n' > "$STUB_D/prlist"
-case "$kind" in sh) amw=--worktree amt='--task 466 --pr-json - --append' ;; *) amw=-Worktree amt='-Task 466 -PrJson:- -Append' ;; esac
+amw=--worktree amt='--task 466 --pr-json - --append'
 am77="AFTER MERGE #77: cleanup-worker $amw .claude/worktrees/466-feat (CORE §8)
 AFTER MERGE #77: the run rows of task 466 (branch 466-feat), then runs check, and the journal line (CORE §7)
 AFTER MERGE #77: close issue #466 and move it on the board, by the project's words (PROJECT.md) where it has none
@@ -467,13 +439,16 @@ fresh "the found copy's own id: (#645): a full-branch copy with id: 426-1 - the 
 sed 's/^id: 16/id: 426-1/; s/src\/\* 3/src\/* 100/' coordinator/briefs/16-contract.md > coordinator/briefs/426-1-x-contract.md; sed '/^id:/d; s/src\/\* 3/src\/* 100/' coordinator/briefs/16-contract.md > coordinator/briefs/427-contract.md; qpr 35 "$HS1" 426-1-x; qpr 36 "$HS2" 427-2-y; run land 35 36 --poll 0; code 0; has "AFTER MERGE #36: the run rows of task 427 (branch 427-2-y)"; hasnt "no contract"
 has "AFTER MERGE #35: the run rows of task 426-1 (branch 426-1-x)"; has "AFTER MERGE #35: close issue #426 and"; has "run-stats coordinator/RUNS.tsv $(printf '%s' "$amt" | sed 's/466/426-1/')"
 
-# one coordinator, a second repository (#613): a working copy with no coordinator/ lands with --state <the coordinator's state folder> (.ps1: -State) -
+# one coordinator, a second repository (#613): a working copy with no coordinator/ lands with --state <the coordinator's state folder> -
 # the contract is read from <state>/briefs/, the run log's default is <state>/RUNS.tsv; a --state that is not a folder: exit 1; without it: as before
 git clone -q "$tmp/q.git" "$tmp/q2" 2>/dev/null; cd "$tmp/q2" || exit 1; [ ! -e coordinator ] || { echo "FAIL: the second working copy has a coordinator/"; exit 1; }
 fresh "--state: a repository with no coordinator/, its contract read from the state folder - over its bound, stopped"; qpr 15 "$H15" 15-over
 run land 15 --poll 0 --state "$tmp/q/coordinator"; code 3; hasline "OVER BOUNDS 15 src/* 5/3"; notcalled "pr merge 15"; hasnt "no contract"
 fresh "--state: within its bound it lands; the run log named is the state folder's"; qpr 16 "$H16" 16-fine
 run land 16 --poll 0 --state "$tmp/q/coordinator"; code 0; has "MERGED #16"; hasnt "no contract"; has "/q/coordinator/RUNS.tsv "
+if command -v cygpath >/dev/null 2>&1; then   # Windows (#770): given with backslashes it is named with forward slashes, no trailing one
+  fresh "--state with backslashes"; qpr 16 "$H16" 16-fine; run land 16 --poll 0 --state "$(cygpath -w "$tmp/q/coordinator")\\"; code 0; has "run-stats $(cygpath -m "$tmp/q/coordinator")/RUNS.tsv --task"
+fi
 fresh "--state with --runs: the log given wins"; qpr 16 "$H16" 16-fine; run land 16 --poll 0 --state "$tmp/q/coordinator" --runs "$tmp/q613.tsv"; code 0; has "/q613.tsv "; hasnt "coordinator/RUNS.tsv"
 fresh "no --state there: as before - no contract at coordinator/briefs, not checked, the default log"; qpr 15 "$H15" 15-over
 run land 15 --poll 0; code 0; hasline "BOUNDS #15: no contract at coordinator/briefs/15-contract.md - not checked"; has "MERGED #15"; has "run-stats coordinator/RUNS.tsv "
