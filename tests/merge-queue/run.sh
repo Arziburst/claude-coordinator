@@ -20,7 +20,7 @@
 # two folders above the scripts). Any other OVER, instead of `OVER BOUNDS`: exactly the line `bounds over, not important: <pr> <glob> <added>/<max>`, and if no OVER stops it the PR goes on.
 # Access point (#466): after each MERGED and its AFFECTED lines, in place of the one AFTER MERGE line, exactly these `AFTER MERGE #<pr>: ` lines in this order (the case "after a merge" holds them word by word). <n> is the
 # task id the branch starts with, read as the contract lookup reads it (`466` of `466-feat`, `gps-7` of `gps-7-x`, #645), else the literal `<n>`. Printed only: gh sees no call beyond today's.
-# Access points (#781), land: the default branch is what `git ls-remote --symref origin HEAD` names (no gh call for it); the merged commit: `gh pr view <pr> --json mergeCommit --template "{{.mergeCommit.oid}}"`;
+# Access points (#781), land: the default branch is what `git ls-remote --symref origin HEAD` names (no gh call for it); the merged commit: `gh pr view <pr> --json mergeCommit --template "{{if .mergeCommit}}{{.mergeCommit.oid}}{{end}}"`, still unread after the 5 empty polls: `MAIN #<pr>: ... merge commit not read ...`, the next step, exit 4;
 # its runs: `gh run list --commit <sha> --event push ...` (those words in that order) with the .sh's T_RUNS template; a failed run's jobs: `gh run view <id> --json jobs --template "{{range .jobs}}{{.conclusion}}<TAB>{{.name}}<NL>{{end}}"`.
 # Lines: `MAIN #<pr>: <sha7> green (<n> runs)` | `... RED (run <id>: <job>, <job>; run <id>: <job>)` | `... TIMEOUT ... <id> ...` | `... no push run`; after RED or TIMEOUT the very next line, the next step, holds `classify`, `self-update` and `tag`.
 # --no-wait-main: one line holding `--no-wait-main`. A stacked PR: `MAIN #<pr>: ...skipped...`. --dry-run: one line `[dry-run] ... --event push ...`.
@@ -45,6 +45,7 @@ command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
 #   prlist         `<n>\t<mergeable>\t<mergeStateStatus>\t<branch>\t<file>...` lines
 #   push-runs      (#781) the merged sha's push runs, one poll a line (the last repeats): words `<id>=<status>/<conclusion>[@<another sha>]`, `none`: no run;
 #                  no file: one green run. jobs-<id>: `<conclusion>\t<job name>` lines. The merged sha of PR <n>: `ee<n, 5 digits>000...`
+#   null-merge     (#781) that many mergeCommit reads see a null mergeCommit: the template `{{if .mergeCommit}}{{.mergeCommit.oid}}{{end}}` prints an empty line, any other fails as gh does
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -54,7 +55,11 @@ case "$1 $2" in
   "pr view")
     [ -f "$D/fail-view" ] && { echo "GraphQL: Could not resolve to a PullRequest" >&2; exit 1; }
     case " $a " in *" files "*) cat "$D/files-$3" 2>/dev/null ;;
-      *" mergeCommit "*) printf 'ee%05d%033d\n' "$3" 0 ;;
+      *" mergeCommit "*) k=0; [ ! -f "$D/null-merge" ] || k=$(cat "$D/null-merge.n" 2>/dev/null || cat "$D/null-merge")
+        if [ "$k" -gt 0 ]; then echo $((k - 1)) > "$D/null-merge.n"   # a null mergeCommit, answered as the real gh does
+          case "$a" in *'{{if .mergeCommit}}{{.mergeCommit.oid}}{{end}}'*) echo ;;
+            *) echo 'template: :1:14: executing "" at <.mergeCommit.oid>: nil pointer evaluating interface {}.oid' >&2; exit 1 ;; esac
+        else printf 'ee%05d%033d\n' "$3" 0; fi ;;
       *) if [ -f "$D/lag-$3" ]; then k=$(cat "$D/lag-$3")
            if [ "$k" -gt 0 ]; then echo $((k - 1)) > "$D/lag-$3"; else cp "$D/update-$3" "$D/pr-$3"; rm "$D/lag-$3"; fi; fi
          cat "$D/pr-$3" ;; esac ;;
@@ -436,6 +441,19 @@ run land 11 16 --poll 0; code 0; polls 1; has "MAIN #11: ee00011 green (1 runs)"
 fresh "dry run: the wait printed once, no push run read"
 mp 11 $H11 11-fix; mp 13 $H13 13-x; run land 11 13 --poll 0 --dry-run
 code 3; polls 0; count 1 '^\[dry-run\] .*--event push'
+
+# the mergeCommit can still be null right after the merge; the real gh then fails on a plain template (the stub's null-merge)
+reads() { [ "$(grep -c -- '--json mergeCommit' "$STUB_D/log")" = "$1" ] && ok || { bad "expected $1 mergeCommit reads"; sed 's/^/    log: /' "$STUB_D/log"; }; }
+
+fresh "the merge commit null for two reads: read again, then its run, green"
+mp 11 $H11 11-fix; echo 2 > "$STUB_D/null-merge"
+run land 11 --poll 0; code 0; has "MAIN #11: ee00011 green (1 runs)"; reads 3; polls 1
+
+fresh "the merge commit null through the 5 empty polls: not read, the next step, exit 4, never no push run"
+mp 11 $H11 11-fix; echo 99 > "$STUB_D/null-merge"
+run land 11 --poll 0; code 4; reads 5; polls 0; hasnt "no push run"
+unread="$(printf '%s\n' "$out" | grep -E '^MAIN #11: .*merge commit (was )?not read')"; [ -n "$unread" ] && ok || bad "expected a MAIN line saying the merge commit was not read"
+nextstep "$unread"
 
 # the bounds (#381, the header): a real repository beside the stub - the PR's head is a real commit, the contract a file
 qg() { git -C "$tmp/q" -c user.email=t@t -c user.name=t "$@"; }
