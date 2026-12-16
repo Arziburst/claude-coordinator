@@ -894,7 +894,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   after the last land into the default branch it waits for every push run on the merged commit (any workflow) and prints, before
   the summary, `MAIN #<pr>: <sha7> green (<n> runs)`, `... RED (run <id>: <failed jobs>; ...)` (cancelled is RED), `... TIMEOUT ...`
   (a started run past `--timeout`) or `... no push run` (none within 5 empty polls - CI on pull requests only; information); RED,
-  TIMEOUT or gh failing: a next-step line (CORE §4 *A red check*: classified first, no self-update of the core, no tag moved) and
+  TIMEOUT, the merge commit still not read after those polls (`... merge commit not read`) or gh failing: a next-step line (CORE §4 *A red check*: classified first, no self-update of the core, no tag moved) and
   exit 4 (a PR left as well: 3); nothing re-run or reverted. Several PRs: one wait, after the last; a stacked PR: skipped, one
   line; `--no-wait-main` (`-NoWaitMain`): one line, no wait. A fork's PR deletes no branch on origin (`left the fork's branch`, #392). It calls `gh`, and `git` only to read the folder and origin and to fetch the head check-bounds reads (`--dry-run` fetches too, remote-tracking refs only), and `claude agents --json --all` once after a merge for the sessions line (the task's finished sessions, found as start-worker finds them: those whose run rows are written removed, the rest named below the run rows line: rows first, then `claude rm`; the worker's own is among them, #521): the owner's
   checkout is left as it is, pulled after the merges as before. **The bounds (#381, #387):** run from the project's root, it

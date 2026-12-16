@@ -20,7 +20,7 @@
 # (`gh pr view --json mergeCommit`, read again while empty) and EVERY push run on it (`gh run list --commit <sha> --event push`, any workflow) waited
 # for, then one line before the summary: `MAIN #<pr>: <sha7> green (<n> runs)` (skipped and neutral pass), `... RED (run <id>: <failed jobs>; ...)`
 # (cancelled is RED), `... TIMEOUT ...` (a started run past --timeout) or `... no push run` (none in 5 empty polls, as NO CHECKS: information);
-# RED, TIMEOUT or gh failing: the next line `MAIN #<pr>: next step - ...` (CORE §4 *A red check*: classify first, no self-update, no tag moved),
+# `MAIN #<pr>: merge commit not read ...`: still empty after those polls. RED, TIMEOUT, not read or gh failing: the next line `MAIN #<pr>: next step - ...` (CORE §4 *A red check*: classify first, no self-update, no tag moved),
 # exit 4. Nothing is re-run or reverted. A PR based on another branch (stacked, #229): `MAIN #<pr>: skipped ...`. --no-wait-main, --dry-run: one line each, no wait.
 # The queue never resolves a conflict and never merges a commit it was not given or did
 # not make itself. --shared: a file the project lets every task append to or regenerate (PROJECT.md
@@ -141,14 +141,15 @@ leave() { echo "$2 #$1: $3"; left="${left:+$left, }#$1 ($2)"; }
 mark() { if [ -z "$def" ] || [ "$base" = "$def" ]; then last="$pr"; elif [ "$nowait" = 0 ]; then
   echo "MAIN #$pr: skipped - based on $base, not the default branch $def (stacked, #229): main's run is read after the merge into $def"; fi; }
 gfail() { ml="MAIN #$last: $1 failed ($(printf '%s' "$2" | tr '\r\n' '  ' | cut -c1-200)) - main's run not read: gh run list --commit <its merge commit> --event push"; mrc=4; }
-# wait_main <pr>: ml, the MAIN line of main's push runs on <pr>'s merge commit; mrc 4 on RED, TIMEOUT or gh failing
+# wait_main <pr>: ml, the MAIN line of main's push runs on <pr>'s merge commit; mrc 4 on RED, TIMEOUT, not read or gh failing
 wait_main() { local sha="" x r m j c u red="" empty=0 t0=""
   while :; do
-    if [ -z "$sha" ]; then x="$(gh pr view "$1" --json mergeCommit --template '{{.mergeCommit.oid}}' 2>&1)" || { gfail "gh pr view $1" "$x"; return; }; sha="$(printf '%s' "$x" | tr -d '\r\n ')"; fi
+    if [ -z "$sha" ]; then x="$(gh pr view "$1" --json mergeCommit --template '{{if .mergeCommit}}{{.mergeCommit.oid}}{{end}}' 2>&1)" || { gfail "gh pr view $1" "$x"; return; }; sha="$(printf '%s' "$x" | tr -d '\r\n ')"; fi
     r=""; if [ -n "$sha" ]; then x="$(gh run list --commit "$sha" --event push --limit 50 --json url,headSha,status,conclusion --template "$T_RUNS" 2>&1)" || { gfail "gh run list" "$x"; return; }
       r="$(printf '%s\n' "$x" | tr -d '\r' | awk -v s="$sha" '$2 == s')"; fi
-    m="MAIN #$1: ${sha:0:7}"; [ -n "$sha" ] || m="MAIN #$1: (its merge commit not read)"
-    if [ -z "$r" ]; then empty=$((empty + 1)); [ $empty -lt 5 ] || { ml="$m no push run"; return; }
+    m="MAIN #$1: ${sha:0:7}"
+    if [ -z "$r" ]; then empty=$((empty + 1)); [ $empty -lt 5 ] || { if [ -n "$sha" ]; then ml="$m no push run"; else mrc=4
+          ml="MAIN #$1: merge commit not read - main's run not read: gh run list --commit <its merge commit> --event push"; fi; return; }
     elif printf '%s\n' "$r" | awk '$3 != "completed" { f = 1 } END { exit !f }'; then t0="${t0:-$(date +%s)}"
       [ $(( $(date +%s) - t0 )) -lt $((timeout * 60)) ] || { mrc=4
         ml="$m TIMEOUT - run $(printf '%s\n' "$r" | awk '$3 != "completed" { n = split($1, p, "/"); printf "%s%s", s, p[n]; s = ", " }') not over after $timeout min"; return; }
