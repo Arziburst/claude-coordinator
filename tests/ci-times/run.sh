@@ -42,6 +42,7 @@
 #    start counter, a function) it gets without counting or printing a check twice. Summary of a part, `worker scripts (<kind> part <k>/<n>): <count> checks ...` / `report-issue (<kind> part <k>/<n>): <count> checks, ...`, exit 1 on a failed check. The ordinary `sh` run reads the lists and runs one small real part, n = 10, the part holding the last section, for its summary. `parts`: those counts sum to the whole set's on this OS and shell; a product script broken in a copy of the tree (`ctl` below, its sed read from
 #    the scripts as they are) makes the part holding the check fail, alone. Workflow: exactly 2 macos shards (the owner, 2026-11-03); split into 2 or more: workers' Windows step (Git Bash, #770), each part's line `WK_PART=<k>/<n> bash tests/workers/run.sh sh`; report-issue's Windows step (Git Bash, #764), each part
 #    one command and no other, `RI_PART=<k>/<n> bash tests/report-issue/run.sh sh`. The #need citimes line holds ^tests/workers/ ^tests/report-issue/ (the lists read them).
+# #774: the #need shims line holds ^settings\.example ^scripts/hooks/ ^tests/selftest/hooks/ (check-shims reads them), and still ^tests/check-shims/ and its script list.
 set -u
 [ $# -gt 0 ] || { sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 2; }; kind="$1"; shift; PS=("$@")
 case "$kind" in sh) ;; parts) [ "${PS[*]:-}" = sh ] || { echo "parts needs: sh" >&2; exit 2; } ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
@@ -89,7 +90,12 @@ check_wf() {   # check_wf <workflow>: one line per thing wrong, none when right
       if (pn[RW] + 0 < 2) print "a long step is not split: " RW; else if (count(pt[RW], "bash tests/report-issue/run\\.sh") != 1 || count(pt[RW] "\n", "\n *(run: )?bash tests/report-issue/run\\.sh sh\n") != 1) print "report-issue on Windows: not exactly one command, sh"
       if (cnt["macos"] != 2) print "not 2 macos shards: " cnt["macos"] + 0
       c = split("tests/workers/ tests/report-issue/", f, " "); for (k = 1; k <= c; k++) if (top !~ ("\n#need citimes [^\n]*\\^" f[k])) print "#405: the #need citimes line lacks ^" f[k]
-      for (r in g) { t = g[r] "\n"; if (pn[r] + 0 < 2) print "a long step is not split: " r; else if (index(pt[r] "\n", "\n          " t) == 0 && index(pt[r] "\n", "\n        run: " t) == 0) print "not the command of main: " r }
+      sl = match(top, /\n#need shims [^\n]*/) ? substr(top, RSTART + 1, RLENGTH - 1) : ""; sub(/ +# .*/, "", sl); sl = sl " "
+      c = split("^settings\\.example ^scripts/hooks/ ^tests/selftest/hooks/", f, " "); for (k = 1; k <= c; k++) has(sl, " " f[k] " ", "#774: the #need shims line lacks " f[k])
+      # guard, green on main: what selects the shim step today stays
+      has(sl, " ^tests/check-shims/ ", "#774 guard: the #need shims line lacks ^tests/check-shims/"); s = match(sl, / \^scripts\/\(check-\(core\|contract\|bounds\)\|[^ ]*\)\\\. /) ? substr(sl, RSTART, RLENGTH) : ""; sub(/\)\\\. $/, "|", s)
+      c = split("run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions merge-queue start-worker cleanup-worker", f, " "); for (k = 1; k <= c; k++) has(s, "|" f[k] "|", "#774 guard: the #need shims script list lacks " f[k])
+      for (r in g) { t = g[r] "\n";if (pn[r] + 0 < 2) print "a long step is not split: " r; else if (index(pt[r] "\n", "\n          " t) == 0 && index(pt[r] "\n", "\n        run: " t) == 0) print "not the command of main: " r }
       if (jobs > 20) print "more than 20 jobs of shards: " jobs; if (cnt["macos"] > 5) print "more than 5 macos shards: " cnt["macos"]; if (cnt["windows"] < 4) print "fewer than 4 windows shards: " cnt["windows"] + 0
       c = split("ubuntu macos windows", f, " "); for (i = 1; i <= c; i++) { o = f[i]; list[o] = ""; for (k = 1; k <= cnt[o]; k++) list[o] = list[o] (k > 1 ? ", " : "") o "-" k }
       for (o in list) { x = b["shard-" o] "\n"; a = b["check-" o] "\n"; p = "shard-" o ": no "; q = "check-" o ": no "
