@@ -247,6 +247,12 @@ for b in empty-brief blank-brief; do
 done
 check 1 "start: a brief file that does not exist" -- start --repo "$tmp/repo" --name "#12 worker: Fix" --branch 12-fix --model opus --brief-file "$tmp/nope.md" --safety "$tmp/safety.json" --report-to x --dry-run
 expect_in "nope.md does not exist"
+# a UTF-16 brief (what PowerShell 5.1's > writes) is refused by its BOM, both byte orders, before anything (#774)
+printf '\377\376D\000o\000\n\000' > "$tmp/brief-u16le.md"; printf '\376\377\000D\000o\000\n' > "$tmp/brief-u16be.md"
+for b in brief-u16le brief-u16be; do
+  check 1 "start: a $b" -- start --repo "$tmp/repo" --name "#12 worker: Fix" --branch 12-fix --model opus --brief-file "$tmp/$b.md" --safety "$tmp/safety.json" --report-to x --dry-run
+  expect_in "is UTF-16 (not UTF-8: re-save it as UTF-8)"; expect_no_line '\[dry-run\]'
+done
 check 0 "start: dry run" -- start "${S[@]}" --dry-run
 expect_in "[dry-run]"
 expect_watch "#12 worker: Fix"   # no id exists yet: the session's name
@@ -356,6 +362,16 @@ expect_in "PowerShell shell"
 sed "${gl}s#safety-guard\.#other-tool.#" "$tmp/safety.json" > "$tmp/safety-none.json"
 check 1 "start: no PreToolUse guard" -- start --repo "$tmp/repo" --name "#32 worker: a" --branch 32-a "${W[@]}" --safety "$tmp/safety-none.json"
 expect_in "no PreToolUse safety-guard hook"
+case "$LAST" in *"per line"*) echo "FAIL: the one-line hint for a file with no hook"; fail=1 ;; esac
+tr -d '\r\n' < "$tmp/safety.json" > "$tmp/safety-oneline.json"   # the hook there, on one line with the others (#774)
+: > "$STUB_LOG"
+check 1 "start: a one-line safety JSON" -- start --repo "$tmp/repo" --name "#32 worker: b" --branch 32-b "${W[@]}" --safety "$tmp/safety-oneline.json"
+expect_in "no PreToolUse safety-guard hook"; expect_in "keep one hook entry per line, as the settings examples do"
+nothing_made 32-b
+# a guard, green before the fix too: a UTF-8 brief with a BOM starts, the BOM not in its launch text
+{ printf '\357\273\277'; cat "$tmp/brief.md"; } > "$tmp/brief-bom8.md"
+check 0 "start: a UTF-8 brief with a BOM" -- start --repo "$tmp/repo" --name "#32 worker: c" --branch 32-bom "${W[@]}" --brief-file "$tmp/brief-bom8.md" --safety "$tmp/safety.json"
+LC_ALL=C grep -q "$(printf '\357\273\277')" "$STUB_LOG.arg" && { echo "FAIL: the brief's BOM is in the launch text"; fail=1; }
 mkdir -p "$tmp/silent"; printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/silent/safety-guard.sh"   # every settings example names the .sh (#564)
 sed "s#$core/scripts/hooks/#$mtmp/silent/#g" "$tmp/safety.json" > "$tmp/safety-silent.json"
 check 1 "start: a guard whose self-test prints nothing" -- start --repo "$tmp/repo" --name "#33 worker: a" --branch 33-a "${W[@]}" --safety "$tmp/safety-silent.json"
