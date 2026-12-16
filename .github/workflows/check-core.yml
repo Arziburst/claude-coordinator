@@ -24,6 +24,7 @@ name: check-core
 #need bounds     ^scripts/check-bounds\. ^tests/check-bounds/  # check-bounds on a throwaway repository
 #need shims      ^scripts/(check-(core|contract|bounds)|run-stats|runs|session-tokens|ci-times|cc-formats|retro|session-insights|report-issue|selftest|reset-coordinator|watch-sessions|merge-queue|start-worker|cleanup-worker|resume-session)\. ^tests/check-shims/ ^settings\.example ^scripts/hooks/ ^tests/selftest/hooks/  # the shims (#705): the .sh they run, the shim test (its cases read the settings examples, the hooks and selftest's hook fixtures, #774)
 #need resume     ^scripts/resume-session\. ^scripts/session-tokens\. ^tests/resume-session/  # resume-session against a stub claude (a copy's journal line reads session-tokens)
+#need agentslist ^scripts/(agents-list|start-worker|cleanup-worker|merge-queue|runs|selftest|watch-sessions|resume-session)\. ^tests/agents-list/  # agents-list on fixture listings and a stub claude, and that each reader calls it (#706)
 #need reportissue ^scripts/report-issue\. ^tests/report-issue/  # report-issue against a stub gh
 #need watch      ^scripts/watch-sessions\. ^tests/watch-sessions/  # watch-sessions against a stub claude
 #need ccformats  ^scripts/cc-formats\. ^tests/cc-formats/ ^scripts/selftest\.  # cc-formats against a stub claude (and selftest env's line)
@@ -397,6 +398,12 @@ jobs:
       - name: resume-session against a stub claude (Git Bash)
         if: matrix.shard == 'windows-4' && steps.need.outputs.resume == 'true'
         run: bash tests/resume-session/run.sh sh
+      - name: agents-list on fixture listings and a stub claude (bash)
+        if: (matrix.shard == 'ubuntu-3' || matrix.shard == 'macos-1') && steps.need.outputs.agentslist == 'true'
+        run: bash tests/agents-list/run.sh sh
+      - name: agents-list on fixture listings and a stub claude (Git Bash)
+        if: matrix.shard == 'windows-4' && steps.need.outputs.agentslist == 'true'
+        run: bash tests/agents-list/run.sh sh
       - name: report-issue against a stub gh (bash)
         if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-1') && steps.need.outputs.reportissue == 'true'
         run: bash tests/report-issue/run.sh sh

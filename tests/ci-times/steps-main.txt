@@ -107,3 +107,6 @@ windows bash ci-times - the shards hold every step, ci-times on its fixtures, a 
 ubuntu bash resume-session against a stub claude (bash)
 macos bash resume-session against a stub claude (bash)
 windows bash resume-session against a stub claude (Git Bash)
+ubuntu bash agents-list on fixture listings and a stub claude (bash)
+macos bash agents-list on fixture listings and a stub claude (bash)
+windows bash agents-list on fixture listings and a stub claude (Git Bash)

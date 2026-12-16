@@ -139,3 +139,7 @@ windows	45	selftest - the scripted steps (bash)
 ubuntu	3	resume-session against a stub claude (bash)
 macos	8	resume-session against a stub claude (bash)
 windows	30	resume-session against a stub claude (Git Bash)
+# #706: the agents-list rows are estimates, not yet a median of three.
+ubuntu	3	agents-list on fixture listings and a stub claude (bash)
+macos	8	agents-list on fixture listings and a stub claude (bash)
+windows	30	agents-list on fixture listings and a stub claude (Git Bash)
