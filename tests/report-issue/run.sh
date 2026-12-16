@@ -1,19 +1,16 @@
 #!/usr/bin/env bash
 # Checks of report-issue (#338) against a stub `gh` on PATH (GitHub is never called): the stub answers from
 # the files of a state folder and logs every call. The signature builder (the same error from two machines,
-# one signature; .sh and .ps1 the same line) and filing: FIXED UPSTREAM, REPEAT (a reaction, no comment;
+# one signature) and filing: FIXED UPSTREAM, REPEAT (a reaction, no comment;
 # the reaction already there; --comment-file), CHECK, FILED, --dry-run; every gh call but issue create,
 # issue comment and the reaction POST is read-only.
-#   tests/report-issue/run.sh sh                   # report-issue.sh, with the bash running this file
-#   tests/report-issue/run.sh ps pwsh              # report-issue.ps1 (or: ps powershell)
-# Exit 1 if any check fails.
+#   tests/report-issue/run.sh sh                   # report-issue.sh, with the bash running this file (Git Bash on Windows)
+# Exit 1 if any check fails. report-issue.ps1 is a shim over the .sh (#705): tests/check-shims/run.sh.
 #
 # The access points the script implements as written here:
 #   report-issue.sh signature --source <s> [--step <s>] [--exit <code>] --error <text>
 #   report-issue.sh file --repo <owner/name> --title <t> --body-file <f> --signature <sig> [--keywords <words>]
 #                        [--checked <n,n,...>] [--comment-file <f>] [--regression] [--dry-run]
-#   report-issue.ps1: the mode first, then -Source -Step -Exit -ErrorText (not -Error: $Error is PowerShell's
-#     own) -Repo -Title -BodyFile -Signature -Keywords -Checked <n,n,...> -CommentFile -Regression -DryRun
 #   an open issue holding the signature wins over a closed one (REPEAT, never FIXED UPSTREAM); --regression
 #     with only a closed-as-completed match #N files a new issue (FILED, the title as given) whose body holds
 #     a line `Regression of #N` and still ends with `Signature: <sig>`, nothing written on #N; its dry run
@@ -46,7 +43,7 @@
 #     --source (a core path kept, else an upper-case token) and --step pass the allowlist; the fixed words
 #     add ssl, certificate, connection, forbidden, unauthorized, proxy, publickey, submodule, ...; a printed
 #     title has no bidi (U+202E, U+2066-U+2069), zero-width (U+200B-U+200D) or U+FEFF character and its cut
-#     keeps every whole character that fits; the .sh dry-run REPEAT line = the .ps1's
+#     keeps every whole character that fits; the dry-run REPEAT line names the reaction once
 #   round 8: a word mixing letters and digits (u123456, desktop-7qj3k2l's 7qj3k2l, jsmith1987) is `_`; kept are
 #     versions, hex ids, core paths and names and sha1 sha256 md5 utf8 utf16 base64 x64 x86 arm64 ipv4 ipv6
 #     http2 oauth2; a printed title has no Unicode format character (LRM, RLM, ALM, U+2060, U+00AD, U+180E,
@@ -55,8 +52,8 @@
 #     in part (i - 1) mod n + 1, so a new section lands in one part by itself); the set-up above the first section runs in
 #     every part, the summary names the part. RI_LIST=1: that part's section lines, nothing run.
 set -u
-[ $# -gt 0 ] || { sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 2; }
+kind=sh
 pk=1; pn=1
 case "${RI_PART:-}" in '') ;; [0-9]*/[0-9]*) case "$RI_PART" in *[!0-9/]*|*/*/*) pk=0 ;; *) pk="${RI_PART%/*}"; pn="${RI_PART#*/}" ;; esac ;; *) pk=0 ;; esac
 { [ "$pk" -ge 1 ] && [ "$pn" -ge "$pk" ]; } 2>/dev/null || { echo "RI_PART: expected <k>/<n> with 1 <= k <= n, got ${RI_PART:-}" >&2; exit 2; }
@@ -76,8 +73,6 @@ mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 D="$STUB_D"
-# from gh.ps1: the arguments NUL-separated in a file, as PowerShell had them
-if [ "${1:-}" = --stub-args ]; then f="$2"; set --; while IFS= read -r -d '' x; do set -- "$@" "$x"; done < "$f"; rm -f "$f"; fi
 a="$*"; printf '%s\n' "$a" | tr '\n\t\r' '   ' >> "$D/log"; echo >> "$D/log"
 opt() { local p="" x; for x in "$@"; do [ "$p" = "$O" ] && { printf '%s' "$x"; return; }; p="$x"; done; }
 has() { local x; for x in "${@:2}"; do [ "$x" = "$1" ] && return 0; done; return 1; }
@@ -115,30 +110,10 @@ case "$1 ${2:-}" in
 esac
 exit 0
 EOF
-# PowerShell finds gh.ps1 first; it hands its arguments to the bash stub through a file, so the log holds
-# exactly what PowerShell passed (no second round of native quoting)
-cat > "$tmp/bin/gh.ps1" <<'EOF'
-$f = [IO.Path]::GetTempFileName()
-$t = ''; foreach ($x in $args) { $t += [string]$x + [char]0 }
-[IO.File]::WriteAllText($f, $t, (New-Object Text.UTF8Encoding $false))
-& bash (Join-Path $PSScriptRoot 'gh') --stub-args ($f -replace '\\', '/')
-exit $LASTEXITCODE
-EOF
 chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH"
 
-case "$kind" in
-  sh) ri() { bash "$core/scripts/report-issue.sh" "$@"; } ;;
-  ps) ps="${1:-pwsh}"
-      ri() { local a=() x
-        for x in "$@"; do case "$x" in
-          --source) a+=(-Source) ;; --step) a+=(-Step) ;; --exit) a+=(-Exit) ;; --error) a+=(-ErrorText) ;;
-          --repo) a+=(-Repo) ;; --title) a+=(-Title) ;; --body-file) a+=(-BodyFile) ;; --signature) a+=(-Signature) ;;
-          --keywords) a+=(-Keywords) ;; --checked) a+=(-Checked) ;; --comment-file) a+=(-CommentFile) ;;
-          --regression) a+=(-Regression) ;; --dry-run) a+=(-DryRun) ;; *) a+=("$x") ;; esac; done
-        "$ps" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/report-issue.ps1" "${a[@]}"; } ;;
-  *) echo "unknown kind: $kind" >&2; exit 2 ;;
-esac
+ri() { bash "$core/scripts/report-issue.sh" "$@"; }
 
 pass=0 fail=0
 ok() { pass=$((pass + 1)); }
@@ -172,15 +147,8 @@ printf 'The merge queue stopped.\n\nSteps: land 12 on a behind PR.\n' > "$tmp/bo
 printf 'Also on macOS 15, core 3e15b27.\n' > "$tmp/comment.md"; COMMENT="$(winpath "$tmp/comment.md")"
 file() { run file --repo "$R" --title "merge-queue stops when the update is refused" --body-file "$BODY" --signature "$SIG" "$@"; }
 # shared by the sections below (#405: a part runs this set-up, then its own sections only)
-# sig <args>: run signature; under ps also .sh with the same arguments - the two lines byte for byte
-sig() {
-  run signature "$@"
-  if [ "$kind" = ps ]; then
-    local o="$out" r="$rc" s
-    s="$(bash "$core/scripts/report-issue.sh" signature "$@" 2>&1 | tr -d '\r')"
-    [ "$o" = "$s" ] && ok || bad ".ps1 [$o] .sh [$s]"
-    out="$o"; rc="$r"
-  fi; }
+# sig <args>: run signature
+sig() { run signature "$@"; }
 # same <error A> <error B> <word>...: both errors give one signature, holding none of the words
 same() {
   local a="$1" b="$2" s
@@ -211,11 +179,6 @@ rawfile() {
 clean() {
   LC_ALL=C grep -q '[[:cntrl:]]' "$tmp/raw" && { bad "a control or escape byte in the output"; od -c "$tmp/raw" | sed 's/^/    od: /' | head -n 40; } || ok
   LC_ALL=C grep -q "$(printf '\302[\200-\237]')" "$tmp/raw" && bad "a C1 control character in the output" || ok; }
-# shsame <args>: under ps, .sh prints the same bytes for the same arguments
-shsame() {
-  [ "$kind" = ps ] || return 0
-  local o; o="$(bash "$core/scripts/report-issue.sh" file --repo "$R" --title "merge-queue stops when the update is refused" --body-file "$BODY" --signature "$SIG" "$@" 2>&1 | awk '{ sub(/\r$/, ""); print }')"
-  [ "$o" = "$out" ] && ok || bad ".sh prints otherwise: [$o]"; }
 # a part (#405): its sections and the summary, cut from this file, run in place of the whole; the whole set goes straight on
 [ -z "${RI_PART:-}" ] || { LC_ALL=C awk -v k="$pk" -v n="$pn" '{ sub(/\r$/, "") } /^# --- / { s++; p = ((s - 1) % n == k - 1) } /^echo "report-issue \(/ { p = 1 } s && p' "$0" > "$tmp/part.sh"; . "$tmp/part.sh"; exit; }
 
@@ -238,22 +201,16 @@ long="fatal: $(printf 'the guard refused the command again and again %.0s' 1 2 3
 run signature --source scripts/hooks/safety-guard.sh --step guard --exit 2 --error "$long"; code 0
 [ -n "$out" ] && [ "${#out}" -le 120 ] && ok || bad "a long error: ${#out} characters"
 has "scripts/hooks/safety-guard.sh: guard: exit 2: fatal"
-if [ "$kind" = ps ]; then
-  fresh "signature: .ps1 prints the line .sh prints"
-  sh_sig="$(bash "$core/scripts/report-issue.sh" signature --source "$SA" --step "read the run log" --exit 1 --error "$EA" 2>&1 | tr -d '\r')"
-  [ -n "$s1" ] && [ "$s1" = "$sh_sig" ] && ok || bad ".ps1 [$s1] .sh [$sh_sig]"
-fi
 # #441: a reader that closes early (`grep -q`) under a `tr` still writing: a stub tr holds back its last byte
-if [ "$kind" = sh ]; then rtr="$(command -v tr)"; mkdir -p "$tmp/trbin"; cat > "$tmp/trbin/tr" <<EOF
+rtr="$(command -v tr)"; mkdir -p "$tmp/trbin"; cat > "$tmp/trbin/tr" <<EOF
 #!/bin/bash
 [ "\$1" = A-Z ] || exec "$rtr" "\$@"
 o="\$("$rtr" "\$@"; echo x)"; o="\${o%x}"; n=\${#o}; [ "\$n" -gt 999 ] || { printf %s "\$o"; exit 0; }
 printf %s "\${o:0:n-1}"; sleep 0.3; printf %s "\${o:n-1}"
 EOF
-  chmod +x "$tmp/trbin/tr"; fresh "signature: a pipe's early close leaves no error line and keeps a core path (#441)"
-  PATH="$tmp/trbin:$PATH" run signature --source CORE.md --step s --exit 1 --error "cannot connect now"; code 0
-  [ "$out" = "CORE.md: s: exit 1: cannot connect now" ] && ok || bad "another line than the core path's own"
-fi
+chmod +x "$tmp/trbin/tr"; fresh "signature: a pipe's early close leaves no error line and keeps a core path (#441)"
+PATH="$tmp/trbin:$PATH" run signature --source CORE.md --step s --exit 1 --error "cannot connect now"; code 0
+[ "$out" = "CORE.md: s: exit 1: cannot connect now" ] && ok || bad "another line than the core path's own"
 
 # --- signature, round 3 of #338: quoted paths with spaces, scp remotes, negative exit codes ---
 # (the signature goes to a public issue: a path's tail and the names in it never reach it). Unquoted paths
@@ -587,7 +544,7 @@ code 0; has "FILED #901"; count create 1; count reaction 0; count comment 0; rea
 c="$(tr -d '\r' 2>/dev/null < "$STUB_D/created")"
 printf '%s\n' "$c" | grep -qE '^Regression of #80([^0-9]|$)' && ok || bad "no line Regression of #80 in the body: $(printf '%s\n' "$c" | grep '^Regression' )"
 
-# --- titles from the repository are untrusted data (round 6 of #338): anyone can write them --- (rawfile, clean, shsame: the set-up)
+# --- titles from the repository are untrusted data (round 6 of #338): anyone can write them --- (rawfile, clean: the set-up)
 # quoted <tag>: the line holding <tag> holds it between double quotes
 quoted() { grep -F -- "$1" "$tmp/raw" | grep -qE "\"[^\"]*$1[^\"]*\"" && ok || bad "the title with $1 is not in double quotes"; }
 # cut120 <tag> <char> <n>: the line holding <tag> holds a title of <n> characters and then a run of <char>:
@@ -616,7 +573,6 @@ rawfile --keywords "merge-queue update refused"
 code 4; has "CHECK #31 #32 #33 #34 #35"; count create 0; count reaction 0; count comment 0; readonly_else
 clean; cut120 delta y 6; untrusted_before alpha bravo charlie delta IGNORE
 for x in alpha bravo charlie delta IGNORE; do quoted "$x"; done; has "$IGN"
-shsame --keywords "merge-queue update refused"
 
 # titled <tag>: the title is printed, cleaned, cut, quoted and marked untrusted (round 7: a title left out
 # fails)
@@ -629,12 +585,12 @@ fresh "REPEAT: an exact match's title with escapes, an instruction, 250 characte
 printf '77\tOPEN\t\t%s\n' "$EXT" > "$STUB_D/exact"
 rawfile --keywords "merge-queue update refused"
 code 0; has "REPEAT #77"; count reaction 1; count create 0; count comment 0; readonly_else
-titled; shsame --keywords "merge-queue update refused"
+titled
 fresh "FIXED UPSTREAM: an exact match's title with escapes, an instruction, 250 characters - data like the CHECK titles"
 printf '55\tCLOSED\tCOMPLETED\t%s\n' "$EXT" > "$STUB_D/exact"
 rawfile --keywords "merge-queue update refused"
 code 3; has "FIXED UPSTREAM #55"; count create 0; count reaction 0; count comment 0; readonly_else
-titled; shsame --keywords "merge-queue update refused"
+titled
 
 # --- titles, round 7 of #338: bidi and zero-width characters, the cut keeps whole characters ---
 fresh "CHECK: bidi, zero-width and BOM characters removed; a 100-character Cyrillic title whole; the cut drops only a broken character"
@@ -677,7 +633,6 @@ code 0; has "REPEAT #78"
 for x in $FMT; do
   LC_ALL=C grep -qF "$(printf "$x")" "$tmp/raw" && bad "the character $x is in a printed title" || ok; done
 grep -qxF '#78 ""' "$tmp/raw" && ok || bad "the title line is not: #78 \"\""
-shsame --keywords "merge-queue update refused"
 
 # --- the .sh dry-run REPEAT says what the .ps1 says (round 7 of #338) ---
 fresh "--dry-run REPEAT: one line naming the reaction once, the same in .sh and .ps1"
@@ -685,7 +640,6 @@ printf '77\tOPEN\t\tmerge-queue: the refused update\n' > "$STUB_D/exact"
 rawfile --keywords "merge-queue update refused" --dry-run
 code 0; count reaction 0; count create 0; count comment 0; readonly_else
 [ "$(head -n 1 "$tmp/raw")" = "REPEAT #77 (dry run: would add a +1 reaction)" ] && ok || bad "the dry-run REPEAT line: [$(head -n 1 "$tmp/raw")]"
-shsame --keywords "merge-queue update refused" --dry-run
 
 echo "report-issue ($kind${RI_PART:+ part $pk/$pn}): $((pass + fail)) checks, $([ $fail = 0 ] && echo "all pass" || echo "$fail FAILED")"
 [ $fail = 0 ]

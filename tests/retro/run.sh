@@ -7,15 +7,10 @@
 # local report and public body; the public body without the project's folder name or its kind; a week with too
 # little data, no transcripts, journal or escapes; CRLF and a BOM; an assistant's rows apart (#281); the allowlist self-check failing on an injected
 # path, the folder's name, free text and a foreign label; the proposal check; --new-id; usage errors.
-#   tests/retro/run.sh sh              # scripts/retro.sh, with the bash running this file
-#   tests/retro/run.sh ps pwsh         # scripts/retro.ps1 (or: ps powershell)
-# Exit 1 if any case fails.
+#   tests/retro/run.sh sh              # scripts/retro.sh, with the bash running this file (Git Bash on Windows)
+# Exit 1 if any case fails. retro.ps1 is a shim over the .sh (#705): tests/check-shims/run.sh.
 set -u
-[ $# -gt 0 ] || { sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2; }
-kind="$1"; shift
-[ "$kind" = sh ] || [ "$kind" = ps ] || { sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2; }
-PS=("$@")
-[ "$kind" = sh ] || [ ${#PS[@]} -gt 0 ] || { echo "ps needs the PowerShell command" >&2; exit 2; }
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -r "$tmp"' EXIT
 winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }   # Git Bash -> C:/...
@@ -23,18 +18,7 @@ cfg="$(winpath "$here/claude")"
 
 # runs the script under test; stdout to out, stderr to err, \r removed
 run() {
-  if [ "$kind" = ps ]; then
-    local a=()
-    for x in "$@"; do case "$x" in --week) a+=(-Week) ;; --project) a+=(-Project) ;; --journal) a+=(-Journal) ;;
-      --escapes) a+=(-Escapes) ;; --no-insights) a+=(-NoInsights) ;; --public) a+=(-Public) ;; --id) a+=(-Id) ;;
-      --check-public) a+=(-CheckPublic) ;; --check-proposal) a+=(-CheckProposal) ;; --new-id) a+=(-NewId) ;;
-      --core-report) a+=(-CoreReport) ;; --check-core-report) a+=(-CheckCoreReport) ;; --since) a+=(-Since) ;;
-      --features) a+=(-Features) ;;
-      *) a+=("$x") ;; esac; done
-    CLAUDE_CONFIG_DIR="$cfg" "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$(winpath "$core/scripts/retro.ps1")" ${a[@]+"${a[@]}"} > "$tmp/out.raw" 2> "$tmp/err.raw"
-  else
-    CLAUDE_CONFIG_DIR="$cfg" bash "$core/scripts/retro.sh" "$@" > "$tmp/out.raw" 2> "$tmp/err.raw"
-  fi
+  CLAUDE_CONFIG_DIR="$cfg" bash "$core/scripts/retro.sh" "$@" > "$tmp/out.raw" 2> "$tmp/err.raw"
   rc=$?
   tr -d '\r' < "$tmp/out.raw" > "$tmp/out"; tr -d '\r' < "$tmp/err.raw" > "$tmp/err"
 }
