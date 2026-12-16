@@ -35,6 +35,10 @@
 #   - watch-sessions: -List ... -Once -> the .sh's options of the same words; positionally -List, then -Interval; each
 #     line reaches the caller when the .sh prints it, not at its end.
 #   - reset-coordinator: its arguments as given (no param block: --root, --confirm, --core-from), in the RESET.md form too.
+# #770 (#705 batch 5) adds scripts/merge-queue, start-worker and cleanup-worker, and the same access points:
+#   - start-worker, cleanup-worker: every parameter given -> its .sh option in kebab form (-BriefFile -> --brief-file), nothing for one not given.
+#   - merge-queue: the mode first; -Pr a,b -> the positionals a b, in order; -Shared / -Touches a,b -> one --shared / --touches per item (items trimmed).
+#   - an argument `--x` (the .sh's own form) goes through unchanged, its value after it, beside PowerShell parameters too.
 set -u
 [ $# -eq 1 ] || { sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 2; }
 ps="$1"; here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -260,11 +264,87 @@ i=0; seen=""; while [ $i -lt 250 ]; do grep -q '^first' "$tmp/os" && { seen=1; b
   exit $fail
 ) || fail=1
 n=$((n + 2))   # the two reset cases counted outside the subshell
+# --- #770 batch 5. merge-queue, start-worker, cleanup-worker against stub gh and claude, first on PATH (never the real ones)
+(
+  mkdir -p "$tmp/b5/bin" "$tmp/b5/gh" "$tmp/b5/st/briefs"; export STUB_D="$T/b5/gh" CLAUDE_CONFIG_DIR="$T/b5/cfg" PATH="$tmp/b5/bin:$PATH"
+  cat > "$tmp/b5/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+D="$STUB_D"
+case "$1 $2" in
+  "pr view") case " $* " in *" files "*) cat "$D/files-$3" 2>/dev/null ;; *) cat "$D/pr-$3" ;; esac ;;
+  "pr checks") printf 'c1\t2026-01-01T00:00:00Z\tpass\n' ;;
+  "pr merge") echo merged ;;
+  "pr list") case " $* " in *" --head "*) cat "$D/heads" 2>/dev/null ;; *" --base "*) ;; *) cat "$D/prlist" 2>/dev/null ;; esac ;;
+  api\ *) case "$*" in *behind_by*) echo 0 ;; esac ;;
+esac
+exit 0
+EOF
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "[]"' > "$tmp/b5/bin/claude"; chmod +x "$tmp/b5/bin/gh" "$tmp/b5/bin/claude"
+  if command -v cygpath >/dev/null 2>&1; then for c in gh claude; do printf '& bash (Join-Path $PSScriptRoot '"'"'%s'"'"') @args\nexit $LASTEXITCODE\n' "$c" > "$tmp/b5/bin/$c.ps1"; done
+    # `gh pr list --head` in PowerShell itself: a .ps1's `--jq .[].headRefOid` handed on to bash does not survive
+    sed -i '1i if ($args -contains "--head") { Get-Content "$env:STUB_D/heads"; exit 0 }' "$tmp/b5/bin/gh.ps1"; fi
+  [ "$(command -v gh)" = "$tmp/b5/bin/gh" ] && [ "$(command -v claude)" = "$tmp/b5/bin/claude" ] || { bad "the stubs are not first on PATH: the #770 cases are not run"; exit 1; }
+  R="$T/b5/repo"; git init -q --bare "$tmp/b5/origin.git"; git init -q -b main "$R"; git -C "$R" config core.autocrlf false
+  git -C "$R" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base; git -C "$R" branch 7-a; git -C "$R" branch 8-b
+  git -C "$R" remote add origin "$T/b5/origin.git"; git -C "$R" push -q origin main 7-a 8-b 2>/dev/null
+  h7=a111111111111111111111111111111111111111 h8=b222222222222222222222222222222222222222
+  echo "OPEN false $h7 7-a main false" > "$tmp/b5/gh/pr-7"; echo "OPEN false $h8 8-b main false" > "$tmp/b5/gh/pr-8"; echo "OPEN true $h7 7-a main false" > "$tmp/b5/gh/pr-9"
+  printf '1\tMERGEABLE\tCLEAN\t7-a\ta.txt\tb.txt\tx.txt\tc/1\n2\tMERGEABLE\tCLEAN\t8-b\ta.txt\tb.txt\tx.txt\td.txt\n' > "$tmp/b5/gh/prlist"
+  # merge-queue: status; -Shared and -Touches as comma lists against repeated options; land -Pr (the TOOLKIT command), a PR left
+  wd="$R"
+  same "merge-queue status" 0 merge-queue status -- status
+  same "merge-queue status -Shared a,b -Touches c,d" 0 merge-queue status -Shared a.txt,b.txt -Touches c/,d.txt -- status --shared a.txt --shared b.txt --touches c/ --touches d.txt
+  grep -q '^OVERLAP #1 #2: x\.txt$' "$tmp/o2" && [ "$(grep -c '^TOUCHES ' "$tmp/o2")" = 2 ] || bad "merge-queue status: the fixture does not depend on every list item: $(cat "$tmp/o2")"
+  same "merge-queue land -Pr <pr>@<sha>,<pr>@<sha> -Method" 0 merge-queue land -Pr "7@$h7,8@$h8" -Method squash -Poll 1 -Timeout 1 -- land "7@$h7" "8@$h8" --method squash --poll 1 --timeout 1
+  [ "$(grep -c '^MERGED ' "$tmp/o2")" = 2 ] || bad "merge-queue land: the fixture merges not both PRs: $(head -c 300 "$tmp/o2")"
+  same "merge-queue land -Pr, a draft left" 3 merge-queue land -Pr 9 -DryRun -- land 9 --dry-run
+  # cleanup-worker: a merged branch (a dry run), a dirty one; the .sh's own --options through the .ps1
+  W="$T/b5/repo/.claude/worktrees/12-done"; W2="$T/b5/repo/.claude/worktrees/13-pass"
+  for w in "$W" "$W2"; do git -C "$R" worktree add -q -b "${w##*/}" "$w" main; git -C "$w" push -q -u origin "${w##*/}" 2>/dev/null; done; git -C "$W" rev-parse HEAD > "$tmp/b5/gh/heads"
+  same "cleanup-worker -DryRun -Worktree" 0 cleanup-worker -DryRun -Worktree "$W" -- --worktree "$W" --dry-run
+  same "cleanup-worker --worktree <p> --dry-run through the .ps1" 0 cleanup-worker --worktree "$W2" --dry-run -- --worktree "$W2" --dry-run
+  [ -d "$W2" ] || bad "cleanup-worker --worktree <p> --dry-run through the .ps1: the dry run removed the worktree $W2"
+  same "cleanup-worker, no such worktree" 3 cleanup-worker -Worktree "$T/b5/none" -DryRun -- --worktree "$T/b5/none" --dry-run
+  # start-worker: the contract of CONTRACT.md's example with no tester gate, and one check-contract refuses (dry runs)
+  sed 's/^tests_first: yes.*/tests_first: no - a test/' "$ex" > "$tmp/b5/c.md"; printf 'Do it.\n' > "$tmp/b5/brief.md"; mkdir -p "$R/coordinator/briefs"
+  sed "s#/ABSOLUTE/PATH#$core#g; s#/ABSOLUTE/PROJECT#$R#" "$core/settings.example.json" > "$tmp/b5/safety.json"
+  sa=(-Repo "$R" -Name "#12 worker: Fix" -Branch 12-fix -Model opus -ReportTo "Core lead" -DryRun); sf=(-BriefFile "$T/b5/brief.md" -Safety "$T/b5/safety.json")
+  sb=(--repo "$R" --name "#12 worker: Fix" --branch 12-fix --model opus --report-to "Core lead" --dry-run); sg=(--brief-file "$T/b5/brief.md" --safety "$T/b5/safety.json")
+  same "start-worker -DryRun -Contract" 0 start-worker "${sa[@]}" "${sf[@]}" -Contract "$T/b5/c.md" -- "${sb[@]}" "${sg[@]}" --contract "$T/b5/c.md"
+  same "start-worker -DryRun -Contract, refused" 1 start-worker "${sa[@]}" "${sf[@]}" -Contract "$ef" -- "${sb[@]}" "${sg[@]}" --contract "$ef"
+  # Windows: one backslash-path case per shim, and a `bash` first on PATH that answers nothing, as the WSL launcher (#465)
+  if command -v cygpath >/dev/null 2>&1; then
+    ww="$(cygpath -w "$W")"; bb="$(cygpath -w "$tmp/b5/brief.md")"; bs="$(cygpath -w "$tmp/b5/safety.json")"; bt="$(cygpath -w "$tmp/b5/st")"
+    same "cleanup-worker -Worktree with backslashes" 0 cleanup-worker -Worktree "$ww" -DryRun -- --worktree "$ww" --dry-run
+    same "merge-queue -State with backslashes" 3 merge-queue land -Pr 7 -DryRun -State "$bt" -- land 7 --dry-run --state "$bt"
+    same "start-worker paths with backslashes" 0 start-worker "${sa[@]}" -BriefFile "$bb" -Safety "$bs" -WorktreeRoot "$(cygpath -w "$tmp/b5/wt")" \
+      -- "${sb[@]}" --brief-file "$bb" --safety "$bs" --worktree-root "$(cygpath -w "$tmp/b5/wt")"
+    grep -qF "working copy $T/b5/wt/12-fix," "$tmp/o2" || bad "start-worker --worktree-root with backslashes: the .sh's dry run does not name $T/b5/wt/12-fix with forward slashes: $(grep -F 'working copy' "$tmp/o2" | head -c 300)"
+    mkdir -p "$tmp/b5/wsl"; printf '#!/bin/sh\nexit 1\n' > "$tmp/b5/wsl/bash"; chmod +x "$tmp/b5/wsl/bash"; printf '@exit /b 1\r\n' > "$tmp/b5/wsl/bash.cmd"
+    n=$((n + 1)); PATH="$tmp/b5/wsl:$PATH" shim start-worker "${sa[@]}" "${sf[@]}" -Contract "$T/b5/c.md"
+    { [ "$r1" = 0 ] && grep -q '^\[dry-run\] (cd ' "$tmp/o1c"; } || bad "start-worker, the WSL launcher first on PATH: exit $r1, '$(head -c 300 "$tmp/o1c")$(head -c 200 "$tmp/e1c")'"
+  fi
+  # every parameter by name (stub .sh beside a copy of each shim); positionals in order; the .sh's --options mixed with parameters
+  for x in start-worker cleanup-worker; do cp "$S/$x.ps1" "$tmp/echo/"; cp "$tmp/argv.sh" "$tmp/echo/$x.sh"; done
+  cp "$S/merge-queue.ps1" "$tmp/echo/"   # its stub: the mode first, the PRs in the order given wherever they stand, an option per line
+  printf '%s\n' '#!/usr/bin/env bash' "printf '%s\\n' \"\$@\" | awk 'NR == 1 { print \"mode \" \$0; next } /^--dry-run\$/ { print; next } /^--/ { o = \$0; getline v; print o \" \" v; next } { p = p \" \" \$0 } END { print \"prs\" p }' | LC_ALL=C sort" > "$tmp/echo/merge-queue.sh"
+  argv start-worker "$(printf '%s\n' '--repo r' '--name n m' '--branch b' '--model mo' '--brief-file bf' '--safety s' '--mode acceptEdits' '--base ba' '--launch-from lf' '--report-to rt u' '--worktree-root wr' --dry-run '--effort high' '--contract c' '--tester-commit tc' '--tester-tests tt' '--assistant-dir ad' '--owner-ok the words' '--runs ru' '--go go on' '--state st')" \
+    -Repo r -Name "n m" -Branch b -Model mo -BriefFile bf -Safety s -Mode acceptEdits -Base ba -LaunchFrom lf -ReportTo "rt u" -WorktreeRoot wr -DryRun -Effort high -Contract c -TesterCommit tc -TesterTests tt -AssistantDir ad -OwnerOk "the words" -Runs ru -Go "go on" -State st
+  argv start-worker "$(printf '%s\n' '--repo r' '--name n')" r n
+  argv start-worker "$(printf '%s\n' '--repo r' '--owner-ok the words')" -repo: r --owner-ok "the words"
+  argv merge-queue "$(printf '%s\n' 'mode land' 'prs 7@a1 8' '--method rebase' '--shared a' '--shared b' '--touches c' '--touches d' '--poll 5' '--timeout 6' '--over-bounds-ok 7:the words' '--runs ru' '--state st' --dry-run)" \
+    land -Pr "7@a1, 8" -Method rebase -Shared "a,b" -Touches "c,d" -Poll 5 -Timeout 6 -OverBoundsOk "7:the words" -Runs ru -State st -DryRun
+  argv merge-queue "$(printf '%s\n' 'mode land' 'prs 7' '--over-bounds-ok 7:the words' --dry-run)" land -pr: 7 --over-bounds-ok "7:the words" -DRYRUN
+  argv cleanup-worker "$(printf '%s\n' '--worktree w' '--session s' --dry-run '--task t' '--runs ru' '--state st')" -Worktree w -Session s -DryRun -Task t -Runs ru -State st
+  argv cleanup-worker "$(printf '%s\n' '--worktree w' '--session s')" w s
+  echo "$n $fail" > "$tmp/b5/n"
+) || fail=1
+if [ -f "$tmp/b5/n" ]; then read -r n f5 < "$tmp/b5/n"; [ "$f5" = 0 ] || fail=1; else bad "#770: the section did not reach its end"; fi
 # #758: the #need lines name the scripts their steps call, and the five new shims
 nl() { grep "^#need $1 " "$core/.github/workflows/check-core.yml" | head -n 1 | sed 's/ *# .*//'; }
 for x in mergequeue:check-bounds mergequeue:check-contract mergequeue:runs mergequeue:session-tokens workers:runs workers:session-tokens; do
   n=$((n + 1)); nl "${x%%:*}" | grep -qF -- "^scripts/${x#*:}"'\.' || bad "#need ${x%%:*} lacks ^scripts/${x#*:}\\."; done
-for x in run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions; do n=$((n + 1)); nl shims | grep -qE "[(|]$x[|)]|\^scripts/$x\\\\\." || bad "#need shims names no $x"; done
+for x in run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions merge-queue start-worker cleanup-worker; do n=$((n + 1)); nl shims | grep -qE "[(|]$x[|)]|\^scripts/$x\\\\\." || bad "#need shims names no $x"; done
 # --- no bash findable: exit 2 and one line. Windows: no Git, no bash on PATH (System32 keeps WSL's bash.exe, never taken);
 # elsewhere: a PATH with the PowerShell binary only (a folder of its own when its folder holds a bash)
 case "$(uname -s)" in
@@ -287,8 +367,11 @@ export CLAUDE_CONFIG_DIR="$core/tests/session-insights/claude"
 nobash retro -NewId; nobash session-insights b1; nobash report-issue signature -Source CORE.md -ErrorText x; unset CLAUDE_CONFIG_DIR
 # #767 (a --root that is no folder: whatever runs, nothing is reset)
 nobash selftest hooks -Settings "$gs"; nobash watch-sessions -List "$T/none.txt" -Once; nobash reset-coordinator --root "$T/nowhere" --confirm nope --core-from "$T/nowhere"
+# #770 (a repository and a worktree that do not exist: whatever runs, nothing is started or removed)
+nobash merge-queue status; nobash cleanup-worker -Worktree "$T/nowhere" -DryRun
+nobash start-worker -Repo "$T/nowhere" -Name "#1 worker: x" -Branch 1-x -Model opus -BriefFile "$T/nowhere" -Safety "$T/nowhere" -ReportTo x -DryRun
 # --- thin: at most 60 lines each, naming the .sh beside it in the header
-for name in check-core check-contract check-bounds run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions; do
+for name in check-core check-contract check-bounds run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions merge-queue start-worker cleanup-worker; do
   n=$((n + 1)); f="$core/scripts/$name.ps1"; l="$(wc -l < "$f" | tr -d ' ')"
   [ "$l" -le 60 ] || bad "$name.ps1 has $l lines, at most 60 (a thin shim)"
   head -n 8 "$f" | grep -q "$name\.sh" || bad "$name.ps1's header does not name $name.sh"

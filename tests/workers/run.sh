@@ -2045,5 +2045,20 @@ printf '#!/usr/bin/env bash\necho "safety-guard: mark=${COORD_T613:-unset}"\n' >
 sed -e "s#$core/scripts/hooks/#$mtmp/envg/#g" -e 's#"COORD_PROTECTED_BRANCHES": ""#"COORD_PROTECTED_BRANCHES": "", "COORD_T613": "a b\\\\c"#' "$tmp/safety.json" > "$tmp/safety-env.json"
 check 1 "start: the self-test runs with every key of the file's env" -- start "${RL[@]}" --safety "$tmp/safety-env.json"
 expect_in 'safety-guard: mark=a b\c'; nothing_made 613-a
+# --- what only start-worker.ps1 did on Windows, now start-worker.sh's (#770): an older settings file whose guard hook is safety-guard.ps1, self-tested with PowerShell -File ... -SelfTest; a --worktree-root with backslashes reaches the brief with forward slashes ---
+if [ "$kind" = sh ]; then case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
+  psrun='powershell -NoProfile -ExecutionPolicy Bypass -File'
+  sed -e "s#C:/ABSOLUTE/PATH/scripts/hooks/#$core/scripts/hooks/#g" -e "s#C:/ABSOLUTE/PROJECT#$proot#" -e "s#bash \([^\"]*safety-guard\)\.sh --self-test\"#$psrun \1.ps1 -SelfTest\"#" -e "s#bash \([^\"]*safety-guard\)\.sh\"#$psrun \1.ps1\"#" "$core/settings.example.windows.json" > "$tmp/safety-ps1.json"
+  [ "$(grep -c "$psrun .*safety-guard\.ps1" "$tmp/safety-ps1.json")" = 2 ] || { echo "FAIL: could not write the PowerShell-hook settings"; fail=1; }
+  P1=(--repo "$tmp/repo" --name "#770 worker: a" --branch 770-ps1 "${W[@]}")
+  : > "$STUB_LOG"; check 0 "start: the guard hook is safety-guard.ps1 (an older settings file)" -- start "${P1[@]}" --safety "$tmp/safety-ps1.json" --dry-run; expect_in "[dry-run] (cd "
+  # its self-test decides, run with -SelfTest and the file's env: one that does not answer OK refuses before anything is created
+  mkdir -p "$tmp/ps1bad"; printf '%s\n' 'param([switch]$SelfTest)' 'if ($SelfTest) { "safety-guard: broken, root=$env:COORD_PROTECTED_ROOT" }' > "$tmp/ps1bad/safety-guard.ps1"
+  sed "s#$core/scripts/hooks/#$mtmp/ps1bad/#g" "$tmp/safety-ps1.json" > "$tmp/safety-ps1bad.json"
+  : > "$STUB_LOG"; check 1 "start: a safety-guard.ps1 hook whose self-test fails" -- start "${P1[@]}" --safety "$tmp/safety-ps1bad.json"; expect_in "safety-guard: broken, root=$proot"; nothing_made 770-ps1
+  : > "$STUB_LOG"; check 0 "start: --worktree-root with backslashes" -- start --repo "$tmp/repo" --name "#770 worker: b" --branch 770-bs "${W[@]}" --safety "$tmp/safety.json" --worktree-root "$(cygpath -w "$tmp/wtbs")"
+  grep -qF "path = $mtmp/wtbs/770-bs. " "$STUB_LOG.arg" || { echo "FAIL: the brief does not name the worktree with forward slashes: $(head -n 1 "$STUB_LOG.arg")"; fail=1; }
+  git -C "$tmp/repo" worktree remove "$tmp/wtbs/770-bs" 2>/dev/null ;;
+esac; fi
 echo "worker scripts ($kind${WK_PART:+ part $pk/$pn}): $n checks ($nr agreement-guard starts kept from earlier cases), $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail
