@@ -24,7 +24,7 @@ case "${1:-}" in
     [ ! -e "$D/listfail" ] || { echo "Error: cannot reach the background daemon" >&2; exit 1; }
     case " $* " in *" --all "*) ;; *) cat "$D/live"; exit 0 ;; esac
     if [ -e "$D/resumed" ]; then cat "$D/after"; else cat "$D/before"; fi ;;
-  --bg) pwd -P > "$D/pwd"; : > "$D/resumed"; cat "$D/out"; cat "$D/err" >&2 ;;
+  --bg) pwd -P > "$D/pwd"; : > "$D/resumed"; [ ! -e "$D/hold" ] || { sleep 30 & echo $! > "$D/held"; }; cat "$D/out"; cat "$D/err" >&2 ;;
   stop|rm) [ ! -e "$D/fail-$1" ] || { echo "No job matching '$2'. Run claude agents to list jobs." >&2; exit 1; }; echo "$1 $2" ;;
 esac
 exit 0
@@ -62,8 +62,9 @@ resumed() { [ "$(grep '^--bg|' "$D/calls")" = "--bg|--resume|$SID|$MSG|" ] || ba
 copy() { ex 3; resumed; isline "COPY STOPPED $1"; has start-worker; hasnot "RESUMED "
   [ "$(grep -E '^(stop|rm)\|' "$D/calls")" = "$(printf 'stop|%s|\nrm|%s|' "$1" "$1")" ] || bad "expected claude stop $1, then rm $1: $(grep -E '^(stop|rm)\|' "$D/calls" | tr '\n' ' ')"; }
 # --- resumed: the woke line with --settings; from another folder, the resume runs in --root
-new "resumed, a short id"; wd="$tmp/elsewhere"; run f018818b "$MSG" --root "$R"
+new "resumed, a short id"; : > "$D/hold"; wd="$tmp/elsewhere"; run f018818b "$MSG" --root "$R"
 ex 0; resumed; isline "RESUMED f018818b $NAME"; hasnot "NAME CHANGED"; untouched "stop|rm"
+kill "$(cat "$D/held" 2>/dev/null)" 2>/dev/null || bad "a process claude left running: the script waited for it (#770), or claude was not called"
 want="$(cd "$R" && pwd -P)"; [ "$(cat "$D/pwd" 2>/dev/null)" = "$want" ] || bad "the resume ran in '$(cat "$D/pwd" 2>/dev/null)', not in the project root $want"
 new "resumed, the full id, a worktree cwd, no --root"; list "$D/before" "$(row "$JW" "$NAME")"; run "$SID" "$MSG"
 ex 0; resumed; isline "RESUMED f018818b $NAME"
