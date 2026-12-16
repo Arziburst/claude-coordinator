@@ -22,14 +22,14 @@ name: check-core
 #need workers    ^scripts/start-worker\. ^scripts/cleanup-worker\. ^scripts/check-contract\. ^scripts/merge-queue\. ^scripts/runs\. ^scripts/session-tokens\. ^scripts/hooks/ ^roles/ ^settings\.example ^tests/workers/ ^tests/check-contract/  # start-worker and cleanup-worker: the scripts they run (runs, which reads session-tokens), the guard and its settings examples, the role files, the contract fixtures
 #need mergequeue ^scripts/merge-queue\. ^scripts/check-bounds\. ^scripts/check-contract\. ^scripts/runs\. ^scripts/session-tokens\. ^tests/merge-queue/  # merge-queue against a stub gh (land runs check-bounds and check-contract; runs reads session-tokens, #758)
 #need bounds     ^scripts/check-bounds\. ^tests/check-bounds/  # check-bounds on a throwaway repository
-#need shims      ^scripts/(check-(core|contract|bounds)|run-stats|runs|session-tokens|ci-times|cc-formats|retro|session-insights|report-issue|selftest|reset-coordinator|watch-sessions|merge-queue|start-worker|cleanup-worker)\. ^tests/check-shims/  # the shims (#705): the .sh they run, the shim test
+#need shims      ^scripts/(check-(core|contract|bounds)|run-stats|runs|session-tokens|ci-times|cc-formats|retro|session-insights|report-issue|selftest|reset-coordinator|watch-sessions|merge-queue|start-worker|cleanup-worker)\. ^tests/check-shims/ ^settings\.example ^scripts/hooks/ ^tests/selftest/hooks/  # the shims (#705): the .sh they run, the shim test (its cases read the settings examples, the hooks and selftest's hook fixtures, #774)
 #need reportissue ^scripts/report-issue\. ^tests/report-issue/  # report-issue against a stub gh
 #need watch      ^scripts/watch-sessions\. ^tests/watch-sessions/  # watch-sessions against a stub claude
 #need ccformats  ^scripts/cc-formats\. ^tests/cc-formats/ ^scripts/selftest\.  # cc-formats against a stub claude (and selftest env's line)
 #need runs       ^scripts/runs\. ^scripts/session-tokens\. ^tests/runs/  # runs against fixture transcripts and a stub claude (it reads them through session-tokens)
 #need reset      !pr  # reset-coordinator on scratch projects in a temp folder, against a stub gh and a stub claude
 #need winpwsh    !pr  # pwsh on Windows in a non-hook script set: the gate line before a Windows step's last command, its ps pwsh
-#need macpwsh    !pr  # pwsh on macOS (#657): the shims and selftest's guard settings, /bin/bash first on PATH (#637, #651)
+#need macpwsh    !pr  # pwsh on macOS (#657): check-shims under pwsh (tests/check-shims/run.sh pwsh), /bin/bash first on PATH (#637, #651)
 #need variants   ^scripts/ ^tests/ ^CONTRACT\.md$ \.(sh|ps1)$  # both variants print the same (pwsh on Linux), all but the ones that are one .sh and a shim (#705: check-core, check-contract, check-bounds, run-stats, runs, session-tokens, ci-times, cc-formats, retro, session-insights, report-issue, selftest, reset-coordinator, watch-sessions, merge-queue, start-worker and cleanup-worker): every script, its fixtures, the example contract, every script file check-scripts counts
 #need citimes    ^scripts/ci-times\. ^tests/ci-times ^tests/safety-guard/run\.sh$ ^tests/workers/ ^tests/report-issue/  # the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr, the split sets' parts (it lists and runs them)
 on:
