@@ -184,7 +184,11 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   *Workers*). **The stop and the resume are two calls:** between them `claude agents --json --all` is read until the row
   has no `status` — read again in later turns, or in one `run_in_background` loop, for about two minutes (never a
   foreground sleep); a status that stays means the session is alive: a SendMessage, never a resume, and the owner told
-  if it does not answer. Resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
+  if it does not answer. **Resume through `scripts/resume-session.sh <id> "<message>" [--root <project root>] [--runs <run log>]`**
+  (#787; the `.ps1` shim): it applies the rules below — the row read (removed, or with a `status`: refused, exit 1; another
+  project's: exit 5; a failed listing: exit 4), the flagless resume from the root, the printed line's check (`RESUMED <short>
+  <name>`; a copy or a lost `--settings`: stopped and removed, `COPY STOPPED <short>`, the journal line printed, exit 3) and a
+  changed name (`NAME CHANGED`: the owner types `/rename`). By hand, resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
   untrusted one is refused: "Workspace not trusted"): the same id,
   worktree, name, model, permission mode, settings (the guard) and history — its watch-list line stays
   (the watcher started again if it ended), a subscription is renewed (SendMessage `notify_when_idle`) only
@@ -197,7 +201,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   next round is a fresh worker through start-worker on the same branch. **After any resume the printed line is the
   check:** `note: woke session <id> with its saved options (...)`, with `--settings` named in it for a session started
   with one. `started a copy`, only `backgrounded · <id>`, or, for a session started with `--settings`, a `woke` line
-  without it: stop it at once by the short id it printed, read in its transcript what it did, tell the owner, and never
+  without it: stop it at once by the short id it printed (resume-session stops and removes it), read in its transcript what it did, tell the owner, and never
   resume that one (the copy, or the session that lost its guard) again — its round is a fresh session through start-worker
   (an assistant: coord-assistant's fresh start). The stopped one gets its run row (`runs add`, result `dropped`; refused
   because a copy's transcript repeats the original's history and so its start → no row is forced: its cost goes into the
@@ -355,8 +359,8 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   its brief says. It asks the coordinator by SendMessage only what its folder, the run log and the
   journal do not hold.
 - **Wake after a restart** (of the machine, after a core update or a pause): record its full `sessionId`
-  at the start (the journal line). Listed and idle: a SendMessage. Listed as stopped (`done`): `claude --bg
-  --resume <full sessionId> "<re-read BRIEF.md and NOTES.md, then continue>"` from the project root, the message only,
+  at the start (the journal line). Listed and idle: a SendMessage. Listed as stopped (`done`): `scripts/resume-session.sh
+  <full sessionId> "<re-read BRIEF.md and NOTES.md, then continue>"` from the project root, the message only,
   with the check of its printed line (*Pause and resume*). Settings that must change (the #563
   move): never by a resume; it is removed as an assistant is (spend logged, status file deleted, `claude rm <id>`) and
   started again by **Start** alone, its BRIEF.md and NOTES.md kept. Not listed, or a history so long that a

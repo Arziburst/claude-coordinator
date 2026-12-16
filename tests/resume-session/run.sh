@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# #787: scripts/resume-session.sh against a stub claude (the real one is never called). Exit 1 if any check fails.
+#   tests/resume-session/run.sh sh
+# The stopped and resumed rows, the resume's stdout and its `woke` stderr are as measured (Claude Code 2.1.350,
+# Windows); the copies' outputs are made up (not measured). The .ps1 shim: tests/check-shims/run.sh.
+# The stub ($STUB_D, one folder a case): every call is a line of `calls` (its arguments, each followed by `|`);
+# `agents --json --all` prints `before`, after a resume `after` (without --all: the live decoy row only; `listfail`:
+# exit 1); `--bg` writes its folder to `pwd`, prints `out` and, on stderr, `err`; `stop` / `rm` fail with `fail-<verb>`.
+set -u
+[ "${1:-sh}" = sh ] || { echo "usage: $0 sh" >&2; exit 2; }
+here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+command -v cygpath >/dev/null 2>&1 && win=1 || win=""
+mkdir -p "$tmp/bin" "$tmp/proj/.claude/worktrees/787-resume-probe" "$tmp/elsewhere" "$tmp/cfg/projects/p"
+git init -q "$tmp/proj"
+R="$(cd "$tmp/proj" && pwd -P)"; [ -z "$win" ] || R="$(cygpath -m "$R")"
+# js <path>: as the listing writes a folder - on Windows backslashes, each doubled in JSON
+js() { if [ -n "$win" ]; then cygpath -w "$1" | sed 's/\\/\\\\/g'; else printf '%s' "$1"; fi; }
+cat > "$tmp/bin/claude" <<'EOF'
+#!/usr/bin/env bash
+D="$STUB_D"
+{ printf '%s|' "$@"; echo; } >> "$D/calls"
+case "${1:-}" in
+  agents)
+    [ ! -e "$D/listfail" ] || { echo "Error: cannot reach the background daemon" >&2; exit 1; }
+    case " $* " in *" --all "*) ;; *) cat "$D/live"; exit 0 ;; esac
+    if [ -e "$D/resumed" ]; then cat "$D/after"; else cat "$D/before"; fi ;;
+  --bg) pwd -P > "$D/pwd"; : > "$D/resumed"; [ ! -e "$D/hold" ] || { sleep 30 & echo $! > "$D/held"; }; cat "$D/out"; cat "$D/err" >&2 ;;
+  stop|rm) [ ! -e "$D/fail-$1" ] || { echo "No job matching '$2'. Run claude agents to list jobs." >&2; exit 1; }; echo "$1 $2" ;;
+esac
+exit 0
+EOF
+chmod +x "$tmp/bin/claude"; export PATH="$tmp/bin:$PATH" CLAUDE_CONFIG_DIR="$tmp/cfg"
+[ "$(command -v claude)" = "$tmp/bin/claude" ] || { echo "FAIL: the stub claude is not first on PATH"; exit 1; }
+SID=f018818b-55d3-485a-9d19-5f005265788d; NAME="#787 resume probe"; MSG='Re-read BRIEF.md and "NOTES.md", then continue'
+WOKE="note: woke session f018818b with its saved options (--name, --effort, --permission-mode, --settings, --model)."
+JR="$(js "$R")"; JW="$(js "$R/.claude/worktrees/787-resume-probe")"
+# the original's start, which its run row holds; the task's later row is another session's
+printf '{"type":"assistant","sessionId":"%s","message":{"id":"msg_1","model":"claude-opus-5-5","usage":{"input_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1}},"timestamp":"2026-12-10T09:00:00.000Z"}\n' "$SID" > "$tmp/cfg/projects/p/$SID.jsonl"
+runs="$tmp/RUNS.tsv"
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' date task role kind model effort estimate tokens cost result start \
+  2026-12-10 787 worker ordinary opus high 1 100 0.50 done 2026-12-10T09:00:00Z \
+  2026-12-11 787 verifier ordinary sonnet high 1 100 0.20 approved 2026-12-11T09:00:00Z > "$runs"
+cp "$runs" "$tmp/RUNS.orig"
+DECOY='{"pid": 7, "id": "a1111111", "cwd": "'"$JR"'", "kind": "background", "sessionId": "a1111111-0000-4000-8000-000000000001", "name": "#5 other", "status": "busy", "state": "working"}'
+# row <cwd as JSON> <name> [status]: the probed session's row
+row() { local s=""; [ -z "${3:-}" ] || s=' "status": "'"$3"'",'
+  printf '{\n "id": "f018818b",\n "cwd": "%s",\n "kind": "background",\n "startedAt": 1797451404208,\n "sessionId": "%s",\n "name": "%s",\n%s "state": "done"\n}' "$1" "$SID" "$2" "$s"; }
+list() { if [ -n "${2:-}" ]; then printf '[\n%s,\n%s\n]\n' "$DECOY" "$2"; else printf '[\n%s\n]\n' "$DECOY"; fi > "$1"; }
+printed() { printf 'backgrounded · %s · %s\n  claude agents             list sessions\n  claude attach %s    open in this terminal\n  claude logs %s      show recent output\n  claude stop %s      stop this session\n' "$1" "$NAME" "$1" "$1" "$1" > "$D/out"; }
+n=0; fail=0; bad() { echo "FAIL ($what) $1"; fail=1; }
+new() { what="$1"; n=$((n + 1)); D="$tmp/c$n"; mkdir -p "$D"; : > "$D/calls"; list "$D/live"
+  list "$D/before" "$(row "$JR" "$NAME")"; list "$D/after" "$(row "$JW" "$NAME" idle)"; printed f018818b; printf '%s\n' "$WOKE" > "$D/err"; }
+run() { (cd "${wd:-$R}" && STUB_D="$D" bash "$core/scripts/resume-session.sh" "$@") > "$D/o" 2> "$D/e" < /dev/null; rc=$?; out="$(cat "$D/o" "$D/e" | tr -d '\r')"; wd=""; }
+ex() { [ "$rc" = "$1" ] || bad "exit $rc, expected $1: $(printf '%s' "$out" | head -c 300)"; }
+has() { printf '%s\n' "$out" | grep -qF -- "$1" || bad "no '$1' in: $(printf '%s' "$out" | head -c 300)"; }
+isline() { printf '%s\n' "$out" | grep -qxF -- "$1" || bad "no line '$1' in: $(printf '%s' "$out" | head -c 300)"; }
+hasnot() { ! printf '%s\n' "$out" | grep -qF -- "$1" || bad "'$1' is printed: $(printf '%s' "$out" | head -c 300)"; }
+# untouched [verbs]: no such call was made (default: no resume, stop or rm)
+untouched() { ! grep -qE "^(${1:---bg|stop|rm})\|" "$D/calls" || bad "claude was called: $(grep -v '^agents' "$D/calls" | head -c 300)"; }
+resumed() { [ "$(grep '^--bg|' "$D/calls")" = "--bg|--resume|$SID|$MSG|" ] || bad "the resume call: '$(grep -v '^agents' "$D/calls" | head -c 300)', expected '--bg|--resume|$SID|<the message>|' once"; }
+# copy <short>: the resume, then stop and rm of the printed short id, exit 3
+copy() { ex 3; resumed; isline "COPY STOPPED $1"; has start-worker; hasnot "RESUMED "
+  [ "$(grep -E '^(stop|rm)\|' "$D/calls")" = "$(printf 'stop|%s|\nrm|%s|' "$1" "$1")" ] || bad "expected claude stop $1, then rm $1: $(grep -E '^(stop|rm)\|' "$D/calls" | tr '\n' ' ')"; }
+# --- resumed: the woke line with --settings; from another folder, the resume runs in --root
+new "resumed, a short id"; : > "$D/hold"; wd="$tmp/elsewhere"; run f018818b "$MSG" --root "$R"
+ex 0; resumed; isline "RESUMED f018818b $NAME"; hasnot "NAME CHANGED"; untouched "stop|rm"
+kill "$(cat "$D/held" 2>/dev/null)" 2>/dev/null || bad "a process claude left running: the script waited for it (#770), or claude was not called"
+want="$(cd "$R" && pwd -P)"; [ "$(cat "$D/pwd" 2>/dev/null)" = "$want" ] || bad "the resume ran in '$(cat "$D/pwd" 2>/dev/null)', not in the project root $want"
+new "resumed, the full id, a worktree cwd, no --root"; list "$D/before" "$(row "$JW" "$NAME")"; run "$SID" "$MSG"
+ex 0; resumed; isline "RESUMED f018818b $NAME"
+new "a changed name"; list "$D/after" "$(row "$JW" "Re-read BRIEF.md and continue" idle)"; run f018818b "$MSG" --root "$R"
+ex 0; has "RESUMED f018818b "; untouched "stop|rm"
+isline "NAME CHANGED $NAME -> Re-read BRIEF.md and continue: the owner types /rename $NAME in that session"
+# --- refused: nothing resumed, stopped or removed
+new "a removed session"; list "$D/before"; run f018818b "$MSG" --root "$R"; ex 1; untouched; has start-worker
+new "a row with a status"; list "$D/before" "$(row "$JW" "$NAME" idle)"; run f018818b "$MSG" --root "$R"; ex 1; untouched
+new "a failed listing"; : > "$D/listfail"; run f018818b "$MSG" --root "$R"; ex 4; untouched
+new "another project: a folder whose name begins as the root's"; list "$D/before" "$(row "$(js "$R-2")" "$NAME")"; run f018818b "$MSG" --root "$R"; ex 5; untouched
+new "another project: a C:\\ cwd"; list "$D/before" "$(row 'C:\\dev\\other-project' "$NAME")"; run "$SID" "$MSG" --root "$R"; ex 5; untouched
+# --- a copy, or a lost guard: stopped and removed
+new "started a copy"; printed c0ffee12; echo "note: session f018818b is still running; started a copy as c0ffee12." > "$D/err"
+run f018818b "$MSG" --root "$R" --runs "$runs"; copy c0ffee12
+j="$(printf '%s\n' "$out" | grep -F c0ffee12 | grep -w dropped | sed 's/start-worker//g')"
+{ printf '%s\n' "$j" | grep -w 787 | grep -qw worker && ! printf '%s\n' "$j" | grep -qw verifier; } ||
+  bad "no line with the copy's id, task 787, role worker (the original's row) and dropped: $(printf '%s' "$out" | head -c 400)"
+cmp -s "$runs" "$tmp/RUNS.orig" || bad "the run log was changed"
+new "only backgrounded, no --runs"; printed c0ffee12; : > "$D/err"; run f018818b "$MSG" --root "$R"; copy c0ffee12
+printf '%s\n' "$out" | grep -F c0ffee12 | grep -qw dropped || bad "no line with the copy's id and dropped"
+new "woke without --settings"; echo "${WOKE/ --settings,/}" > "$D/err"; run f018818b "$MSG" --root "$R"; copy f018818b
+for v in stop rm; do
+  new "a copy, claude $v fails"; printed c0ffee12; : > "$D/err"; : > "$D/fail-$v"; run f018818b "$MSG" --root "$R"
+  ex 4; has c0ffee12; grep -qx "$v|c0ffee12|" "$D/calls" || bad "claude $v c0ffee12 was not called"
+done
+echo "resume-session (sh): $n cases, $([ $fail = 0 ] && echo all pass || echo FAILURES)"
+exit $fail
