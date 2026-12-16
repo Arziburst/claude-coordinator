@@ -2,7 +2,7 @@
 # Land approved PRs one at a time, in the order given (CORE §4a): parallel work, serial merging - each PR
 # merges main once, when its turn comes, never after every other merge. The implementation on every OS; merge-queue.ps1 is a thin shim over it.
 #   scripts/merge-queue.sh land <pr>[@<approved sha>]... [--method squash|merge|rebase] [--shared <glob>]...
-#                               [--poll <seconds>] [--timeout <minutes>] [--over-bounds-ok <pr>:<the owner's words>] [--runs <log>] [--state <folder>] [--dry-run]
+#                               [--poll <seconds>] [--timeout <minutes>] [--over-bounds-ok <pr>:<the owner's words>] [--runs <log>] [--state <folder>] [--no-wait-main] [--dry-run]
 # --runs: the run log (as check-contract takes it, #525) the finished sessions are judged by and the AFTER MERGE run-stats line names; default <state>/RUNS.tsv.
 # --state: the coordinator's state folder (#613), default coordinator (the cwd's own): the PR's contract is read from <state>/briefs/ and the run log's default is there,
 #   so a second repository of one coordinator lands with no coordinator/ of its own (start-worker takes the same --state); not a folder, or one holding neither RUNS.tsv nor briefs/ (the project's root in place of its coordinator/, #635): a usage error.
@@ -16,14 +16,20 @@
 # stays for cleanup-worker; a branch other open PRs are based on is kept, #229; a fork's PR deletes nothing there, #392), and every open PR that
 # changes a file the merged one changed is printed
 # as AFFECTED, then the AFTER MERGE lines: the merge row of CORE §4's event table, one thing a line with the PR's values, so its duties have a
-# trigger (#242). The queue never resolves a conflict and never merges a commit it was not given or did
+# trigger (#242). Main's run (#781): after the last land into the default branch (`git ls-remote --symref origin HEAD`), its merge commit
+# (`gh pr view --json mergeCommit`, read again while empty) and EVERY push run on it (`gh run list --commit <sha> --event push`, any workflow) waited
+# for, then one line before the summary: `MAIN #<pr>: <sha7> green (<n> runs)` (skipped and neutral pass), `... RED (run <id>: <failed jobs>; ...)`
+# (cancelled is RED), `... TIMEOUT ...` (a started run past --timeout) or `... no push run` (none in 5 empty polls, as NO CHECKS: information);
+# RED, TIMEOUT or gh failing: the next line `MAIN #<pr>: next step - ...` (CORE §4 *A red check*: classify first, no self-update, no tag moved),
+# exit 4. Nothing is re-run or reverted. A PR based on another branch (stacked, #229): `MAIN #<pr>: skipped ...`. --no-wait-main, --dry-run: one line each, no wait.
+# The queue never resolves a conflict and never merges a commit it was not given or did
 # not make itself. --shared: a file the project lets every task append to or regenerate (PROJECT.md
 # *Shared files*); a glob, `*` crosses folders, `**/` zero or more (#529). status: each open PR's merge state, the CONFLICTING ones
 # (CI does not run on them) and the pairs of open PRs that change the same files outside --shared; with
 # --touches (a task's `touches`: a file, a folder or a glob), the open PRs changing anything under them,
 # as TOUCHES - the conflict foresight before a task (CORE §4a; start-worker runs it).
 # Lines (wrappers read them), each `<TAG> #<pr>: ...`: MERGED, AFFECTED, AFTER MERGE, SKIP, NOT APPROVED,
-# CONFLICT, REVIEW, HEAD MOVED, FAILED, NO CHECKS, TIMEOUT, MERGE FAILED; status: CONFLICTING, OVERLAP,
+# CONFLICT, REVIEW, HEAD MOVED, FAILED, NO CHECKS, TIMEOUT, MERGE FAILED, MAIN; status: CONFLICTING, OVERLAP,
 # TOUCHES.
 # The bounds (#381, #387), land: the contract at <state>/briefs/<head branch, / as ->-contract.md (start-worker saves it there), else by the id its branch starts with (<state>/briefs/<id>-contract.md, the exact name; the id: a prefixed one, `gps-7` of `gps-7-x`, #633; a numeric one the longest first, `426-1` of `426-1-x`, then `426`, #645; the AFTER MERGE lines name it, `gps-7` or the number, else `<n>`),
 # scripts/check-bounds on origin/<base>...<head>. OVER on a bound whose glob matches or holds an important glob (#419; check-contract's list, its --important): `OVER BOUNDS <pr> <glob> <added>/<max>`, left; any other OVER: `bounds over, not important: <pr> <glob> <added>/<max>`, it goes on. Its exit 2: `BOUNDS #<pr>: check-bounds ...`, left,
@@ -31,13 +37,13 @@
 # The folder (#387), land and --dry-run, checked before any PR merges: the cwd is a repository's root whose origin has each open PR's branch (`git ls-remote`; a fork's PR has no branch there, so only the root holds for it), else a usage error naming the folder,
 # exit 1. Origin unreadable: exit 1, a line saying so, never read as a missing branch. A limit: another repository whose origin has a branch of the same name passes. status: no folder check.
 # Exit codes: 0 every PR merged (status: always 0); 1 usage error or gh failed; 3 a PR was left (its line
-# says why; the queue goes on with the next). gh is called, and git only to read the folder and origin and to fetch the head check-bounds reads, and `claude agents` once after a merge for the sessions line.
+# says why; the queue goes on with the next; with a red main too: 3); 4 main's run RED, timed out or unread (never 2: the shim's no-bash code). gh is called, and git only to read the folder and origin and to fetch the head check-bounds reads, and `claude agents` once after a merge for the sessions line.
 set -uo pipefail
 
-usage="usage: land <pr>[@<sha>]... [--method squash|merge|rebase] [--shared <glob>]... [--poll <s>] [--timeout <min>] [--over-bounds-ok <pr>:<words>] [--runs <log>] [--state <folder>] [--dry-run] | status [--shared <glob>]... [--touches <path>]..."
+usage="usage: land <pr>[@<sha>]... [--method squash|merge|rebase] [--shared <glob>]... [--poll <s>] [--timeout <min>] [--over-bounds-ok <pr>:<words>] [--runs <log>] [--state <folder>] [--no-wait-main] [--dry-run] | status [--shared <glob>]... [--touches <path>]..."
 mode="${1:-}"; [ $# -gt 0 ] && shift
 case "$mode" in land|status) ;; *) echo "$usage" >&2; exit 1 ;; esac
-method=squash poll=60 timeout=120 dry=0 prs=() shared=() touches=() ook="" rlog="" sdir=coordinator
+method=squash poll=60 timeout=120 dry=0 prs=() shared=() touches=() ook="" rlog="" sdir=coordinator nowait=0
 need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "missing value for $1; $usage" >&2; exit 1; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -51,6 +57,7 @@ while [ $# -gt 0 ]; do
     --state) need "$@"; sdir="$2"; [ -d "$sdir" ] || { echo "--state: $sdir is not a folder - give the coordinator's state folder (#613); $usage" >&2; exit 1; }
       [ -e "$sdir/RUNS.tsv" ] || [ -d "$sdir/briefs" ] || { echo "--state: $sdir holds neither RUNS.tsv nor briefs/ - not a coordinator's state folder, give <its repository>/coordinator, or make briefs/ in a new one (#635); $usage" >&2; exit 1; }; shift 2 ;;
     --dry-run) dry=1; shift ;;
+    --no-wait-main) nowait=1; shift ;;
     [0-9]*) [ "$mode" = land ] || { echo "status takes no PR; $usage" >&2; exit 1; }; prs+=("$1"); shift ;;
     *) echo "unknown argument: $1; $usage" >&2; exit 1 ;;
   esac
@@ -128,8 +135,33 @@ for item in "${prs[@]}"; do pr="${item%%@*}"; v="$(pr_view "$pr")" || exit 1; re
   [ "$lrc" != 2 ] || { echo "land: folder $here - its origin has no branch $branch of #$pr: land runs from the root of the repository holding the PR's branch; $usage" >&2; exit 1; }
   [ "$lrc" = 0 ] || { echo "land: origin could not be read from folder $here for #$pr's branch $branch: $(printf '%s\n' "$e" | tr -d '\r' | head -n 1)" >&2; exit 1; }
 done; here=""
-merged=0 left=""
+merged=0 left="" last="" ml="" mrc=0 def=""   # main's run (#781, the header): the default branch; unread, every PR counts as based on it
+[ "$nowait" = 1 ] || def="$(git ls-remote --symref origin HEAD 2>/dev/null | tr -d '\r' | sed -n 's|^ref: refs/heads/\(.*\)[[:space:]]HEAD$|\1|p' | head -n 1)"
 leave() { echo "$2 #$1: $3"; left="${left:+$left, }#$1 ($2)"; }
+mark() { if [ -z "$def" ] || [ "$base" = "$def" ]; then last="$pr"; elif [ "$nowait" = 0 ]; then
+  echo "MAIN #$pr: skipped - based on $base, not the default branch $def (stacked, #229): main's run is read after the merge into $def"; fi; }
+gfail() { ml="MAIN #$last: $1 failed ($(printf '%s' "$2" | tr '\r\n' '  ' | cut -c1-200)) - main's run not read: gh run list --commit <its merge commit> --event push"; mrc=4; }
+# wait_main <pr>: ml, the MAIN line of main's push runs on <pr>'s merge commit; mrc 4 on RED, TIMEOUT or gh failing
+wait_main() { local sha="" x r m j c u red="" empty=0 t0=""
+  while :; do
+    if [ -z "$sha" ]; then x="$(gh pr view "$1" --json mergeCommit --template '{{.mergeCommit.oid}}' 2>&1)" || { gfail "gh pr view $1" "$x"; return; }; sha="$(printf '%s' "$x" | tr -d '\r\n ')"; fi
+    r=""; if [ -n "$sha" ]; then x="$(gh run list --commit "$sha" --event push --limit 50 --json url,headSha,status,conclusion --template "$T_RUNS" 2>&1)" || { gfail "gh run list" "$x"; return; }
+      r="$(printf '%s\n' "$x" | tr -d '\r' | awk -v s="$sha" '$2 == s')"; fi
+    m="MAIN #$1: ${sha:0:7}"; [ -n "$sha" ] || m="MAIN #$1: (its merge commit not read)"
+    if [ -z "$r" ]; then empty=$((empty + 1)); [ $empty -lt 5 ] || { ml="$m no push run"; return; }
+    elif printf '%s\n' "$r" | awk '$3 != "completed" { f = 1 } END { exit !f }'; then t0="${t0:-$(date +%s)}"
+      [ $(( $(date +%s) - t0 )) -lt $((timeout * 60)) ] || { mrc=4
+        ml="$m TIMEOUT - run $(printf '%s\n' "$r" | awk '$3 != "completed" { n = split($1, p, "/"); printf "%s%s", s, p[n]; s = ", " }') not over after $timeout min"; return; }
+    else
+      while read -r u _ _ c; do case "$c" in success|skipped|neutral) continue ;; esac; u="${u##*/}"
+        x="$(gh run view "$u" --json jobs --template "{{range .jobs}}{{.conclusion}}$TAB{{.name}}$NL{{end}}" 2>&1)" || { gfail "gh run view $u" "$x"; return; }
+        j="$(printf '%s\n' "$x" | tr -d '\r' | awk -F"$TAB" 'NF >= 2 && $1 !~ /^(success|skipped|neutral)$/ { printf "%s%s", s, $2; s = ", " }')"
+        red="${red:+$red; }run $u: ${j:-$c}"
+      done <<< "$r"
+      if [ -n "$red" ]; then ml="$m RED ($red)"; mrc=4; else ml="$m green ($(printf '%s\n' "$r" | grep -c .) runs)"; fi; return
+    fi
+    sleep "$poll"
+  done; }
 for item in "${prs[@]}"; do
   pr="${item%%@*}" want=""; [ "$item" != "$pr" ] && want="$(printf '%s' "${item#*@}" | tr 'A-F' 'a-f')"
   v="$(pr_view "$pr")" || exit 1; read -r state draft head branch base fork <<< "$v"
@@ -217,7 +249,7 @@ for item in "${prs[@]}"; do
     sleep "$poll"
   done
   [ "$result" = green ] || { leave "$pr" "${result%%|*}" "${result#*|}"; continue; }
-  if [ "$dry" = 1 ]; then echo "[dry-run] gh pr merge $pr --$method --match-head-commit $head"
+  if [ "$dry" = 1 ]; then echo "[dry-run] gh pr merge $pr --$method --match-head-commit $head"; mark
     leave "$pr" SKIP "dry run - green, would merge"; continue; fi
   # no --delete-branch: gh would also delete the local branch and with it the worker's worktree, past
   # cleanup-worker's checks (CORE §8); only the remote branch goes, cleanup-worker removes the rest
@@ -267,6 +299,13 @@ tell each AFFECTED PR's session to merge $base (CORE §4a)
 did a rule or number in the project's own files move? did a core rule or check fail us, the verifier's core_findings too (CORE §10)? an escape (CORE §12)?
 the project's own after-merge duties (PROJECT.md)
 EOF
+  mark
 done
+if [ -z "$last" ]; then :
+elif [ "$nowait" = 1 ]; then echo "MAIN #$last: not waited for (--no-wait-main) - read main's push run on its merge commit before anything else"
+elif [ "$dry" = 1 ]; then echo "[dry-run] after the last merge into ${def:-the default branch} (#$last): gh pr view $last --json mergeCommit, then gh run list --commit <it> --event push until every run is over"
+else wait_main "$last"; echo "$ml"
+  [ "$mrc" = 0 ] || echo "MAIN #$last: next step - classify main's red from its log before anything else (CORE §4 *A red check*); no self-update of the core and no tag moved onto it until it is classified"; fi
 echo "merge-queue: $merged merged${left:+, left: $left}"
 [ -z "$left" ] || exit 3
+exit "$mrc"
