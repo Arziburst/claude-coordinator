@@ -29,10 +29,9 @@
 # --dry-run: `[dry-run] claude rm <id> (<name>)`; the others are `MISSING <id> <name>`; then `task <id>: <n> removed, <m> without a run row`. A live
 # session (a status field, or a state other than done, stopped, failed) and another project's are never touched. Its exit codes: 0, MISSING
 # lines or none; 1 usage; 3 LISTING FAILED or RUNS CHECK FAILED, nothing removed; 4 SESSION KEPT: a claude rm failed, the others still handled.
-# The task row (#784, CORE §7), with --task: the run log has a `task` row of <id> (or <id>.<k>) whose result starts `merged` -> `task row: already
-# written`; else the merged PR (--worktree: the one the check above matched; alone: the one merged PR among the branches the kept briefs name) is read
-# by gh pr view into `run-stats <log> --task <id> --pr-json - --append`: `task row: <the row>` (before `cleaned:`); anything in the way: one line
-# `task row: not written (<why>)`, the exit code and the other lines as without it. --dry-run: `[dry-run] task row: <the command>`.
+# The task row (#784, CORE §7), with --task: a `task` row of <id> (or <id>.<k>) with a result `merged...` in the log -> `task row: already written`; else the
+# merged PR (--worktree: the one the check matched; alone: the one among the branches the kept briefs name) by gh pr view into `run-stats <log> --task <id>
+# --pr-json - --append`: `task row: <the row>`, before `cleaned:`; else one `task row: not written (<why>)`, the exit code as without it; --dry-run: the command.
 set -euo pipefail
 
 session="" wt="" dry=0 task="" rlog="" state="" tbr="" prn="" TB="$(printf '\t')"
@@ -107,8 +106,7 @@ task_sessions() {
   echo "task $task: $nr $([ "$dry" = 1 ] && echo "would be removed" || echo removed), $nm without a run row"; return $rc
 }
 # the task row (#784): the log as --task resolves it; trow_done: it has a merged task row of $task (columns by the header, else CORE 7's order)
-tlog() { case "$rlog" in /*|[A-Za-z]:*) printf '%s' "$rlog" ;; *) printf '%s' "$1/$rlog" ;; esac; }
-tno() { echo "task row: not written ($1)"; }
+tlog() { case "$rlog" in /*|[A-Za-z]:*) printf '%s' "$rlog" ;; *) printf '%s' "$1/$rlog" ;; esac; }; tno() { echo "task row: not written ($1)"; }
 trow_done() { awk -F'\t' -v T="$task" '{ sub(/\r$/, "") } /^#/ || $0 == "" { next }
   !h++ { for (i = 1; i <= NF; i++) { n = $i; gsub(/[^a-z_]/, "", n); c[n] = i }
     ti = ("task" in c) ? c["task"] : 2; ri = ("role" in c) ? c["role"] : 3; si = ("result" in c) ? c["result"] : 10; if ("role" in c) next }
@@ -117,8 +115,7 @@ trow_write() {   # trow_write <PR number> <folder gh runs in>
   local pv out rs; rs="$(dirname "$0")/run-stats.sh"
   [ "$dry" != 1 ] || { echo "[dry-run] task row: gh pr view $1 --json statusCheckRollup,mergedAt,createdAt | bash $rs $tl --task $task --pr-json - --append"; return 0; }
   pv="$(cd "$2" && gh pr view "$1" --json statusCheckRollup,mergedAt,createdAt 2>/dev/null </dev/null)" || { tno "gh pr view $1 failed"; return 0; }
-  out="$(printf '%s\n' "$pv" | bash "$rs" "$tl" --task "$task" --pr-json - --append 2>&1)" ||
-    { tno "run-stats failed: $(printf '%s\n' "$out" | grep -vF "$TB" | head -n 1)"; return 0; }
+  out="$(printf '%s\n' "$pv" | bash "$rs" "$tl" --task "$task" --pr-json - --append 2>&1)" || { tno "run-stats failed: $(printf '%s\n' "$out" | grep -vF "$TB" | head -n 1)"; return 0; }
   echo "task row: $(printf '%s\n' "$out" | grep -F "$TB" | head -n 1)"; }
 trow_alone() {   # --task alone: the one merged PR among the branches the task's kept briefs name
   local b l prs="" n bs; bs="$(printf '%s\n' $tbr | sort -u | paste -sd' ' -)"
