@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Seconds per step per OS of a check-core run (#373; macOS / Linux; Windows: ci-times.ps1 - the same lines and codes).
+# Seconds per step per OS of a check-core run (#373; the implementation on every OS; ci-times.ps1 is a thin shim over it - the same lines and codes).
 #   scripts/ci-times.sh [--baseline <file>] [--jobs <regex>] <run id | file>     the JSON of `gh run view <id> --json jobs`, or a file holding it
 # Lines: `wall <s>` (the latest job's end - the earliest job's start), `total <os> <s>` (the sum of its counted steps), `shard <name> <s>` (#555:
 # a `shard-<os> (<name>)` job's end - its start, by OS, then by appearance; none for a job not finished),

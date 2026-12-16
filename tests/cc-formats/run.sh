@@ -109,6 +109,12 @@ setup; b="$(snap)"; cc
 [ "$rc" = 0 ] && [ "$out" = "cc-formats: PASS claude 2.1.300, 37 fields" ] || bad "all fields present: one PASS line"
 [ "$(cat "$tmp/cfg/coordinator/cc-formats/version" 2>/dev/null)" = 2.1.300 ] || bad "the version recorded at a PASS"
 [ "$(snap)" = "$b" ] || bad "nothing written outside the scratch folder"
+# SIGPIPE ignored, as pwsh starts bash through the shim (#762): on a transcript larger than a pipe's buffer (the fixture
+# inside 2400 filler lines) the same PASS line and exit as with SIGPIPE at default, and nothing on stderr
+pad() { awk -v n="$1" 'BEGIN { s = sprintf("%080d", 0); for (i = 0; i < n; i++) print "{\"type\":\"filler\",\"pad\":\"" s "\"}" }'; }
+setup; { pad 500; cat "$here/transcript.jsonl"; pad 1900; } > "$tmp/cfg/projects/p/s.jsonl"
+cc; d="$rc $out"; out="$(trap '' PIPE; cc; printf '%s %s' "$rc" "$out")"; rc=-
+[ "$d" = "0 cc-formats: PASS claude 2.1.300, 37 fields" ] && [ "$out" = "$d" ] || bad "SIGPIPE ignored, a large transcript: the same PASS line, nothing on stderr"
 # --if-changed: silent on the recorded version; a new one probed (run new: a FAIL keeps the old record), then recorded at its PASS
 cc --if-changed; [ "$rc" = 0 ] && [ -z "$out" ] || bad "--if-changed on the recorded version: nothing"
 echo 2.1.301 > "$STUB_DIR/version"; remove new; cc --if-changed; named new 2.1.301

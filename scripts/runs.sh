@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# A run's row in the run log, and the finished runs that have none (#332; macOS / Linux, no dependencies;
-# Windows: runs.ps1 - the same output and exit codes).
+# A run's row in the run log, and the finished runs that have none (#332; the implementation on every OS, no dependencies;
+# runs.ps1 is a thin shim over it - the same output and exit codes).
 #   scripts/runs.sh add --log <RUNS.tsv> --session <id> --task <n> --role <role> --kind <kind> --model <m>
 #                   --effort <e> --estimate <cost|-> --estimate-time <t|-> --result <word> [--date <YYYY-MM-DD>]
 #   scripts/runs.sh add --log <RUNS.tsv> --in <parent> --tokens <n> --task ... --result <word> [--date ...]

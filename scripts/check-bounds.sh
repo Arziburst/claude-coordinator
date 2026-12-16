@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A contract's bounds against the real diff (#381; macOS / Linux; Windows: check-bounds.ps1 - the same lines and codes).
+# A contract's bounds against the real diff (#381; the implementation on every OS; check-bounds.ps1 is a thin shim over it - the same lines and codes).
 #   scripts/check-bounds.sh <contract> <base>...<head>|<merge>^!      run from inside the repository
 # `<merge>^!` (#738, a merge commit): per file only the lines the merge itself added, in neither parent (all `+` columns of
 # the combined patch). In touches and a bound's glob `[` `]` are literal (#747): an inline list drops only its outer pair

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Check a contract against CONTRACT.md before it is delegated (macOS / Linux, no dependencies;
-# Windows: check-contract.ps1).
+# Check a contract against CONTRACT.md before it is delegated (the implementation on every OS, no dependencies;
+# check-contract.ps1 is a thin shim over it).
 #   scripts/check-contract.sh <contract.md|contract.yaml> ...
 # The contract is the YAML header between `---` lines, or a top-level `contract:` block.
 # ERROR (exit 1) — the contract must not go out:
