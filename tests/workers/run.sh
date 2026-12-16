@@ -104,6 +104,7 @@ sed "s#/ABSOLUTE/PROJECT#$proot#" "$tmp/safety.json" > "$tmp/safety.fill" && mv 
 
 start() { bash "$core/scripts/start-worker.sh" "$@"; }
 cleanup() { bash "$core/scripts/cleanup-worker.sh" "$@"; }
+in_dir() { local d="$1"; shift; (cd "$d" && "$@"); }
 fail=0; n=0
 check() {   # check <expected exit> <description> -- command...
   local want="$1" what="$2" out rc; shift 3
@@ -348,7 +349,6 @@ expect_in "notice: COORD_PROTECTED_ROOT is not set in "
 expect_in "safety-noprot.json: edit tools can reach the working copy (TOOLKIT Safety)"
 
 # --- findings of a tester session (tests/FEATURE-TEST.md, group WORKERS): the PreToolUse guard (wrong path, none, one whose self-test prints nothing, a folder named -selftest), a flag where a value belongs, a stale worktree folder, a relative --worktree-root, an exclude file without a final newline, coordinator/ kept out of git (a dry run, ignored already), an unreachable origin, the role heading the brief ---
-in_dir() { local d="$1"; shift; (cd "$d" && "$@"); }
 # the PreToolUse guard path must exist, not only the self-test's
 gl="$(grep -n 'safety-guard\.' "$tmp/safety.json" | grep -v -e '-SelfTest' -e '--self-test' | head -n 1 | cut -d: -f1)"
 sed "${gl}s#scripts/hooks/#WRONG/hooks/#" "$tmp/safety.json" > "$tmp/safety-wrong.json"
