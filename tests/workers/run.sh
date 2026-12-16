@@ -2005,10 +2005,11 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
   git -C "$tmp/repo" worktree remove "$tmp/wtbs/770-bs" 2>/dev/null
   # a relative --worktree-root reaches the brief as C:/..., the safety file too; a brief saved with a UTF-8 BOM goes without it
   { printf '\357\273\277'; cat "$tmp/brief.md"; } > "$tmp/brief-bom.md"; : > "$STUB_LOG"
-  check 0 "start: a relative --worktree-root, a brief with a BOM" -- start --repo "$tmp/repo" --name "#770 worker: c" --branch 770-rel "${W[@]}" --brief-file "$tmp/brief-bom.md" --safety "$tmp/safety.json" --worktree-root "wtrel$$"
+  mkdir -p "$tmp/rel"   # run from a temp folder: a killed run leaves nothing in the checkout (#774)
+  check 0 "start: a relative --worktree-root, a brief with a BOM" -- in_dir "$tmp/rel" start --repo "$tmp/repo" --name "#770 worker: c" --branch 770-rel "${W[@]}" --brief-file "$tmp/brief-bom.md" --safety "$tmp/safety.json" --worktree-root "wtrel$$"
   { grep -qF "/wtrel$$/770-rel. " "$STUB_LOG.arg" && head -n 1 "$STUB_LOG.arg" | grep -q 'path = [A-Za-z]:/' && grep -qF -- "--settings $mtmp/safety.json " "$STUB_LOG"; } || { echo "FAIL: the worktree or the safety file is not named in the C:/ form: $(head -n 1 "$STUB_LOG.arg")"; fail=1; }
   LC_ALL=C grep -q "$(printf '\357\273\277')" "$STUB_LOG.arg" && { echo "FAIL: the brief's BOM is in the launch text"; fail=1; }
-  git -C "$tmp/repo" worktree remove "$(pwd)/wtrel$$/770-rel" && rmdir "wtrel$$" ;;
+  git -C "$tmp/repo" worktree remove "$tmp/rel/wtrel$$/770-rel" && rmdir "$tmp/rel/wtrel$$" ;;
 esac
 echo "worker scripts ($kind${WK_PART:+ part $pk/$pn}): $n checks ($nr agreement-guard starts kept from earlier cases), $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail

@@ -151,6 +151,9 @@ fi
 # a brief that is missing, or empty / blanks only, would start a worker with no task (#226)
 if [ -n "$brief" ]; then
   [ -f "$brief" ] || { echo "--brief-file: $brief does not exist" >&2; exit 1; }
+  # a UTF-16 brief (what Windows PowerShell 5.1's > writes) would reach the session as a mangled task (#774)
+  case "$(head -c 2 "$brief" | od -An -tx1 | tr -d ' \n')" in fffe|feff)
+    echo "--brief-file: $brief is UTF-16 (not UTF-8: re-save it as UTF-8)" >&2; exit 1 ;; esac
   grep -q '[^[:space:]]' "$brief" || { echo "--brief-file: $brief is empty - a worker with no task would start" >&2; exit 1; }
 fi
 [ -n "$repo" ] && [ -n "$name" ] && { [ -n "$branch" ] || [ -n "$asst" ]; } && [ -n "$model" ] && [ -n "$report" ] && [ -f "$brief" ] && [ -f "$safety" ] || {
@@ -238,7 +241,12 @@ if grep 'safety-guard\.' "$safety" | sed 's/\\"//g' | grep -q '\\'; then
 fi
 # the guard's PreToolUse line (the SessionStart self-test line carries --self-test / -SelfTest)
 n="$(grep -n 'safety-guard\.' "$safety" | grep -v -i -E 'safety-guard\.(sh|ps1).{0,2}[[:space:]]+(-SelfTest|--self-test)' | head -n 1 | cut -d: -f1 || true)"
-[ -n "$n" ] || { echo "safety settings: no PreToolUse safety-guard hook in $safety" >&2; exit 1; }
+if [ -z "$n" ]; then
+  # the self-test filter drops a line that holds the hook beside the self-test one: say so (#774)
+  hint=""; ! grep -i -E 'safety-guard\.(sh|ps1).{0,2}[[:space:]]+(-SelfTest|--self-test)' "$safety" | grep -E 'safety-guard\..*safety-guard\.|PreToolUse' >/dev/null ||
+    hint=" - keep one hook entry per line, as the settings examples do"
+  echo "safety settings: no PreToolUse safety-guard hook in $safety$hint" >&2; exit 1
+fi
 # a PowerShell shell around the hook turns its exit 2 (block) into 1 (a non-blocking error), unless the
 # command passes the code through; the shell field sits in the same hook object, between its braces
 if awk -v n="$n" '{ l[NR] = $0 } END { s = n; while (s > 1 && l[s] !~ /[{]/) s--; e = n; while (e < NR && l[e] !~ /[}]/) e++
