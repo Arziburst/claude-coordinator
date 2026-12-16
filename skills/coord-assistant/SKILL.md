@@ -59,7 +59,7 @@ the settings file reaches it only through a fresh start (below).
 
 **Wake** (after a restart of the machine, a core update or a pause): settings from before #563 move first
 (below), then a fresh start; otherwise listed and idle - a SendMessage; listed
-as stopped (`done`) - `claude --bg --resume <full sessionId> "Re-read BRIEF.md and NOTES.md in full, then continue"`
+as stopped (`done`) - `scripts/resume-session.sh <full sessionId> "Re-read BRIEF.md and NOTES.md in full, then continue"`
 from the project root, no flag but the message (any other starts a copy without its settings, #708), then check the line it
 printed (TOOLKIT *Pause and resume*); not listed (a new machine) or removed (never resumed), or a
 history so long that a resume would cost more than starting over (on the owner's yes: the old session

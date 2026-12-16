@@ -355,7 +355,7 @@ The continuous work:
    report** where one is used. The watcher's findings: `STOPPED <id> <name>` (stopped, failed, or
    done with its process ended, without its report reaching you) → its branch, PR and `claude logs <id>`; one gone `done`
    while it still had work (a lead whose worker's report fell back to you included) is resumed by its
-   full id, with that report if there is one (TOOLKIT *Pause and resume*) — first `claude agents --json
+   full id through `scripts/resume-session.sh`, with that report if there is one (TOOLKIT *Pause and resume*) — first `claude agents --json
    --all`: one that still has a `status` field (its process lives, idle or busy) gets that report or a
    SendMessage instead, never a resume, which would start a copy (#334); `GONE <id or name>` (no
    longer listed) → a name changed (a respawn, a rename) gets its id in the line, a removed session (never resumed: TOOLKIT *Pause and resume*)
@@ -366,7 +366,7 @@ The continuous work:
    keep its line, never message it in a loop, wait for its report; `EMPTY` → nothing to watch;
    `LONG <id> <name> <minutes>` (state `working`, its transcript unchanged for 45 minutes, or its line's own limit) → look at
    what it runs, against its brief's limit; a legitimately long command gets `@<n>` in the watch list; the line stops nothing;
-   `BLOCKED <id> <name>` (state `blocked`, at once, once per stretch; #574) → first its last message in its transcript: it also marks a finished turn that ended with a question (no pending tool call, no prompt; #719) → answer it by SendMessage; only a pending tool call goes on: a shell form a background session can never get approved (a pattern with braces inside quotes) → stop it and resume it with the instruction to do it another way (Read, Grep, its role's git reads), the resume only once its row has no `status` (the wait and its limit: TOOLKIT *Pause and resume*); any other prompt → the owner; never answer or approve the prompt (§1.9);
+   `BLOCKED <id> <name>` (state `blocked`, at once, once per stretch; #574) → first its last message in its transcript: it also marks a finished turn that ended with a question (no pending tool call, no prompt; #719) → answer it by SendMessage; only a pending tool call goes on: a shell form a background session can never get approved (a pattern with braces inside quotes) → stop it and resume it (resume-session) with the instruction to do it another way (Read, Grep, its role's git reads), the resume only once its row has no `status` (the wait and its limit: TOOLKIT *Pause and resume*); any other prompt → the owner; never answer or approve the prompt (§1.9);
    `ERROR <line>` (`claude agents` failed twice in a row) → start it once more; failing again → tell
    the owner and check `ListAgents` while a report is due. **Renamed** (by the owner, or
    after a restart) → tell every running session of this project (§1.17) the new name, one SendMessage each; the roles'
@@ -828,7 +828,7 @@ The coordinator's job, not a lead's or a worker's: only it sees every task, the 
 - Short-window cap → pause workers until the reset: no new starts, and a running worker is told to
   finish its current step, commit and push, report, and go idle; after the reset a one-line SendMessage
   ("continue") resumes it — a session blocked by the limit itself is respawned first (TOOLKIT *Usage*), a
-  stopped one resumed by its full id (TOOLKIT *Pause and resume*). Long-window cap → no new workers, running ones
+  stopped one resumed by its full id through resume-session (TOOLKIT *Pause and resume*). Long-window cap → no new workers, running ones
   finish. Over a cap only with the owner's permission for that occasion.
 - **Time budgets (strict preset, or where `PROJECT.md` asks):** keep tasks near their realistic estimate (the median of
   `budget.time`, §7a); warn before the pessimistic (the top of its range).
