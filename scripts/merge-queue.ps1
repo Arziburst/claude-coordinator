@@ -7,8 +7,8 @@
 #       [-Shared <glob>,...] [-Poll <s>] [-Timeout <min>] [-OverBoundsOk <pr>:<words>] [-Runs <log>] [-State <folder>] [-DryRun]
 #   ... status [-Shared <glob>,...] [-Touches <path or glob>,...]
 # The .sh's own form (land 12@5f3e2a1 --method squash) goes through unchanged, beside parameters too. Its stdout comes back as
-# UTF-8 text lines as they are printed, its stderr as lines on stderr, its exit code as this script's; its stdin is empty;
-# the console encoding is restored. No bash found (WSL's bash.exe is never taken): one line and exit 2.
+# UTF-8 text lines as they are printed, its stderr as lines on stderr, its exit code as this script's; its stdin is empty. In the
+# background run the .sh itself (TOOLKIT *CI*): stopping this shim leaves bash to merge on. No bash found (WSL's is never taken): one line, exit 2.
 [CmdletBinding(PositionalBinding = $false)]
 param([string]$Mode, [string[]]$Pr, [string]$Method, [string[]]$Shared, [string[]]$Touches, [string]$Poll, [string]$Timeout,
   [string]$OverBoundsOk, [string]$Runs, [switch]$DryRun, [string]$State, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
