@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Where a Claude Code session lost money, time, quality or stability (macOS / Linux, no dependencies;
-# Windows: session-insights.ps1). The input of the weekly retro (CORE §7a); reads only, sends nothing.
+# Where a Claude Code session lost money, time, quality or stability (the implementation on every OS, no dependencies;
+# session-insights.ps1 is a thin shim over it). The input of the weekly retro (CORE §7a); reads only, sends nothing.
 #   scripts/session-insights.sh <session-id | id prefix | a subagent's agentId | transcript.jsonl> [--detail]
 #   scripts/session-insights.sh --since <UTC time 2026-10-05T17:00:00Z, or Unix seconds> [--detail]
 #                               [--until <UTC time>] [--skip-tests] [--project <folder>]

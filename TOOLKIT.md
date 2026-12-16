@@ -761,6 +761,7 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   (`tests/safety-guard/shim.sh`). A guard rule is written once, in the `.sh`; check-core refuses a shim that does
   not name `safety-guard.sh` or grows past 80 lines.
 - **Probing the guard by hand:** write each JSON payload to a file first (`printf '%s' '<json>' > <file>`), then pipe the file in: Claude Code's removal check refuses some inline forms (a payload that only echoes `git push` was read as "a shell -c script that runs rm", #589).
+- **A stub folder first on PATH in Git Bash:** `C:/...:$PATH` (the `cygpath -m` form) is not first - the colon splits it; use `/c/...`.
 - **Run a `.ps1` with its full command** on Windows: `powershell -NoProfile -ExecutionPolicy Bypass
   -File <script> …` (or `pwsh` the same way). A bare `.\script.ps1` or `-File` without `-ExecutionPolicy
   Bypass` is refused under the default execution policy — a lead's cost read failed that way. Briefs
@@ -1033,7 +1034,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   and `sandbox|clean` (the core itself: a sandbox at a fixed path, which `clean --keep` resets to its
   first commit and keeps, so the owner trusts its repo once; a full `clean` removes it) — the scripted steps of the self-test
   ([procedures/SELFTEST.md](procedures/SELFTEST.md)); `PASS` / `FAIL` / `SKIP` lines (`probes`: `BLOCKED` too), exit 1 on a FAIL (or a `BLOCKED`). The
-  `.ps1` runs the `.ps1` scripts under every PowerShell on the machine (5.1 and pwsh).
+  `selftest.sh` itself, on Windows, also runs the paired `.ps1` files under each PowerShell (5.1 and pwsh).
 
 ## Usage and limits
 - **Model ladder** (CORE §7): `claude auth status` gives the login method (`authMethod`) and
