@@ -59,7 +59,7 @@ jobs:
 # #657: the throwaway assistant's 5.1 step from windows-4 (median 586 s) to windows-10 (402 s), by main's runs 44069262826,
 # 44016551258 and 44012667570; macOS pwsh on macos-2 (median 406 s, macos-1 428 s), not on a pull request.
 # #770: the PowerShell steps of workers, the assistant's checks and merge-queue gone, their Git Bash steps on every pull request;
-# the two split sets packed anew by tests/ci-times.tsv's seconds (Windows about 330 to 550 s a shard).
+# the two split sets packed anew by tests/ci-times.tsv's seconds (Windows 320 to 690 s a shard in the branch's run 49791409956).
   shard-ubuntu:
     strategy:
       fail-fast: false

@@ -3,7 +3,7 @@
 # pull request's own diff: scripts/ci-times on three main runs, then the new medians here. #657 (the CI audit of 2026-11-17): runs 44069262826 and 44016551258 (14c7159), 44012667570 (5159649); the macOS pwsh step from the branch's one manual run 44088193900 (3e4e2e5), not yet a median of three.
 # #703: the Windows Git Bash steps from the branch's one manual run 45652768430 (8b72773), not yet a median of three.
 # #767: the windows steps of selftest, watch-sessions, reset-coordinator and cc-formats are Git Bash only now (their PowerShell runs gone): estimates from the sets' local Git Bash seconds, not yet a median of three.
-# #770: merge-queue's windows step is Git Bash only now: an estimate, not yet a median of three.
+# #770: merge-queue's windows step (Git Bash only now) and check-shims (the last three shims) from the branch's run 49791409956 (d2c9b01), not yet a median of three.
 ubuntu	5	Set up job
 ubuntu	11	Run actions/checkout@v4
 ubuntu	1	Which heavy steps run (a pull request - by the files it changes; any other run - all)
@@ -100,7 +100,7 @@ windows	22	Post Run actions/checkout@v4
 windows	0	Complete job
 windows	37	check-scripts.sh and .ps1 print the same on Windows (Git Bash, Windows PowerShell 5.1)
 windows	80	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 5/5
-windows	190	merge-queue against a stub gh (Git Bash)
+windows	200	merge-queue against a stub gh (Git Bash)
 windows	111	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 1/5
 windows	45	reset-coordinator on scratch projects (Git Bash)
 windows	19	check-scripts on temporary folders (Git Bash, Windows PowerShell 5.1 and pwsh)
@@ -109,8 +109,8 @@ windows	200	watch-sessions against a stub claude (Git Bash)
 windows	40	cc-formats against a stub claude (bash)
 windows	78	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 4/5
 windows	55	check-bounds on a throwaway repository (Git Bash)
-ubuntu	15	check-shims - the shims over their .sh (PowerShell 7, Linux)
-windows	80	check-shims - the shims over their .sh (Git Bash, Windows PowerShell 5.1 and pwsh)
+ubuntu	76	check-shims - the shims over their .sh (PowerShell 7, Linux)
+windows	398	check-shims - the shims over their .sh (Git Bash, Windows PowerShell 5.1 and pwsh)
 windows	292	runs against fixture transcripts and a stub claude (Git Bash)
 windows	61	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 3/5
 windows	14	safety-guard.ps1, the shim an older settings file names, hands each call to safety-guard.sh (Windows PowerShell 5.1)
