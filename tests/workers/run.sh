@@ -35,6 +35,8 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
 
 # stubs: claude logs its arguments; gh prints $STUB_HEADS (merged PR heads) or fails with $STUB_GH_RC
+# gh for the task row (#784): $STUB_PRS, a file of `<branch> <sha> <n>` lines, answers `pr list --head <branch> --state merged` per branch in place
+# of $STUB_HEADS; a line `<sha> <n>` is cut as the --json fields ask; $STUB_PRVIEW, a file, answers `pr view`; $STUB_PRLIST_RC / $STUB_PRVIEW_RC fail them
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/claude" <<'EOF'
 #!/usr/bin/env bash
@@ -84,7 +86,23 @@ cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 [ -z "${STUB_GH_LOG:-}" ] || echo "$*" >> "$STUB_GH_LOG"
 [ "${STUB_GH_RC:-0}" = 0 ] || { [ -z "${STUB_GH_ERR:-}" ] || echo "$STUB_GH_ERR" >&2; exit "$STUB_GH_RC"; }
-[ -n "${STUB_HEADS:-}" ] && printf '%s\n' "$STUB_HEADS"
+if [ "${1:-} ${2:-}" = "pr view" ] && [ -n "${STUB_PRVIEW:-}" ]; then
+  [ "${STUB_PRVIEW_RC:-0}" = 0 ] || { echo "stub gh: pr view failed" >&2; exit "$STUB_PRVIEW_RC"; }
+  cat "$STUB_PRVIEW"; exit 0
+fi
+out="${STUB_HEADS:-}"
+if [ "${1:-} ${2:-}" = "pr list" ]; then
+  [ "${STUB_PRLIST_RC:-0}" = 0 ] || { echo "stub gh: pr list failed" >&2; exit "$STUB_PRLIST_RC"; }
+  if [ -n "${STUB_PRS:-}" ]; then
+    b=""; prev=""; for a in "$@"; do [ "$prev" != --head ] || b="$a"; prev="$a"; done
+    out=""; case " $* " in *" --state merged "*) out="$(awk -v b="$b" '$1 == b { print $2, $3 }' "$STUB_PRS")" ;; esac
+  fi
+  case " $* " in
+    *" --json headRefOid "*) out="$(printf '%s\n' "$out" | awk '{ print $1 }')" ;;
+    *" --json number "*) out="$(printf '%s\n' "$out" | awk '{ print $NF }')" ;;
+  esac
+fi
+[ -n "$out" ] && printf '%s\n' "$out"
 exit 0
 EOF
 chmod +x "$tmp/bin/claude" "$tmp/bin/gh"
@@ -1973,6 +1991,66 @@ check 0 "#629: --task 621.2 as before" -- t621 --task 621.2 --dry-run; expect_in
 [ "$(printf '%s\n' "$LAST" | grep -c 'c629000[3-6]')" = 0 ] || { echo "FAIL (#629): --task 621.2 named a session of another task"; fail=1; }
 check 0 "#629: --task 621 removes the sub-task's session with a run row" -- t621 --task 621; expect_in "removed c6290001 (#OTHER sub: 1)"; expect_in "MISSING c6290002 #OTHER sub: 2"
 grep -qx "rm c6290001" "$STUB_LOG" && ! grep -q "rm c629000[2-6]" "$STUB_LOG" || { echo "FAIL (#629): not c6290001 alone of the #629 sessions removed:"; sed 's/^/    /' "$STUB_LOG"; fail=1; }
+# --- a merged task's task row (#784): cleanup-worker --task appends it when the task's PR is merged and the run log has none ---
+r784="$tmp/r784"; git init -q -b main "$r784" && g -C "$r784" commit -q --allow-empty -m init; mkdir -p "$tmp/cfg/coordinator/briefs"
+r784c="$(cd "$r784" && { pwd -W 2>/dev/null || pwd -P; })"
+printf '{"statusCheckRollup":[{"__typename":"CheckRun","name":"ci","workflowName":"CI","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-11-08T11:00:00Z","completedAt":"2026-11-08T11:10:00Z"}],"mergedAt":"2026-11-08T12:00:00Z","createdAt":"2026-11-08T10:30:00Z"}\n' > "$tmp/pr784.json"
+log784="$tmp/rl784.tsv"
+row784() { printf '2026-11-08\t%s\t%s\tordinary\topus\tmedium\t1\t1\t0.1\t%s\t2026-11-08T10:0%s:00Z\t20\t10\t\t-\n' "$1" "$2" "$3" "$4" >> "$log784"; }
+base784() {   # base784 <task>: the header, the task's worker and verifier rows, no task row; a copy in $log784.was
+  printf 'date\ttask\trole\tkind\tmodel\teffort\testimate\ttokens\tcost\tresult\tstart\twall\tactive\twait\testimate_time\n' > "$log784"
+  row784 "$1" worker ready 0; row784 "$1" verifier approved 3; cp "$log784" "$log784.was"; }
+same784() { cmp -s "$log784" "$log784.was" || { echo "FAIL (#784 $1): the run log changed:"; diff "$log784.was" "$log784" | sed 's/^/    /'; fail=1; }; }
+added784() {   # added784 <what> <task>: exactly one line more, the old ones kept, a task row of <task> with a merged result, printed as written
+  local new; new="$(tail -n 1 "$log784")"
+  { [ "$(wc -l < "$log784" | tr -d ' ')" = "$(($(wc -l < "$log784.was" | tr -d ' ') + 1))" ] && sed '$d' "$log784" | cmp -s - "$log784.was" &&
+    printf '%s\n' "$new" | awk -F '\t' -v t="$2" '{ exit !($2 == t && $3 == "task" && $10 ~ /^merged/) }'; } ||
+    { echo "FAIL (#784 $1): not exactly one merged task row of $2 appended:"; sed 's/^/    /' "$log784"; fail=1; }
+  case "$LAST" in *"task row: $new"*) ;; *) echo "FAIL (#784 $1): no 'task row: <the row>' line"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1 ;; esac; }
+has784() { case "$LAST" in *"$2"*) ;; *) echo "FAIL (#784 $1): output lacks '$2'"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1 ;; esac; }
+w784() {   # w784 <branch> [option...]: --worktree on a new pushed branch whose merged PR 41 has its head, --task 784
+  mk "$1"; shift; : > "$mtmp/gh784.log"
+  STUB_HEADS="$h 41" STUB_PRVIEW="$tmp/pr784.json" STUB_GH_LOG="$mtmp/gh784.log" check 0 "#784: --worktree ${*:-without --task}" -- cleanup --worktree "$w" "$@"; }
+T784=(--task 784 --runs "$log784")
+base784 784; w784 784-a "${T784[@]}"; added784 "a merged PR, no task row" 784
+printf '%s\n' "$LAST" | awk '/^task row: / { t = NR } /^cleaned: / { c = NR } END { exit !(t && c && t < c) }' || { echo "FAIL (#784): no 'task row:' line before 'cleaned:'"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
+grep -q '^pr view 41 --json statusCheckRollup,mergedAt,createdAt' "$mtmp/gh784.log" || { echo "FAIL (#784): no pr view of PR 41:"; sed 's/^/    /' "$mtmp/gh784.log"; fail=1; }
+# the same log again, now holding the row: nothing written, no pr view
+cp "$log784" "$log784.was"; w784 784-b "${T784[@]}"; has784 "a second run" "task row: already written"; same784 "a second run"
+grep -q '^pr view' "$mtmp/gh784.log" && { echo "FAIL (#784): pr view although the row is written"; fail=1; }
+base784 784; row784 784 task ready 5; cp "$log784" "$log784.was"; w784 784-c "${T784[@]}"; added784 "a ready task row only" 784
+base784 784; row784 784.1 task merged 5; cp "$log784" "$log784.was"; w784 784-d "${T784[@]}"; has784 "a sub-task's row" "task row: already written"; same784 "a sub-task's row"
+base784 784; STUB_PRVIEW_RC=1 w784 784-f "${T784[@]}"; has784 "pr view fails" "task row: not written ("; same784 "pr view fails"; has784 "pr view fails" "cleaned: "
+base784 784; w784 784-g "${T784[@]}" --dry-run; has784 "a dry run" "[dry-run] task row:"; same784 "a dry run"
+base784 784; w784 784-h --runs "$log784"; same784 "without --task"
+case "$LAST" in *"task row"*) echo "FAIL (#784): a task row line without --task"; fail=1 ;; esac
+grep -q '^pr view' "$mtmp/gh784.log" && { echo "FAIL (#784): pr view without --task"; fail=1; }
+# EMPTY: a branch with nothing to lose has no PR
+base784 784; me 784-i; check 0 "#784: an empty branch with --task" -- cleanup --worktree "$w" "${T784[@]}"; has784 "EMPTY" "task row: not written (no merged PR)"; same784 "EMPTY"
+# --task alone: the branches are the worktree folders the task's kept briefs name - both brief forms, 7841-x by two sessions; 9-other is another task's
+s784() { local i="c784000$1" sid="5e578400-0000-4000-8000-00000000000$1"; printf '%s %s done #%s worker: %s\n' "$i" "$sid" "$2" "$1" >> "$STUB_LOG.sessions"; printf '%s\t%s\n' "$i" "$r784c" >> "$STUB_LOG.sessions.cwd"
+  if [ "$4" = enter ]; then printf 'FIRST ACTION, before anything else: use the EnterWorktree tool with path = %s/.claude/worktrees/%s. Work only inside it.\n' "$r784c" "$3"
+  else printf 'YOUR WORKING COPY is %s/.claude/worktrees/%s, a worktree of %s. Work in it by absolute path.\n' "$r784c" "$3" "$r784c"; fi > "$tmp/cfg/coordinator/briefs/$sid.md"; }
+s784 1 7841 7841-x enter; s784 2 7841 7841-x copy; s784 3 7842 7842-x copy; s784 4 7842 7842-y enter; s784 5 7843 7843-x enter; s784 6 9 9-other enter
+printf '7841-x aaa 51\n7842-x bbb 52\n7842-y ccc 53\n9-other ddd 54\n' > "$tmp/prs784"
+t784() { : > "$mtmp/gh784.log"; (cd "$r784c" && STUB_PRS="$tmp/prs784" STUB_PRVIEW="$tmp/pr784.json" STUB_GH_LOG="$mtmp/gh784.log" cleanup "$@" --runs "$log784"); }
+base784 7841; check 0 "#784: --task alone, a dry run" -- t784 --task 7841 --dry-run; has784 "alone, a dry run" "[dry-run] task row:"; same784 "alone, a dry run"
+check 0 "#784: --task alone, one merged PR" -- t784 --task 7841; added784 "alone, one merged PR" 7841
+grep -q '^pr view 51 ' "$mtmp/gh784.log" || { echo "FAIL (#784): alone: no pr view of PR 51:"; sed 's/^/    /' "$mtmp/gh784.log"; fail=1; }
+# the row is there and the sessions removed since: decided before any gh call
+cp "$log784" "$log784.was"; check 0 "#784: --task alone again" -- t784 --task 7841; has784 "alone again" "task row: already written"; same784 "alone again"
+[ -s "$mtmp/gh784.log" ] && { echo "FAIL (#784): gh called although the row is written:"; sed 's/^/    /' "$mtmp/gh784.log"; fail=1; }
+base784 7842; check 0 "#784: --task alone, two merged PRs" -- t784 --task 7842; has784 "two merged PRs" "task row: not written ("; has784 "two merged PRs" "run-stats --task 7842 --pr-json"; same784 "two merged PRs"
+base784 7843; check 0 "#784: --task alone, no merged PR" -- t784 --task 7843; has784 "no merged PR" "task row: not written ("; has784 "no merged PR" "run-stats --task 7843 --pr-json"; same784 "no merged PR"
+# failures keep the exit code (0, the task's sessions have their rows) and the log; a run removes the sessions, so they are listed again before each
+again784() { s784 1 7841 7841-x enter; s784 2 7841 7841-x copy; base784 7841; }
+called784() { grep -q "^$2" "$mtmp/gh784.log" || { echo "FAIL (#784 $1): no '$2' call"; fail=1; }; }
+again784; STUB_PRLIST_RC=1 check 0 "#784: --task alone, pr list fails" -- t784 --task 7841; has784 "alone, pr list fails" "task row: not written ("; same784 "alone, pr list fails"; called784 "alone, pr list fails" "pr list --head 7841-x"
+again784; STUB_PRVIEW_RC=1 check 0 "#784: --task alone, pr view fails" -- t784 --task 7841; has784 "alone, pr view fails" "task row: not written ("; same784 "alone, pr view fails"; called784 "alone, pr view fails" "pr view 51 "
+printf '{"statusCheckRollup":[{"__typename":"CheckRun","name":"ci","status":"COMPLETED","conclusion":"FAILURE"}],"mergedAt":"2026-11-08T12:00:00Z"}\n' > "$tmp/pr784-red.json"
+r784red() { : > "$mtmp/gh784.log"; (cd "$r784c" && STUB_PRS="$tmp/prs784" STUB_PRVIEW="$tmp/pr784-red.json" STUB_GH_LOG="$mtmp/gh784.log" cleanup --task 7841 --runs "$log784"); }
+again784; check 0 "#784: --task alone, run-stats refuses (a red check)" -- r784red; has784 "run-stats fails" "task row: not written ("; same784 "run-stats fails"; called784 "run-stats fails" "pr view 51 "
+
 # --- the guard's self-test sees the safety file's env (#613): a root list with an entry that protects nothing is refused before any worktree, the entry named; a sound list starts as before; every key of the env block reaches it ---
 : > "$STUB_LOG"; mkdir -p "$tmp/repo-b" "$tmp/envg"; rl="$proot|$mtmp/repo-b"; RL=(--repo "$tmp/repo" --name "#613 worker: a" --branch 613-a "${W[@]}")
 sed "s#\"COORD_PROTECTED_ROOT\": \"[^\"]*\"#\"COORD_PROTECTED_ROOT\": \"$rl\"#" "$tmp/safety.json" > "$tmp/safety-list.json"
