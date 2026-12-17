@@ -867,3 +867,30 @@ block	edit:work	@TMP@/elsewhere/a.txt	@TMP@/gone
 block	edit:work	@TMP@/elsewhere/a.txt	src
 allow	work	git status	@PROJECT@|@TMP@/gone
 block	work	git push origin main	@PROJECT@|@TMP@/gone
+# --- a heredoc with an unquoted delimiter, not fed to a shell (#786): bash runs each $(...) and backtick command of its
+# body, inside quotes too, before the program reads it; the rest of the body is data ---
+block	work	python3 - <<EOF\nx = $(git checkout -- x)\nEOF
+block	work	python3 - <<EOF\nx = `git push origin main`\nEOF
+block	work	python3 - <<EOF\nprint('$(git push origin main)')\nEOF
+block	work	python3 - <<-EOF\n\tprint("$(git worktree remove --force .claude/worktrees/12-fix)")\n\tEOF
+block	work	node <<EOF\nconsole.log("`git clean -fdx`")\nEOF
+block	work	perl <<EOF\nprint q($(git reset --hard));\nEOF
+block	work	cat <<EOF > notes.md\nIt doesn't matter: $(git reset --hard)\nEOF
+block	work	cat <<EOF\n$(date), $((1+2)), then $(git clean -fdx)\nEOF
+block	work	git commit -m "$(cat <<EOF\nFix it; don't push to main\n\n`git push origin main` is not ours\nEOF\n)"
+block	work	git commit -F - <<EOF\nDrop `git checkout -- x`\nEOF
+block	work	gh pr create --title x --body-file - <<EOF\nNo more $(git push origin main)\nEOF
+# the quoted flag is each heredoc's own
+block	work	cat <<'EOF'\nplain\nEOF\ncat <<EOF\n$(git push origin main)\nEOF
+# a shell's body stays commands, with an unquoted delimiter too
+block	work	bash <<EOF\ngit push origin main\nEOF
+# ... and what stays data: a delimiter with any quoted character, plain text, variables, arithmetic, a harmless command
+allow	work	python3 - <<'EOF'\nprint('$(git push origin main)')\nEOF
+allow	work	cat <<"EOF"\nDrop `git checkout -- x`\nEOF
+allow	work	cat <<\EOF\n$(git reset --hard)\nEOF
+allow	work	cat <<E"O"F\n$(git clean -fdx)\nEOF
+allow	work	python3 - <<EOF\nprint("git push origin main")\nEOF
+allow	work	cat <<EOF\ngit reset --hard is not ours, don't run it\nEOF
+allow	work	cat <<EOF\n$VAR ${VAR} $((1+2))\ngit push origin main\nEOF
+allow	work	cat <<EOF\n$(date) `date`\ngit push origin main\nEOF
+allow	work	git commit -m "$(cat <<EOF\nFix $(git rev-parse --short HEAD); don't push to main\n\ngit push origin main is not ours\nEOF\n)"
