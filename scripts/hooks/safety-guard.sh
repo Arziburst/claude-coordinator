@@ -543,9 +543,13 @@ fi
 # a message to another session (CORE §1.17): its address looked up in the listing
 [ "$tool" = SendMessage ] && session_check "a message to" "$to" send
 # Line continuations: backslash-newline (bash) and backtick-newline (PowerShell) join the lines.
-cmd="${cmd//$cr$nl/$nl}"; cmd="${cmd//\\$nl/}"; cmd="${cmd//\`$nl/ }"
+cmd="${cmd//$cr$nl/$nl}"; cmd="${cmd//\\$nl/}"; raw="$cmd"; cmd="${cmd//\`$nl/ }"
+# In a Bash command a backtick at a line's end mostly closes a `...`: the splitter reads raw and tells the two apart;
+# the project patterns read both forms (#786).
+[ "$tool" = PowerShell ] && raw="$cmd"
 # Comment lines (a "#" at the start of a line) do not count for the project patterns.
-lines=$(printf '%s\n' "$cmd" | grep -Ev '^[[:space:]]*#')
+both="$cmd"; [ "$raw" = "$cmd" ] || both="$cmd$nl$raw"
+lines=$(printf '%s\n' "$both" | grep -Ev '^[[:space:]]*#')
 [ -z "$lines" ] && exit 0
 
 block() {
@@ -575,7 +579,8 @@ has() { printf '%s' "$lines" | grep -Eiq -- "$1"; }
 # Quote-aware: separators (newline ; | & && || ( ) and { } around words) inside quotes do not split,
 # quotes are removed.
 # $(...) and `...` leave a "$SUBST" marker in the word and become commands of their own; so do the
-# inner command of bash -c / pwsh -Command and a heredoc fed to a shell (other heredoc bodies are data).
+# inner command of bash -c / pwsh -Command and a heredoc fed to a shell. Another heredoc's body is data, but for
+# the $(...) and `...` in it when its delimiter is unquoted: bash runs those before the program reads it (#786).
 # An unbalanced quote makes the whole command split again with quotes ignored (stricter, never looser).
 SCAN_AWK='
 function wrapper(t) { return t ~ /^([{}!]|then|do|else|elif|if|while|until|time|nohup|command|exec|builtin|noglob)$/ }
@@ -634,12 +639,13 @@ function closet(s, j,    n, c) {
   }
   return n + 1
 }
-# heredoc word after "<<": sets HDJ (its last index) and HDDASH; returns the delimiter
+# heredoc word after "<<": sets HDJ (its last index), HDDASH and HDQ (a character of it is quoted: the body is
+# not expanded); returns the delimiter
 function hdword(s, j,    n, c, w) {
-  n = length(s); HDDASH = 0; w = ""
+  n = length(s); HDDASH = 0; HDQ = 0; w = ""
   if (substr(s, j, 1) == "-") { HDDASH = 1; j++ }
   while (j <= n && (substr(s, j, 1) == " " || substr(s, j, 1) == "\t")) j++
-  for (; j <= n; j++) { c = substr(s, j, 1); if (c ~ /[ \t\r\n;|&()<>]/) break; if (c != "\047" && c != "\"" && c != "\\") w = w c }
+  for (; j <= n; j++) { c = substr(s, j, 1); if (c ~ /[ \t\r\n;|&()<>]/) break; if (c == "\047" || c == "\"" || c == "\\") HDQ = 1; else w = w c }
   HDJ = j - 1; return w
 }
 # heredoc body from j up to the delimiter line: sets HDBODY; returns the index of that line s newline
@@ -849,7 +855,19 @@ function seg(toks, nt, depth, qm, pp, bx, qw,    j, t, line, k, m, inner, lt, li
   inner = toks[k + 1]; for (m = k + 2; m <= nt; m++) inner = inner " " toks[m]
   scan(inner, depth + 1, qm, base(toks[j]) !~ /^(pwsh|powershell)$/)
 }
-function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, hdd, hdsh, hbx, body, bd, bm, bk, pp, e, qw, ib) {
+# hdsubst(s, ...): the body of a heredoc with an unquoted delimiter, not fed to a shell (#786): each $(...) and `...`
+# of it is a command, quotes around it or not; the rest is data. An escaped backtick is text, an escaped $( is
+# still judged (stricter: a shell that reads the body later runs it).
+function hdsubst(s, depth, qm, bx,    n, i, c, d, k) {
+  n = length(s)
+  for (i = 1; i <= n; i++) {
+    i += runto(s, i, "", "[$`\\\\]"); c = substr(s, i, 1); d = substr(s, i + 1, 1)
+    if (c == "\\" && d != "$") i++
+    else if (c == "$" && d == "(") { k = closep(s, i + 2); scan(substr(s, i + 2, k - i - 2), depth + 1, qm, bx); i = k }
+    else if (c == "`") { k = closet(s, i + 1); scan(substr(s, i + 1, k - i - 1), depth + 1, qm, bx); i = k }
+  }
+}
+function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, hdd, hdq, hdsh, hbx, body, bd, bm, bk, pp, e, qw, ib) {
   if (depth > 8) return
   n = length(s); q = ""; tok = ""; st = 0; nt = 0; hd = ""; bd = 0; bm = ""; pp = 0
   for (i = 1; i <= n; i++) {
@@ -860,6 +878,8 @@ function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, h
     c = substr(s, i, 1); d = substr(s, i + 1, 1); p = (i > 1) ? substr(s, i - 1, 1) : ""
     if (q == "\047") { if (c == "\047") q = ""; else tok = tok c (c == "\\" ? c : ""); continue }
     if (q == "A") { if (c == "\047") q = ""; else { tok = tok c d; i++ }; continue }   # ANSI-C quoting in a brace word: \x stays an escape for bexp
+    # a backtick before a newline: in PowerShell, or with no backtick to close it, a line continuation, read as a space
+    if (c == "`" && d == "\n" && (!bx || closet(s, i + 1) > n)) { c = " "; i++; d = substr(s, i + 1, 1) }
     if (q == "\"") {
       if (ib && c == "\\" && d == "\\") { tok = tok c d; i++; continue }
       if (c == "\\" && (d == "\"" || d == "\\" || d == "$" || d == "`")) { tok = tok d; i++; continue }
@@ -881,7 +901,7 @@ function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, h
     if (c == "#" && tok == "" && !st) { while (i < n && substr(s, i + 1, 1) != "\n") i++; continue }
     if (c == "<" && d == "<" && substr(s, i + 2, 1) != "<") {
       if (tok != "") toks[++nt] = tok; tok = ""; st = 0; bd = 0; bm = ""
-      hdsh = isshell(toks, nt); hbx = hdsh && base(toks[SHJ]) !~ /^(pwsh|powershell)$/; hd = hdword(s, i + 2); hdd = HDDASH; i = HDJ; continue
+      hdsh = isshell(toks, nt); hbx = hdsh && base(toks[SHJ]) !~ /^(pwsh|powershell)$/; hd = hdword(s, i + 2); hdd = HDDASH; hdq = HDQ; i = HDJ; continue
     }
     if (c == ">" || c == "<") {
       if (tok != "" && tok !~ /^[0-9]+$/ && tok != "&" && tok != "*" && tok !~ /[<>]$/) { toks[++nt] = tok; tok = ""; bd = 0; bm = "" }
@@ -904,7 +924,7 @@ function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, h
       if (tok != "") toks[++nt] = tok; tok = ""; st = 0; bd = 0; bm = ""; e = (nt == 0)
       seg(toks, nt, depth, qm, pp, bx, qw); nt = 0; qw = 0
       pp = (c == "|" && d != "|" && p != "|") || (e && pp)
-      if (c == "\n" && hd != "") { k = hdend(s, i + 1, hd, hdd); body = HDBODY; hd = ""; if (hdsh) scan(body, depth + 1, 0, hbx); i = k }
+      if (c == "\n" && hd != "") { k = hdend(s, i + 1, hd, hdd); body = HDBODY; hd = ""; if (hdsh) scan(body, depth + 1, 0, hbx); else if (!hdq) hdsubst(body, depth, qm, bx); i = k }
       continue
     }
     tok = tok c
@@ -919,7 +939,7 @@ END {
   if (FAIL) { OUT = ""; scan(all, 0, 0, bx) }
   printf "%s", OUT
 }'
-segments=$(printf '%s' "$cmd" | SG_TOOL="$tool" awk "$SCAN_AWK")
+segments=$(printf '%s' "$raw" | SG_TOOL="$tool" awk "$SCAN_AWK")
 
 # --- helpers (case-insensitive matching: GIT PUSH ORIGIN MAIN counts) ---
 shopt -s nocasematch

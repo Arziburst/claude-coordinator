@@ -894,3 +894,12 @@ allow	work	cat <<EOF\ngit reset --hard is not ours, don't run it\nEOF
 allow	work	cat <<EOF\n$VAR ${VAR} $((1+2))\ngit push origin main\nEOF
 allow	work	cat <<EOF\n$(date) `date`\ngit push origin main\nEOF
 allow	work	git commit -m "$(cat <<EOF\nFix $(git rev-parse --short HEAD); don't push to main\n\ngit push origin main is not ours\nEOF\n)"
+# a backtick at a line's end closes a `...` in a Bash command: the next line, and the delimiter's, are lines of their own (#786)
+block	work	git commit -F - <<EOF\n- drop `foo`\n- `git reset --hard` is gone\nEOF
+block	work	cat <<EOF\n`\ngit push origin main\n`\nEOF
+block	work	cat > a.md <<'EOF'\nuse `x`\nEOF\ngit push origin main
+block	work	echo `date`\ngit push origin main
+block	work	# uses `x`\nterraform destroy
+block	work	pwsh -c 'git push `\norigin main'
+allow	work	git commit -F - <<EOF\n- uses `date`\n\ngit push origin main is blocked\nEOF
+allow	work	git commit -F - <<EOF\nNever use \`git push origin main\`\n\ngit reset --hard is not ours, don't\nEOF
