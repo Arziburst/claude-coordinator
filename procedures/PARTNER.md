@@ -50,7 +50,17 @@ coordinator moving to another machine is no partner ([HANDOFF.md](HANDOFF.md)).
   typed sha can name a PR branch's or a pre-squash commit).
 - **The assignment record** `partners/ASSIGNMENTS.md`, written by the main before the message, one line
   per handed task: task, partner, contract path, base sha, date, status. A task taken back or given to
-  another partner changes its line first.
+  another partner changes its line first. Its status words, one set for both ways, are set only by the main when
+  the message that moves it arrives (the partner never writes `state`); a check handed without a contract (a
+  release or pre-merge check, a `LOG.md` debt) gets no line:
+  - `handed`: before the hand-over message (the second way: base sha `-`);
+  - `started`: on the partner's start answer; the second way `started (<the contract's commit>)`, the base sha
+    filled from that message;
+  - `returned (<why>)`: the second way, the partner gives the task back before any worker;
+  - `ready (PR <n>)`: on the partner's report at the PR; back to `started` when a review finding sends it into
+    another round;
+  - the end: `merged (PR <n>)`, `cancelled (<why>)` or `taken back`. `done (...)` stays only in past lines; the
+    words already in the record stay valid, no past line is rewritten.
 - **The first way: one message hands it over:** the contract path, the sha, the limit (cost and time), the model, what
   must pass, and "answer that you started". No answer → one question; still none → the owner. Never poll.
 - **A partner starts a worker** with both flags at its own files, so nothing it starts writes into a path of
@@ -75,7 +85,10 @@ coordinator moving to another machine is no partner ([HANDOFF.md](HANDOFF.md)).
   (`git show <commit>:partners/<label>/contracts/<task>.md`) into `briefs/<branch, / as ->-contract.md`, as from
   `state` in the first way. A later edit of the file is the partner's message, not the contract.
 - **A partner's first step after any pause** (a restart, a compaction, a time offline): fetch and merge
-  `state`, then read its lines of the assignment record — not its messages. Two traps of `git merge origin/state`:
+  `state`, then read its lines of the assignment record — not its messages. A line may lag one step behind the
+  partner's last message, never run ahead: its notes, branch and running sessions decide where the task stands;
+  it starts nothing its notes show started and tells the main of a lagging line in one message. Two traps of
+  `git merge origin/state`:
   - An untracked file `state` adds blocks the merge: compare (`git show origin/state:<path> | cmp -s - <path>`);
     identical, remove it by its literal path; different, move it into `partners/<label>/` first; then merge.
   - `state` renames a folder the partner also has: git's directory-rename detection places the partner's files
