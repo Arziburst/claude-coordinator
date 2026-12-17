@@ -800,6 +800,11 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   machine's last PASS (`<config>/coordinator/cc-formats/version`): one line, the listing 5 s at most; a FAIL is for the
   owner (the readers need a fix) and the next run probes again. No status line here (no `statusline.json`): one more
   line first, `cc-formats: SKIP payload: ...`; the listing and the transcript decide, the version recorded at their PASS.
+  The listing is parsed in one non-hook script, `agents-list.sh` (#706): `--from <file|->` for a listing the caller read,
+  or no `--from` to call claude; one TAB line a session, `id sessionId status state name cwd kind`, `-` for an absent
+  field, exit 4 and one stderr line on no JSON list. start-worker, cleanup-worker, merge-queue, runs, selftest,
+  watch-sessions and resume-session read it through it; a moved field is fixed there (the hooks, the status line and
+  reset-coordinator keep their own).
 - **Our guard's two, by design:** a worktree is removed by cleanup-worker or a plain `git worktree
   remove`, never `--force`; a scratch upstream's branch is not named `main` (the guard and the deny rules
   block a push to any `main`).

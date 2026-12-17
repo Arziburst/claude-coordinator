@@ -49,14 +49,14 @@ canon() {
 pw=-P; [ "$os" = win ] && pw=-W
 phys() { (cd -P -- "$1" 2>/dev/null && pwd $pw) || true; }
 
-# row: the listing's row of this session as `id sessionId name cwd status`, separated by \037 (cleanup-worker's reading of the
-# listing); exit 4 when the listing fails or prints no JSON list
+# row: the listing's row of this session as `id sessionId name cwd status`, separated by \037 (the status with a `.` after
+# it when the row has one), read by agents-list.sh (#706); exit 4 when the listing fails or prints no JSON list
 row() {
-  local ls
-  ls="$(claude agents --json --all 2>"$tmp/le" </dev/null)" && printf '%s' "$ls" | tr -d ' \t\r\n' | grep -q '^\[.*\]$' || return 4
-  printf '%s' "$ls" | tr -d '\r\n' | tr '}' '\n' | awk -v want="$id" '
-    function f(k,  m) { if (!match($0, "\"" k "\": *\"[^\"]*\"")) return ""; m = substr($0, RSTART, RLENGTH); sub(/^[^:]*: *"/, "", m); sub(/"$/, "", m); return m }
-    f("id") != "" && (tolower(f("id")) == want || tolower(f("sessionId")) == want) { print f("id") "\037" f("sessionId") "\037" f("name") "\037" f("cwd") "\037" ($0 ~ /"status":/ ? f("status") "." : ""); exit }'
+  local ls rows
+  ls="$(claude agents --json --all 2>"$tmp/le" </dev/null)" || return 4
+  rows="$(printf '%s' "$ls" | bash "$here/agents-list.sh" --from - 2>/dev/null)" || return 4
+  printf '%s\n' "$rows" | awk -F'\t' -v want="$id" '{ for (i = 1; i <= 7; i++) if ($i == "-") $i = "" }
+    $1 != "" && (tolower($1) == want || tolower($2) == want) { print $1 "\037" $2 "\037" $5 "\037" $6 "\037" ($3 != "" ? $3 "." : ""); exit }'
 }
 
 # (1) the row before

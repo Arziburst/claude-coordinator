@@ -40,6 +40,7 @@
 #   - merge-queue: the mode first; -Pr a,b -> the positionals a b, in order; -Shared / -Touches a,b -> one --shared / --touches per item (items trimmed).
 #   - an argument `--x` (the .sh's own form) goes through unchanged, its value after it, beside PowerShell parameters too.
 # #787 adds scripts/resume-session: -Root -> --root, -Runs -> --runs, the id and the message by position, each as one argument.
+# #706 adds scripts/agents-list: -From <file|-> -> --from (`-From:-` reads stdin), -All -> --all; `--from` goes through unchanged.
 set -u
 [ $# -eq 1 ] || { sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 2; }
 ps="$1"; here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -235,6 +236,21 @@ if [ "$(command -v claude)" != "$tmp/wbin/claude" ]; then bad "the stub claude i
   export W_FAIL="no such thing"; same "watch-sessions -List -Once, claude fails: ERROR" 1 watch-sessions -List list.txt -Once -- --list list.txt --once; unset W_FAIL
 fi
 export PATH="$path0"; wd="$tmp"
+# --- #706 agents-list: a file (a path with a space), stdin, both parameters by name; calling the stub claude, which answers, then fails
+mkdir -p "$tmp/al dir"; cp "$F/agents.json" "$tmp/al dir/l.json"; al="$T/al dir/l.json"
+same "agents-list -From <file>" 0 agents-list -From "$al" -- --from "$al"
+grep -q fixture "$tmp/o2" || bad "agents-list -From: the fixture's row is not printed: $(head -c 200 "$tmp/o2")"
+same "agents-list, its .sh's --from through the .ps1" 0 agents-list --from "$al" -- --from "$al"
+sin="$al"; same "agents-list -From:- under -File, stdin" 0 agents-list -From:- -- --from -; sin=/dev/null
+export STUB_DIR="$tmp/ccs"; PATH="$tmp/ccbin:$PATH"
+if [ "$(command -v claude)" != "$tmp/ccbin/claude" ]; then bad "the stub claude is not first on PATH: agents-list -All is not run"; else
+  same "agents-list -All" 0 agents-list -All -- --all; fi
+PATH="$tmp/wbin:$path0"
+if [ "$(command -v claude)" != "$tmp/wbin/claude" ]; then bad "the stub claude is not first on PATH: agents-list, claude fails, is not run"; else
+  export W_FAIL="no such thing"; same "agents-list, claude fails" 4 agents-list --; unset W_FAIL; fi
+export PATH="$path0"; unset STUB_DIR
+cp "$S/agents-list.ps1" "$tmp/echo/"; cp "$tmp/argv.sh" "$tmp/echo/agents-list.sh"
+argv agents-list "$(printf '%s\n' '--from f x' --all)" -From "f x" -All
 # a line reaches the caller while the .sh still runs: the stub prints one, then waits (30 s at most) for the flag this test makes on reading it
 mkdir -p "$tmp/stream"; cp "$S/watch-sessions.ps1" "$tmp/stream/"
 printf '%s\n' '#!/usr/bin/env bash' 'echo first' 'i=0; while [ ! -f "$2" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done' '[ -f "$2" ] || exit 7' 'echo last; exit 5' > "$tmp/stream/watch-sessions.sh"
@@ -371,7 +387,7 @@ if [ -f "$tmp/b5/n" ]; then read -r n f5 < "$tmp/b5/n"; [ "$f5" = 0 ] || fail=1;
 nl() { grep "^#need $1 " "$core/.github/workflows/check-core.yml" | head -n 1 | sed 's/ *# .*//'; }
 for x in mergequeue:check-bounds mergequeue:check-contract mergequeue:runs mergequeue:session-tokens workers:runs workers:session-tokens; do
   n=$((n + 1)); nl "${x%%:*}" | grep -qF -- "^scripts/${x#*:}"'\.' || bad "#need ${x%%:*} lacks ^scripts/${x#*:}\\."; done
-for x in run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions merge-queue start-worker cleanup-worker resume-session; do n=$((n + 1)); nl shims | grep -qE "[(|]$x[|)]|\^scripts/$x\\\\\." || bad "#need shims names no $x"; done
+for x in run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions merge-queue start-worker cleanup-worker resume-session agents-list; do n=$((n + 1)); nl shims | grep -qE "[(|]$x[|)]|\^scripts/$x\\\\\." || bad "#need shims names no $x"; done
 # --- no bash findable: exit 2 and one line. Windows: no Git, no bash on PATH (System32 keeps WSL's bash.exe, never taken);
 # elsewhere: a PATH with the PowerShell binary only (a folder of its own when its folder holds a bash)
 case "$(uname -s)" in
@@ -398,8 +414,9 @@ nobash selftest hooks -Settings "$gs"; nobash watch-sessions -List "$T/none.txt"
 nobash merge-queue status; nobash cleanup-worker -Worktree "$T/nowhere" -DryRun
 nobash start-worker -Repo "$T/nowhere" -Name "#1 worker: x" -Branch 1-x -Model opus -BriefFile "$T/nowhere" -Safety "$T/nowhere" -ReportTo x -DryRun
 nobash resume-session f018818b continue -Root "$T/nowhere"   # #787
+nobash agents-list -From "$T/none.json"   # #706
 # --- thin: at most 60 lines each, naming the .sh beside it in the header
-for name in check-core check-contract check-bounds run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions merge-queue start-worker cleanup-worker resume-session; do
+for name in check-core check-contract check-bounds run-stats runs session-tokens ci-times cc-formats retro session-insights report-issue selftest reset-coordinator watch-sessions merge-queue start-worker cleanup-worker resume-session agents-list; do
   n=$((n + 1)); f="$core/scripts/$name.ps1"; l="$(wc -l < "$f" | tr -d ' ')"
   [ "$l" -le 60 ] || bad "$name.ps1 has $l lines, at most 60 (a thin shim)"
   head -n 8 "$f" | grep -q "$name\.sh" || bad "$name.ps1's header does not name $name.sh"

@@ -14,13 +14,14 @@
 # The table: `#F <format> <field> <when> <pattern> <readers>`. <when> and <pattern> are extended regular expressions on the
 # input's text after `"<key>" : ` is written `"<key>":` and `, "` as `,"` (- in <when>: always); a row is checked only when
 # its input matches <when>. agents: the listing (rows checked when it lists a session); transcript; payload.
-#F agents id [{] "id":" runs,watch-sessions,cleanup-worker,start-worker,hooks/safety-guard,hooks/before-compact,resume-session
-#F agents sessionId [{] "sessionId":" runs,watch-sessions,cleanup-worker,start-worker,hooks/safety-guard,statusline,resume-session
-#F agents cwd [{] "cwd":" runs,watch-sessions,cleanup-worker,hooks/before-compact,hooks/safety-guard,statusline,resume-session
-#F agents name [{] "name":" runs,watch-sessions,cleanup-worker,start-worker,hooks/safety-guard,hooks/before-compact,statusline,resume-session
-#F agents state [{] "state":" runs,watch-sessions,start-worker,hooks/before-compact,statusline
+# agents-list reads the listing for start-worker, cleanup-worker, merge-queue, runs, selftest, watch-sessions and resume-session (#706).
+#F agents id [{] "id":" agents-list,hooks/safety-guard,hooks/before-compact
+#F agents sessionId [{] "sessionId":" agents-list,hooks/safety-guard,statusline
+#F agents cwd [{] "cwd":" agents-list,hooks/before-compact,hooks/safety-guard,statusline
+#F agents name [{] "name":" agents-list,hooks/safety-guard,hooks/before-compact,statusline
+#F agents state [{] "state":" agents-list,hooks/before-compact,statusline
 #F agents startedAt [{] "startedAt": statusline
-#F agents status "pid":[0-9] "status":" statusline
+#F agents status "pid":[0-9] "status":" agents-list,statusline
 #F transcript type - "type":"assistant" session-tokens,session-insights
 #F transcript timestamp - "timestamp":" session-tokens,session-insights
 #F transcript cwd - "cwd":" session-insights

@@ -10,7 +10,7 @@ name: check-core
 # A line whose one pattern is !pr runs on no pull request, whatever it changes, and on every other run (#561): pwsh on Windows
 # of the non-hook script sets (pwsh on Linux runs them on a PR; the guard's, the hooks' and the status line's keep it), reset-coordinator (tests only),
 # and pwsh on macOS (#657).
-#need selftest   ^scripts/selftest\. ^scripts/hooks/ ^tests/selftest/ ^CORE-FINDINGS\.template\.md$ ^scripts/start-worker\. ^scripts/cleanup-worker\. ^settings\.example ^scripts/check-contract\. ^scripts/check-core\. ^scripts/check-scripts\. ^scripts/statusline\.  # selftest's guard settings, transcripts, probes, the throwaway assistant, prepare / verify, sandbox: selftest, the guard, the fixtures, the findings template, the assistant's start, cleanup and settings examples, and the scripts selftest scripts runs (#312)
+#need selftest   ^scripts/selftest\. ^scripts/agents-list\. ^scripts/hooks/ ^tests/selftest/ ^CORE-FINDINGS\.template\.md$ ^scripts/start-worker\. ^scripts/cleanup-worker\. ^settings\.example ^scripts/check-contract\. ^scripts/check-core\. ^scripts/check-scripts\. ^scripts/statusline\.  # selftest's guard settings, transcripts, probes, the throwaway assistant, prepare / verify, sandbox: selftest, the guard, the fixtures, the findings template, the assistant's start, cleanup and settings examples, and the scripts selftest scripts runs (#312)
 #need contract   ^scripts/check-contract\. ^tests/check-contract/ ^tests/selftest/contract\.md$  # check-contract on the fixture contracts (and selftest's fixture contract, read with a BOM)
 #need tokens     ^scripts/session-tokens\. ^tests/session-tokens/  # session-tokens on its fixture transcripts
 #need insights   ^scripts/session-insights\. ^tests/session-insights/ ^tests/retro/claude/  # session-insights on its fixture transcripts (and the retro's fixture transcripts)
@@ -19,19 +19,20 @@ name: check-core
 #need statusline ^scripts/statusline\. ^tests/statusline/ ^tests/selftest/status\.json$  # the status line (and selftest's status fixture)
 #need runstats   ^scripts/run-stats\. ^tests/run-stats/  # run-stats on its fixture run logs
 #need guard      ^scripts/hooks/ ^tests/safety-guard/  # the guard's cases in every shell (the step without jq also runs selftest's settings: selftest's line too)
-#need workers    ^scripts/start-worker\. ^scripts/cleanup-worker\. ^scripts/check-contract\. ^scripts/merge-queue\. ^scripts/runs\. ^scripts/session-tokens\. ^scripts/hooks/ ^roles/ ^settings\.example ^tests/workers/ ^tests/check-contract/  # start-worker and cleanup-worker: the scripts they run (runs, which reads session-tokens), the guard and its settings examples, the role files, the contract fixtures
-#need mergequeue ^scripts/merge-queue\. ^scripts/check-bounds\. ^scripts/check-contract\. ^scripts/runs\. ^scripts/session-tokens\. ^tests/merge-queue/  # merge-queue against a stub gh (land runs check-bounds and check-contract; runs reads session-tokens, #758)
+#need workers    ^scripts/start-worker\. ^scripts/agents-list\. ^scripts/cleanup-worker\. ^scripts/check-contract\. ^scripts/merge-queue\. ^scripts/runs\. ^scripts/session-tokens\. ^scripts/hooks/ ^roles/ ^settings\.example ^tests/workers/ ^tests/check-contract/  # start-worker and cleanup-worker: the scripts they run (runs, which reads session-tokens), the guard and its settings examples, the role files, the contract fixtures
+#need mergequeue ^scripts/merge-queue\. ^scripts/agents-list\. ^scripts/check-bounds\. ^scripts/check-contract\. ^scripts/runs\. ^scripts/session-tokens\. ^tests/merge-queue/  # merge-queue against a stub gh (land runs check-bounds and check-contract; runs reads session-tokens, #758)
 #need bounds     ^scripts/check-bounds\. ^tests/check-bounds/  # check-bounds on a throwaway repository
-#need shims      ^scripts/(check-(core|contract|bounds)|run-stats|runs|session-tokens|ci-times|cc-formats|retro|session-insights|report-issue|selftest|reset-coordinator|watch-sessions|merge-queue|start-worker|cleanup-worker|resume-session)\. ^tests/check-shims/ ^settings\.example ^scripts/hooks/ ^tests/selftest/hooks/  # the shims (#705): the .sh they run, the shim test (its cases read the settings examples, the hooks and selftest's hook fixtures, #774)
-#need resume     ^scripts/resume-session\. ^scripts/session-tokens\. ^tests/resume-session/  # resume-session against a stub claude (a copy's journal line reads session-tokens)
+#need shims      ^scripts/(check-(core|contract|bounds)|run-stats|runs|session-tokens|ci-times|cc-formats|retro|session-insights|report-issue|selftest|reset-coordinator|watch-sessions|merge-queue|start-worker|cleanup-worker|resume-session|agents-list)\. ^tests/check-shims/ ^settings\.example ^scripts/hooks/ ^tests/selftest/hooks/  # the shims (#705): the .sh they run, the shim test (its cases read the settings examples, the hooks and selftest's hook fixtures, #774)
+#need resume     ^scripts/resume-session\. ^scripts/agents-list\. ^scripts/session-tokens\. ^tests/resume-session/  # resume-session against a stub claude (a copy's journal line reads session-tokens)
+#need agentslist ^scripts/(agents-list|start-worker|cleanup-worker|merge-queue|runs|selftest|watch-sessions|resume-session)\. ^tests/agents-list/  # agents-list on fixture listings and a stub claude, and that each reader calls it (#706)
 #need reportissue ^scripts/report-issue\. ^tests/report-issue/  # report-issue against a stub gh
-#need watch      ^scripts/watch-sessions\. ^tests/watch-sessions/  # watch-sessions against a stub claude
+#need watch      ^scripts/watch-sessions\. ^scripts/agents-list\. ^tests/watch-sessions/  # watch-sessions against a stub claude
 #need ccformats  ^scripts/cc-formats\. ^tests/cc-formats/ ^scripts/selftest\.  # cc-formats against a stub claude (and selftest env's line)
-#need runs       ^scripts/runs\. ^scripts/session-tokens\. ^tests/runs/  # runs against fixture transcripts and a stub claude (it reads them through session-tokens)
+#need runs       ^scripts/runs\. ^scripts/agents-list\. ^scripts/session-tokens\. ^tests/runs/  # runs against fixture transcripts and a stub claude (it reads them through session-tokens)
 #need reset      !pr  # reset-coordinator on scratch projects in a temp folder, against a stub gh and a stub claude
 #need winpwsh    !pr  # pwsh on Windows in a non-hook script set: the gate line before a Windows step's last command, its ps pwsh
 #need macpwsh    !pr  # pwsh on macOS (#657): check-shims under pwsh (tests/check-shims/run.sh pwsh), /bin/bash first on PATH (#637, #651)
-#need variants   ^scripts/ ^tests/ ^CONTRACT\.md$ \.(sh|ps1)$  # both variants print the same (pwsh on Linux), all but the ones that are one .sh and a shim (#705: check-core, check-contract, check-bounds, run-stats, runs, session-tokens, ci-times, cc-formats, retro, session-insights, report-issue, selftest, reset-coordinator, watch-sessions, merge-queue, start-worker, cleanup-worker and resume-session): every script, its fixtures, the example contract, every script file check-scripts counts
+#need variants   ^scripts/ ^tests/ ^CONTRACT\.md$ \.(sh|ps1)$  # both variants print the same (pwsh on Linux), all but the ones that are one .sh and a shim (#705: check-core, check-contract, check-bounds, run-stats, runs, session-tokens, ci-times, cc-formats, retro, session-insights, report-issue, selftest, reset-coordinator, watch-sessions, merge-queue, start-worker, cleanup-worker, resume-session and agents-list): every script, its fixtures, the example contract, every script file check-scripts counts
 #need citimes    ^scripts/ci-times\. ^tests/ci-times ^tests/safety-guard/run\.sh$ ^tests/workers/ ^tests/report-issue/  # the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr, the split sets' parts (it lists and runs them)
 on:
   pull_request:
@@ -397,6 +398,12 @@ jobs:
       - name: resume-session against a stub claude (Git Bash)
         if: matrix.shard == 'windows-4' && steps.need.outputs.resume == 'true'
         run: bash tests/resume-session/run.sh sh
+      - name: agents-list on fixture listings and a stub claude (bash)
+        if: (matrix.shard == 'ubuntu-3' || matrix.shard == 'macos-1') && steps.need.outputs.agentslist == 'true'
+        run: bash tests/agents-list/run.sh sh
+      - name: agents-list on fixture listings and a stub claude (Git Bash)
+        if: matrix.shard == 'windows-4' && steps.need.outputs.agentslist == 'true'
+        run: bash tests/agents-list/run.sh sh
       - name: report-issue against a stub gh (bash)
         if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-1') && steps.need.outputs.reportissue == 'true'
         run: bash tests/report-issue/run.sh sh

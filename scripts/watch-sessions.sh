@@ -42,6 +42,7 @@
 # soon as it is read and on every way out. It never stops, messages or changes a session (the
 # implementation on every OS; watch-sessions.ps1 is a thin shim over it).
 set -u
+here="$(cd "$(dirname "$0")" && pwd)"   # agents-list.sh beside it reads the listing (#706)
 
 list="" interval=120 qmin=20 qsec="" lmin=45 lsec="" emin=30 esec="" atimeout=60 once=0
 usage="usage: --list <file> [--interval <s>] [--quiet-minutes <m>] [--quiet-seconds <s>] [--long-minutes <m>] [--long-seconds <s>] [--empty-minutes <m>] [--empty-seconds <s>] [--agents-timeout <s>] [--once]"
@@ -121,36 +122,15 @@ agents() {
 # values unescaped; the class from state and status, as the header says; key = <cwd as ->/<sessionId> for state
 # working, else :<sessionId>, the stretch files' name)
 sessions() {
-  printf '%s' "$1" | awk 'BEGIN { RS = "\001" } { s = s $0 } END {
-    n = length(s); d = 0; q = 0; after = 0
-    for (i = 1; i <= n; i++) {
-      c = substr(s, i, 1)
-      if (q) {
-        if (c == "\\") { c = substr(s, ++i, 1)
-          if (c == "n" || c == "r" || c == "t" || c == "b" || c == "f") c = " "; else if (c == "u") c = "\\u" }
-        else if (c == "\"") { q = 0
-          if (d == 2) { if (after) { v[k] = t; after = 0 } else k = t }
-          continue }
-        t = t c; continue
-      }
-      if (c == "\"") { q = 1; t = "" }
-      else if (c == ":") { if (d == 2) after = 1 }
-      else if (c == ",") { if (d == 2) after = 0 }
-      else if (c == "{" || c == "[") { if (d == 2) after = 0; d++ }
-      else if (c == "}" || c == "]") {
-        if (d == 2 && c == "}" && v["id"] != "") {
-          st = v["state"]; su = v["status"]
-          if (st == "working" || su == "busy") cl = "work"
-          else if (st == "stopped" || st == "failed" || (st == "done" && su == "")) cl = "stop"
-          else if (st == "blocked") cl = "block"
-          else cl = "quiet"
-          w = v["cwd"]; gsub(/[^A-Za-z0-9]/, "-", w)
-          print v["id"] "\t" cl "\t" v["name"] "\t" (st == "working" ? w "/" : ":") v["sessionId"]
-        }
-        if (d == 2) delete v
-        d--
-      }
-    } }'
+  # the rows of agents-list.sh (#706): id sessionId status state name cwd kind, `-` for an absent field
+  printf '%s' "$1" | bash "$here/agents-list.sh" --from - 2>/dev/null | awk -F'\t' '{ for (i = 1; i <= 7; i++) if ($i == "-") $i = "" }
+    $1 != "" { st = $4; su = $3
+      if (st == "working" || su == "busy") cl = "work"
+      else if (st == "stopped" || st == "failed" || (st == "done" && su == "")) cl = "stop"
+      else if (st == "blocked") cl = "block"
+      else cl = "quiet"
+      w = $6; gsub(/[^A-Za-z0-9]/, "-", w)
+      print $1 "\t" cl "\t" $5 "\t" (st == "working" ? w "/" : ":") $2 }'
 }
 # pick <sessions> <entry>: the session the entry names (by the whole id or the whole name), at work first
 pick() {
