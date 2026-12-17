@@ -942,8 +942,8 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   cannot be a required check: a PR outside the paths never gets it and waits forever. Filter inside
   the job (a scope step that ends early) instead.
 - **The core's own CI runs in shards (#373, #405).** `.github/workflows/check-core.yml` holds one list of steps (a YAML
-  anchor, `steps: &steps` / `steps: *steps`) run by the jobs `shard-ubuntu` (ubuntu-1..8), `shard-macos` (macos-1..2) and
-  `shard-windows` (windows-1..10) in parallel - 20 shards a run, the owner's target: one run fills the plan's 20 slots
+  anchor, `steps: &steps` / `steps: *steps`) run by the jobs `shard-ubuntu` (ubuntu-1..5), `shard-macos` (macos-1..2) and
+  `shard-windows` (windows-1..13, #812) in parallel - 20 shards a run, the owner's target: one run fills the plan's 20 slots
   and the next waits for them, it does not fail; a step's `if:` names its shards and its `#need` keys
   (`matrix.shard == 'windows-2' && steps.need.outputs.guard == 'true'`), so every step runs exactly once per OS, with
   the body and the shell it had in one job. The required checks are the aggregator jobs `check (ubuntu-latest)`,
@@ -951,10 +951,10 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   cancelled or was skipped, so branch protection names what it named before. `concurrency` cancels a pull request's
   stale runs on its next push, never a run on main. **What a pull request skips (#561):** a `#need` line whose one pattern is `!pr` is false
   on every PR: reset-coordinator's sets; pwsh on Windows in the non-hook script sets (a gate line ends a step before its `ps pwsh`; cc-formats' Windows pwsh line is wrapped in an `if` on the gate's output instead); and pwsh on macOS (the shims, `/bin/bash` first: #637, #657). The sets of every script that is one `.sh` and a shim run in Git Bash on Windows on a PR whose files call for them (#705, #770). These run on
-  main, the nightly and a manual run only; pwsh on Windows in the guard's, the hooks' and the status line's sets runs on a PR too. **How a step lands in a shard:** every shard holds about 6 to 8
-  minutes by the measured seconds (#426): `ubuntu-1`, `macos-1` and `windows-1` the common steps; every other step packed
+  main, the nightly and a manual run only; pwsh on Windows in the guard's, the hooks', the status line's and the shims' sets runs on a PR too (their only pwsh there: the Linux pwsh steps of the last three are gone, #812). **How a step lands in a shard:** a Windows shard holds about 4 to 8 (230 to 490 s in #812's runs), a macOS one about 6 to 8
+  minutes by the measured seconds, an Ubuntu one about 2 (#426, #812): every step packed (the common ones too, #812; the macOS bash 3.2 steps stay on their shards)
   longest first into the shortest shard of its OS, each part of a split set on a shard of its own (the workflow's
-  comment names the runs measured; Windows is bound by watch-sessions' one step); a new step goes into the shortest shard of its OS, by the measured seconds; a shard past the limit
+  comment names the runs measured; Windows is bound by the workers set's four parts, #812); a new step goes into the shortest shard of its OS, by the measured seconds; a shard past the limit
   is rebalanced at the next CI audit. **How a case lands in a shard:** a set too long for one shard runs in parts by
   its data, the same body in every part, the step named `<its name> - part <k>/<n>`: the guard set in five parts on
   Windows (Git Bash, no `jq`, #564), `SG_PART=<k>/5 bash tests/safety-guard/run.sh bash scripts/hooks/safety-guard.sh` - case i of
@@ -962,7 +962,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   cases (sessions, the self-test, no-push.sh) run in part 1, about 110 to 200 s more than another part, so its shard holds
   less of the rest; `SG_LIST=1` prints a part's line numbers with no hook run,
   and the summary names the file it read and its part. The workers set on Windows (Git Bash, #770)
-  runs in three parts the same way and report-issue on Windows (Git Bash) in two, `WK_PART=<k>/3 bash tests/workers/run.sh ...` and
+  runs in four parts the same way (#812) and report-issue on Windows (Git Bash) in two, `WK_PART=<k>/4 bash tests/workers/run.sh ...` and
   `RI_PART=<k>/2 bash tests/report-issue/run.sh sh`, its one command: their case is a section, what follows a line starting
   `# --- ` of the run.sh up to the next one, section i in part (i - 1) mod n + 1; the set-up above the first section runs
   in every part, so whatever a section needs from another (a repository, a fixture, a function, a counter) is made there,
