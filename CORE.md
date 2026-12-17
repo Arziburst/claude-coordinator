@@ -597,7 +597,7 @@ never assumed (below).
 - **Spend level** (`PROJECT.md`, set at init next to the strictness): **lean**, **balanced** (default)
   or **thorough**. It never removes a check, and a thorough project still sends a typo to the light rung.
   It sets **which way to lean** when two neighbouring rungs or efforts both fit (lean: the lower;
-  balanced: the table; thorough: the higher), how routing moves (below), and **when the top rung is used**
+  balanced: the table; thorough: the higher) and **when the top rung is used**
   — raising effort comes before raising the model (Anthropic: Opus for most coding work; Fable for
   demanding reasoning, long-horizon agentic work and multistep research, or where Opus at higher effort
   still falls short, [choosing a model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model); at list
@@ -610,7 +610,7 @@ never assumed (below).
     stays light, §4b);
   - **thorough**, and the strict preset at any level: also a `hard` task that failed its review
     once on Opus and a `hardest` risk-tier worker;
-  - everything else stays on strong or light, as the table and the routing say.
+  - everything else stays on strong or light, as the table says.
   **Guard rails — the top rung only while:** (a) the plan includes it (the owner's answer above) and no
   "limit reached" or usage-credits message came since the last weekly reset; (b) `scripts/run-stats
   --limits` with the block's top-rung runs as `--block-top` — counted at 2.5× their estimate, the list
@@ -682,27 +682,8 @@ never assumed (below).
   effort to cost `-`. A later task row of the same task replaces the earlier for the forecast (append, never
   edit). It repeats its runs' work, so the forecast's cost and work skip it; a header without `wait` or `estimate_time` gets
   them appended once, in that order, and older rows simply lack them.
-- **Automatic routing — no question to the owner** (the coordinator's decision, §14; not a deviation
-  under §1.11): `coordinator/ROUTING.md` holds, per kind, the model and effort in use, starting from
-  this table, and every run uses it. It learns from the run log, balancing quality, price and limits:
-  - **cheaper when proven:** a kind with enough first-pass approvals tries one level down on its next 5
-    runs — lean: 5 of its last 5; balanced: ≥ 90% of its last 10; thorough: every one of its last 15;
-    kept if they hold ≥ 80%, otherwise reverted;
-  - **stronger when failing:** reworks or escalations in a kind's last 5 runs → one level up — lean: 3;
-    balanced: 2; thorough: 1;
-  - **limits**, against the project's caps (§9; status line, TOOLKIT *Usage*): 5-hour or weekly use
-    within 20 points of its cap → routine kinds one level down; within 10 points → routine on the
-    light model only, heavy work waits for the reset; at the cap §9 wins — no new workers;
-  - **floors:** the floors above, a check never below its level's model nor on Haiku; a kind the owner pins in `PROJECT.md` is never changed. A project
-    may add its own kinds by area (e.g. rendering, input) in `ROUTING.md`, each under one table row —
-    its section `## Kinds`, one `<own kind> -> <trivial | ordinary | hard | hardest>` per line (one-time
-    step `kinds-map`), which the retro's public summary reads; a pin names a kind or an area;
-  - a level is a model or effort step on the ladder, effort first: one level down from strong/high is
-    strong/medium, then strong/low, then the next lighter model at high; one level up is the reverse —
-    so "revert" always means the one previous state; routing never uses a model the ladder lacks, and
-    moves a kind onto the top rung only where the spend level and the guard rails above allow it.
-  Each change is one line in the next report and the journal; "model report" shows `ROUTING.md` with
-  the numbers behind it.
+- **Floors:** the floors above, a check never below its level's model nor on Haiku; a kind the owner pins in
+  `PROJECT.md` is never changed.
 - Keep this table current; the ladder in `BINDINGS.md` holds the exact ids.
 
 ## 7a. Spend: forecast and analysis
@@ -903,7 +884,7 @@ change that affects them.
   found it. Model, effort, lead and review path are not copied: they are joined from `RUNS.tsv` by the
   task. The block report gives **escapes per 10 merged tasks** over the last blocks; a breakdown by
   kind, model or lead only once a group has 20 merged tasks (fewer is noise). A rise is reported with
-  the tasks behind it; routing and rules change only on the owner's yes, never by themselves.
+  the tasks behind it; models and rules change only on the owner's yes, never by themselves.
 
 ## 12a. Dry run
 

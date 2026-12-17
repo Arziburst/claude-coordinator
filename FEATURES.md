@@ -94,7 +94,6 @@ no test rests on the sessions following it: the likeliest place for a hole.
 | F-REVIEW-08 | Re-review scope | only what can have changed is reviewed again | REVIEW |
 | F-REVIEW-09 | CI rules for projects | current-head runs, non-failing uploads, required checks without paths filters | REVIEW |
 | F-SPEND-01 | The model ladder | models detected per subscription, rungs not names | SPEND |
-| F-SPEND-02 | Automatic routing | per-kind model and effort learn from the run log | SPEND |
 | F-SPEND-03 | The run log | one line per finished run with tokens, cost, result and time | SPEND |
 | F-SPEND-04 | session-tokens | tokens, cost and time of one session from its transcript, and its requests by context size | SPEND |
 | F-SPEND-05 | Subagent cost | a subagent is read by its agentId, its row carries its own cost out of the sum, and it is counted once | SPEND |
@@ -179,7 +178,7 @@ no test rests on the sessions following it: the likeliest place for a hole.
 - defined: CORE.md §7, PROJECT.template.md
 - entry: one-time step `spend-level`
 - promises: the level tilts the choice between neighbouring rungs or efforts and sets when the top rung runs — lean: only an escalation after a failed review; balanced: also the `hardest` kinds and research runs (the researcher role, a lead's research; the radar stays light); thorough and the strict preset: also the verifier of risk-tier work and a `hard` task that failed its review once on Opus, risk-tier execution on the top rung only when `hardest`; the top rung only within the guard rails — the plan includes it (the owner's `fable-on-plan` answers), no limit or credits message since the weekly reset, the block with its top-rung runs at 2.5× fits the weekly cap (`run-stats --limits --block-top`), the top rung's weekly cost share (the `top` column) under 50%; effort is raised before the model; quality checks and the risk floors never depend on the level
-- tested by: tests/run-stats/run.sh for the numbers the guard rails read (the `top` column, `--block-top`); the routing itself none
+- tested by: tests/run-stats/run.sh for the numbers the guard rails read (the `top` column, `--block-top`); the choice itself none
 - not covered: choosing the rung rests on the coordinator following the rule
 
 ### F-START-07 Settings
@@ -619,13 +618,6 @@ no test rests on the sessions following it: the likeliest place for a hole.
 - tested by: none
 - not covered: a probe costs money, so it runs only at the moments the core names, and its cost is a range set by the prompt cache (a cold first call writes the whole prompt, the folder's CLAUDE.md files and auto memory included: Haiku ≈ $0.0005–0.0012, Fable ≈ $0.016–0.12), measured by hand, not by a test; with usage credits on, a `-p` run past Fable's weekly share bills them without a message, so the guard on Fable's cost share is the only stop
 
-### F-SPEND-02 Automatic routing
-- defined: CORE.md §7
-- entry: every run; the run log
-- promises: a proven kind tries one level down and reverts below 80%; a failing kind goes one level up, onto the top rung only where the spend level and its guard rails allow; limits push routine work down; floors and the owner's pins are never changed
-- tested by: none
-- not covered: no automated check — it rests on the sessions following the rule
-
 ### F-SPEND-03 The run log
 - defined: CORE.md §7, CORE.md §7a, CONTRACT.md, roles/lead.md
 - entry: every finished worker, lead, tester, reviewer or researcher run
@@ -821,7 +813,7 @@ no test rests on the sessions following it: the likeliest place for a hole.
 
 ### F-UPDATE-04 One-time steps
 - defined: ONE-TIME.md, procedures/UPDATE-CORE.md, CORE.md §3
-- entry: init; every update; one-time steps `strictness`, `spend-level`, `coordinator-name`, `core-reports`, `core-findings`, `work-mode`, `kinds-map`, `worktree-roots`, `self-improvement`, `model-own-limits`, `fable-on-plan`, `state-branch`, `state-private`, `statusline-verified`, `coordinator-bg-isolation`, `role-sessions`, `safety-hook-test`, `protected-root`, `protected-branches`, `model-probe`, `spend-ratio`, `prices-file`, `branch-protection`, `first-real-pr-watched`, `selftest`
+- entry: init; every update; one-time steps `strictness`, `spend-level`, `coordinator-name`, `core-reports`, `core-findings`, `work-mode`, `worktree-roots`, `self-improvement`, `model-own-limits`, `fable-on-plan`, `state-branch`, `state-private`, `statusline-verified`, `coordinator-bg-isolation`, `role-sessions`, `safety-hook-test`, `protected-root`, `protected-branches`, `model-probe`, `spend-ratio`, `prices-file`, `branch-protection`, `first-real-pr-watched`, `selftest`
 - promises: each project's checklist records which steps ran; an update offers only the steps added since, so an older project is asked instead of getting defaults silently; settings are asked as a quiz
 - tested by: none
 - not covered: no automated check — it rests on the sessions following the rule
@@ -859,7 +851,7 @@ no test rests on the sessions following it: the likeliest place for a hole.
 ### F-FINDINGS-05 Escaped bugs
 - defined: CORE.md §12, CORE.md §7a
 - entry: a bug found after its change merged
-- promises: one line per escaped bug with the introducing task or `unknown`, never a guess; escapes per 10 merged tasks in every block report; breakdowns only at 20 merged tasks per group; routing and rules change only on the owner's yes
+- promises: one line per escaped bug with the introducing task or `unknown`, never a guess; escapes per 10 merged tasks in every block report; breakdowns only at 20 merged tasks per group; models and rules change only on the owner's yes
 - tested by: none
 - not covered: no automated check — it rests on the sessions following the rule
 

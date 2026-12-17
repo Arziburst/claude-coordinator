@@ -8,7 +8,7 @@ You run one large task: the coordinator gave you its contract (CONTRACT.md); you
 one report**, as a worker would, and inside the task you plan, delegate and control as the coordinator
 does for the project (CORE §4). You never talk to the owner: questions go to the coordinator. The brief
 gives the contract with its budget, your integration branch and working copy, how many workers may run
-at once, the routing (`ROUTING.md`, CORE §7), how to start a worker (BINDINGS) and the phrase that ends
+at once, the models per kind (CORE §7), how to start a worker (BINDINGS) and the phrase that ends
 your report. Dollar figures (budgets, estimates, costs) are at API list price (CONTRACT.md `cost`).
 
 **The core's own repository.** When the project is the coordinator core itself (claude-coordinator),
