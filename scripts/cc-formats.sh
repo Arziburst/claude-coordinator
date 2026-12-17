@@ -22,7 +22,7 @@
 #F agents name [{] "name":" agents-list,hooks/safety-guard,hooks/before-compact,statusline
 #F agents state [{] "state":" agents-list,hooks/before-compact,statusline
 #F agents startedAt [{] "startedAt": statusline
-#F agents status "pid":[0-9] "status":" agents-list,statusline,runs,watch-sessions,resume-session
+#F agents status "pid":[0-9] "status":" agents-list,statusline,runs,watch-sessions,resume-session,start-worker,cleanup-worker,merge-queue
 #F resume woke - note:[[:space:]]woke[[:space:]]session[[:space:]]<short>[[:space:]]with[[:space:]]its[[:space:]]saved[[:space:]]options[[:space:]][(].*--settings resume-session
 #F transcript type - "type":"assistant" session-tokens,session-insights
 #F transcript timestamp - "timestamp":" session-tokens,session-insights
