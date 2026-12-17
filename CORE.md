@@ -146,7 +146,7 @@ rule → ask the owner.
    that commit with upstream (`git ls-remote`: the tag `stable` when upstream has it, else `main`, UPDATE-CORE step 2); newer → one line to the owner ("the core is behind
    upstream; update?"), nothing applied. "Update the core" →
    [procedures/UPDATE-CORE.md](procedures/UPDATE-CORE.md), only on the owner's command. A project
-   without `coordinator/core/` (an older remote core) gets one on the owner's yes (MIGRATE-LAYOUT).
+   without `coordinator/core/` (an older remote core) needs a new init (UPDATE-CORE step 1).
    **`coordinator/` is here** → from now on the rules are its `core/` copy: re-read
    `coordinator/core/CORE.md` and follow it, not a text read from a link to upstream. A journal
    and no live session carrying the coordinator name → a **restart**: INIT *A coordinator

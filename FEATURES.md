@@ -114,7 +114,6 @@ no test rests on the sessions following it: the likeliest place for a hole.
 | F-STATE-03 | A private remote | the state remote is always private | STATE |
 | F-STATE-04 | Commit and push policy | commit at every change, push at events, at most every 15 minutes otherwise | STATE |
 | F-STATE-05 | Handoff and finding the state | a move prepared only on command; a new machine finds the state first | STATE |
-| F-STATE-06 | Layout migration | an older layout moves to its own git only on the owner's yes | STATE |
 | F-STATE-07 | The journal and open questions | one dated line per event; open questions asked first on return | STATE |
 | F-STATE-08 | The core's skills | `coord-*` skills point the coordinator to the event table and the procedures | STATE |
 | F-STATE-09 | The reset | on the owner's own words everything the coordinator holds goes behind a tag and is removed, then a new init; never the core's own repository | STATE |
@@ -463,7 +462,7 @@ no test rests on the sessions following it: the likeliest place for a hole.
 - not covered: deliberate evasion (eval, quoting inside a name, aliases, a branch name in a variable) is out of scope by design; `COORD_NO_PUSH` sees no push the guard cannot read (for example `eval`, `cmd /c`, a piped script, an alias, `$(which git)`, a script)
 
 ### F-SAFE-02 Destructive removals guarded
-- defined: scripts/hooks/safety-guard.sh, TOOLKIT.md, roles/verifier.md, roles/worker.md, roles/lead.md, procedures/MIGRATE-LAYOUT.md
+- defined: scripts/hooks/safety-guard.sh, TOOLKIT.md, roles/verifier.md, roles/worker.md, roles/lead.md
 - entry: every Bash or PowerShell tool call
 - promises: recursive removal of `/`, a drive, home or a worktree by hand (`rm -rf`, `Remove-Item -Recurse`, `rd /s`, `find … -delete`, `Get-ChildItem … | Remove-Item -Recurse`, `git worktree remove --force` of a path in the project's folders or a declared worktree root, in the main checkout of the repository git works in, in a variable, or a relative name that a registered worktree there ends with (git's suffix rule) — a scratch copy elsewhere, such as a job's tmp, passes (#560)) is blocked — home also written out (`/c/Users/<user>`, `C:\Users\<user>`, `~<user>`, `~/**`), a drive also as `/c`, `/mnt/c`, `/cygdrive/c`, a worktree's contents (`.claude/worktrees/x/*`) too, and `.` or `*` after a `cd` to one of them or with one as the working folder, each also reached through a symlink or junction (a path counts as written and as it lies on disk); removing a worktree goes through cleanup-worker; discarding files in a repository's main checkout (its git dir is the common one), reached by the cwd, a `cd` or `git -C`, is blocked with or without `COORD_PROTECTED_ROOT` (#263): `git clean` with `-f` in any form (`-ffdx`, `-xf`, `--force`; `-n` / `--dry-run` passes), `git reset --hard`, `git checkout -- <paths>` / `<ref> -- <paths>` / `.` / `-f` / `--force`, `git switch -f` / `--force` / `--discard-changes`, `git restore` of the working tree (`--staged` / `-S` alone passes), `git stash drop` / `clear`; a linked worktree, or a repository whose top folder lies under `.claude/worktrees/` or under a declared worktree root, passes (a plain or stale folder there belongs to the project and blocks), a folder that cannot be known (a variable, not a repository, `--git-dir` / `--work-tree` / `GIT_DIR=` / `GIT_WORK_TREE=` before the command, a git too old to print absolute paths) blocks; branch creation, plain branch switches, `git stash` / `pop` pass; the layout migration moves its folder aside around the pull instead (procedures/MIGRATE-LAYOUT.md step 4)
 - tested by: tests/safety-guard/cases.txt (also `..` up to a worktree, the worktrees' folder, `.claude`, the project's folder and the folders holding it or home, from a cwd inside a worktree and after a `cd`, for the Bash and the PowerShell tool; `~name` as home for the Bash tool only; a link to the project's folder — a symlink, on Windows a junction made by tests/safety-guard/run.sh — removed, emptied, `..` past it, `cd` into it, the cwd through it with `CLAUDE_PROJECT_DIR` unset, while a link inside the project leading out, a dangling link and a loop pass; the #263 cases: each discarding command in the main checkout by the cwd and by `-C` (also from a worktree's folder), through `bash -c`, for the Bash and the PowerShell tool, passing in a real linked worktree, a repository of its own in the project's worktrees' folder and one under the declared worktree root that tests/safety-guard/run.sh makes, blocked for a plain folder in the worktrees' folder, a missing folder, a variable and `--git-dir` / `--work-tree` / `GIT_DIR=` / `GIT_WORK_TREE=`; the migration's move-aside passes, its old commands block; #560: `git worktree remove --force` of the project's worktrees, its folder, a declared root, through `..`, a link, `-C`, a variable or a registered worktree's name from a scratch copy (`-C`, `cd`, the PowerShell tool) blocks, of a linked worktree outside the project or a folder in one whose name starts with the project's passes; #456: the refusal for a variable after `-C` or `cd`, `--git-dir`, `--work-tree` and `GIT_DIR=` names the literal path)
@@ -759,13 +758,6 @@ no test rests on the sessions following it: the likeliest place for a hole.
 - defined: procedures/HANDOFF.md, HANDOFF.template.md, CORE.md §2
 - entry: "prepare a handoff"; a new machine without `coordinator/`
 - promises: a handoff is prepared only on the owner's command; a new machine finds the state repository before anything else; one that exists but cannot be read is named to the owner, never replaced by a second state
-- tested by: none
-- not covered: no automated check — it rests on the sessions following the rule
-
-### F-STATE-06 Layout migration
-- defined: procedures/MIGRATE-LAYOUT.md, procedures/UPDATE-CORE.md
-- entry: "update the core" on a project whose `coordinator/` is not its own git
-- promises: nothing is moved, untracked or deleted before the owner's yes to the exact plan; every file stays on disk and in the new repository
 - tested by: none
 - not covered: no automated check — it rests on the sessions following the rule
 

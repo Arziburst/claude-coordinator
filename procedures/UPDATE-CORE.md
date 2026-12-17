@@ -4,8 +4,8 @@ Run only on the owner's command ("update the core", "обнови ядро", any
 (`PROJECT.md`, `BINDINGS.md`) are never rewritten by an update; they keep winning over the core's defaults.
 
 1. **Which core.** Read the claude-coordinator commit recorded in `PROJECT.md` for `coordinator/core/`.
-   No `coordinator/core/` (an older remote core) → the plan is to create it at the latest commit
-   (MIGRATE-LAYOUT), shown in the report.
+   No `coordinator/core/` (an older remote core) → the report is one line, "a new init is needed", and
+   nothing is applied.
 2. **What changed upstream:** clone claude-coordinator to a scratch folder; **the source** is the tag `stable` (the
    commit the core's second machine checked, TOOLKIT *Usage*) when the clone has it (`git -C <clone> rev-parse -q --verify
    refs/tags/stable`), else `main`; a project whose `PROJECT.md` *Settings* row *Core source* is `main` takes `main` (#495).
@@ -113,10 +113,8 @@ Run only on the owner's command ("update the core", "обнови ядро", any
    Run the one-time checks the owner said yes to, `coordinator-window` and `window-mark-hook`; write a `CHECKLIST.md` line for every *Not done yet*
    and *found* row — `done`, `failed`, `declined` or `n/a` — so a declined step is never asked again
    unless the owner asks.
-5. **Layout:** if `coordinator/` is not yet its own git repository hidden from the project's git
-   ([INIT.md](INIT.md)), include the migration plan in the report and run it on the owner's yes:
-   [MIGRATE-LAYOUT.md](MIGRATE-LAYOUT.md) (files tracked by the project's git leave it through the
-   project's change path and stay on disk).
+5. **Layout:** `coordinator/` not yet its own git repository hidden from the project's git
+   ([INIT.md](INIT.md)) → one line in the report, "a new init is needed"; nothing is migrated.
 6. **Resume** every session paused in step 4, after the self-test: an idle one with a one-line
    "continue", a stopped one with `scripts/resume-session.sh <full session id> "continue"` (TOOLKIT *Pause and
    resume*, and its check of each resume's printed line, #741); each is told to re-read its brief's rules only where the update changes them. An assistant

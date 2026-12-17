@@ -324,10 +324,7 @@ At init's very end, when it set the window (`coordinator-window` or `window-mark
   rules (e.g. its branch and commit format); then the asked questions with what was found filled in;
   the summary lists where the project's rules and the core differ, one line each.
 - **A project with an older coordinator** (rules in the repository, a remote core, no `coordinator/`):
-  no full quiz — the migration plan ([MIGRATE-LAYOUT.md](MIGRATE-LAYOUT.md)) for one yes, the old
-  answers mapped to a strictness preset (CORE §3), then only what the old rules did not cover (the state
-  repository, the sources of truth), and every row of [ONE-TIME.md](../ONE-TIME.md) with no line in
-  `coordinator/CHECKLIST.md` (built as UPDATE-CORE step 3 says) — settings as a quiz, checks offered.
+  a new init, as an existing project without one (above), its old rules read as findings.
 - **After a reset** ([RESET.md](RESET.md)): `coordinator/` holds only `.git` and `core/`, no `PROJECT.md`: INIT's full
   quiz, as for a new project. `coordinator/` already being a git repository with a remote is not a new state
   repository: keep them. The core's commit for the new `PROJECT.md` is the `core=<sha>` in the reset's own commit
