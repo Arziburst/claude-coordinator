@@ -166,7 +166,8 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   role file's body at the top of its prompt and the role's model; through the link that role loads as
   it is. A role's `model:` names a model, not a rung
   (CORE §7): where the ladder lacks it, the coordinator passes the ladder's model for that rung as the Agent
-  tool's `model`. Check the frontmatter fields (`name`,
+  tool's `model`; a checking role (the verifier, the critic, the tester) gets its spend level's model, passed
+  explicitly, never Haiku (CORE §7). Check the frontmatter fields (`name`,
   `description`, `tools`, `model`) against the sub-agents docs in the dry run. `assistant`
   ([roles/assistant.md](roles/assistant.md)) reaches Claude Code the same way but runs only as a background
   session (`assistant: <name>`, *Assistants*), never as a subagent.
