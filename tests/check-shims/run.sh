@@ -39,6 +39,7 @@
 #   - start-worker, cleanup-worker: every parameter given -> its .sh option in kebab form (-BriefFile -> --brief-file), nothing for one not given.
 #   - merge-queue: the mode first; -Pr a,b -> the positionals a b, in order; -Shared / -Touches a,b -> one --shared / --touches per item (items trimmed).
 #   - an argument `--x` (the .sh's own form) goes through unchanged, its value after it, beside PowerShell parameters too.
+# #806 adds runs' switch -LaterRound -> --later-round, no value.
 # #787 adds scripts/resume-session: -Root -> --root, -Runs -> --runs, the id and the message by position, each as one argument.
 # #706 adds scripts/agents-list: -From <file|-> -> --from (`-From:-` reads stdin), -All -> --all; `--from` goes through unchanged.
 set -u
@@ -152,6 +153,12 @@ o="$(bash "$core/scripts/runs.sh" task --log "$LG" --task 12 | cr)"; rc_cap "$LG
 o="$(bash "$core/scripts/runs.sh" task --log "$T/none.tsv" --task 12 2>&1 >/dev/null | cr)"; rc_cap "$T/none.tsv" task "0||1|$o"
 o="$(bash "$core/scripts/runs.sh" add --log "$T/lb3.tsv" --session s1 --task 12 --role worker --kind ordinary --model opus --effort high --estimate - --estimate-time - --result done --date 2026-10-02 | cr)"
 rc_cap "$T/la3.tsv" add "1|$o|0"
+# the switch -LaterRound -> --later-round, no value (#806): a later round after a row of s1's start, the same row from both
+s1s="$(bash "$core/scripts/session-tokens.sh" s1 | cr | awk '$1 == "time" { for (i = 2; i <= NF; i++) if ($i ~ /^start=/) print substr($i, 7) }')"
+for x in la4 lb4; do printf '%s\n2026-10-01\t12\tworker\tordinary\topus\thigh\t1\t100\t0.25\tdone\t%s\t20\t3\t\t-\n' "$hd" "$s1s" > "$tmp/$x.tsv"; done
+same "runs add -LaterRound" 0 runs add -Log "$T/la4.tsv" -Session s1 -Task 12 -Role worker -Kind ordinary -Model opus -Effort high -Estimate:- -EstimateTime:- \
+  -Result done -Date 2026-10-02 -LaterRound -- add --log "$T/lb4.tsv" --session s1 --task 12 --role worker --kind ordinary --model opus --effort high \
+  --estimate - --estimate-time - --result done --date 2026-10-02 --later-round
 # session-tokens (a config folder of fixture transcripts): a session, -Session, an unknown one, -Since, -Prune
 same "session-tokens, a session" 0 session-tokens s1 -- s1
 same "session-tokens -Session" 0 session-tokens -Session s1 -- s1
