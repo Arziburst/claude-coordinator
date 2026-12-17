@@ -954,6 +954,10 @@ block	work	(cd .claude/worktrees/15-reg; case $x in a|b) git status ;; esac); gi
 allow	work	(cd .claude/worktrees/15-reg; case $x in a|b) git clean -fdx ;; esac)
 block	work	x=$(cat <<< "$y"\ngit push origin main)
 block	work/.claude/worktrees/15-reg	case $x\nin a|b) cd @PROJECT@ ;; esac; git clean -fdx
+block	work/.claude/worktrees/15-reg	(cd @PROJECT@; x=$(case `uname -s` in M*) echo 1;; esac); git clean -fdx)
+block	work/.claude/worktrees/15-reg	y=$(cd @PROJECT@; case `uname -s` in a) git clean -fdx;; esac)
+block	work/.claude/worktrees/15-reg	y=$(cd @PROJECT@; case ${x:-a b} in a) git clean -fdx;; esac)
+block	work/.claude/worktrees/15-reg	y=$(cd @PROJECT@; x=$(case $y in a) echo 1;; esac); git clean -fdx)
 # a here-string (<<<) has no body (#786): the next line is a command of its own
 block	work	cat <<< "$x"\ngit push origin main
 block	work	cat <<<"$x"\ngit push origin main

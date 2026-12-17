@@ -609,13 +609,13 @@ function cmdidx(toks, nt,    j, t, ao) {
 # a command word without its folder and .exe: /usr/bin/git, git.exe, C:\x\git.exe -> git
 function base(t,    b) { b = tolower(t); sub(/^=/, "", b); sub("^.*[/\\\\]", "", b); sub(/\.exe$/, "", b); return b }
 function closep(s, j,    n, dep, c, q, hd, k, u) {
-  n = length(s); dep = 1; q = ""; hd = ""; u = ""   # u: the text outside quotes, a quoted part as Q
+  n = length(s); dep = 1; q = ""; hd = ""; u[1] = ""   # u[dep]: the text at that depth of ( ), outside quotes, a quoted part as Q
   for (; j <= n; j++) {
-    k = q != "" ? runto(s, j, q, "") : runto(s, j, "\047", "[\"()<\n]"); if (k > 0) { if (q == "") u = u substr(s, j, k); j += k - 1; continue }
+    k = q != "" ? runto(s, j, q, "") : runto(s, j, "\047", "[\"()<\n]"); if (k > 0) { if (q == "") u[dep] = u[dep] substr(s, j, k); j += k - 1; continue }
     c = substr(s, j, 1)
     if (q != "") { if (c == q) q = ""; continue }
-    if (c == ")" && dep == 1 && incase(u)) { u = u c; continue }
-    u = u ((c == "\047" || c == "\"") ? "Q" : c)
+    if (c == ")" && incase(u[dep])) { u[dep] = u[dep] c; continue }
+    u[dep] = u[dep] ((c == "\047" || c == "\"") ? "Q" : c); u[dep + 1] = ""
     if (substr(s, j, 3) == "<<<") { j += 2; continue }
     if (c == "\n" && hd != "") { j = hdend(s, j + 1, hd, HDDASH); hd = ""; continue }
     if (c == "\047" || c == "\"") { q = c; continue }
@@ -627,7 +627,7 @@ function closep(s, j,    n, dep, c, q, hd, k, u) {
 }
 # incase(u): more case ... in than esac in u, so a ) after it ends a pattern and closes no $( (#786)
 function incase(u,    v) {
-  v = u; return gsub(/(^|[ \t\n;|&(){}])case[ \t]+(\$\([^()]*\)|[^ \t\n;)])+[ \t\n]+in([ \t\n]|$)/, " ", u) > gsub(/(^|[ \t\n;|&(){}])esac([ \t\n;|&)<>]|$)/, " ", v)
+  v = u; return gsub(/(^|[ \t\n;|&(){}])case[ \t]+(`[^`]*`|[$][{][^}]*[}]|[^ \t\n;)])+[ \t\n]+in([ \t\n]|$)/, " ", u) > gsub(/(^|[ \t\n;|&(){}])esac([ \t\n;|&)<>]|$)/, " ", v)
 }
 # the number of ordinary characters from i: up to the string ch or the regex re (a 256-character window)
 function runto(s, i, ch, re,    w, k, j) {
