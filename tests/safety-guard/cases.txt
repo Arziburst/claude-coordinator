@@ -903,3 +903,19 @@ block	work	# uses `x`\nterraform destroy
 block	work	pwsh -c 'git push `\norigin main'
 allow	work	git commit -F - <<EOF\n- uses `date`\n\ngit push origin main is blocked\nEOF
 allow	work	git commit -F - <<EOF\nNever use \`git push origin main\`\n\ngit reset --hard is not ours, don't\nEOF
+# a cd inside a subshell - $(...), `...` or ( ... ), in a heredoc's body or on the command line - never moves the folder of
+# the commands after it (#786): the discard runs in the main checkout (15-reg: a registered worktree, run.sh)
+block	work	cat <<EOF\n$(cd .claude/worktrees/15-reg)\nEOF\ngit clean -fdx
+block	work	cat <<EOF\n$(cd .claude/worktrees/15-reg && git rev-parse HEAD)\nEOF\ngit reset --hard
+block	work	cat <<EOF\n`cd .claude/worktrees/15-reg && pwd`\nEOF\ngit clean -fdx
+block	work	git commit -F - <<EOF\nAs in $(cd .claude/worktrees/15-reg && git log -1)\nEOF\ngit clean -fdx
+block	work	python3 - <<EOF\nprint("$(cd .claude/worktrees/15-reg && pwd)")\nEOF\ngit checkout -- .
+block	work	x=$(cd .claude/worktrees/15-reg && git rev-parse HEAD)\ngit reset --hard
+block	work	echo "$(cd .claude/worktrees/15-reg && pwd)"\ngit clean -fdx
+block	work	(cd .claude/worktrees/15-reg && git status)\ngit clean -fdx
+block	work	x=`cd .claude/worktrees/15-reg && git rev-parse HEAD`; git reset --hard
+# ... and a cd that does move it, for the commands after it in its own shell
+allow	work	cd .claude/worktrees/15-reg && git clean -fdx
+allow	work	cd .claude/worktrees/15-reg; git clean -fdx
+allow	work	(cd .claude/worktrees/15-reg && git clean -fdx)
+allow	work	x=$(cd .claude/worktrees/15-reg && git clean -fdx)
