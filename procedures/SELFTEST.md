@@ -48,7 +48,7 @@ files that stay paired - the status line, the guard's shim, check-scripts.ps1 - 
 shim over it, takes them as `-Project`, `-WorkerSettings`, `-EditRoot` … (#705). Each script
 prints `PASS` / `FAIL` / `SKIP` lines. Every session the test starts has `selftest` in its name, goes on
 the watch list right after its start, not subscribed (CORE §4, *Control*), and reports to the coordinator's current name
-(`--report-to`). Models: the light rung for everything (Haiku where the ladder has it) — its drill sessions, a verifier or tester among them, are probes of the mechanics, not checks of a change, so CORE §7's Opus floor for checking roles does not apply to them. `<c>` below is the core commit under test.
+(`--report-to`). Models: the light rung for everything (Haiku where the ladder has it) — its drill sessions, a verifier or tester among them, are probes of the mechanics, not checks of a change, so CORE §7's models for the checking roles (never Haiku) do not apply to them. `<c>` below is the core commit under test.
 
 **Limits.** Before step 4, check the windows have room for the run (about $0.1, in limit percent by
 the ratio of CORE §7a; the status line, TOOLKIT *Usage*); no room → wait for the reset or ask the owner.
