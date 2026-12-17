@@ -64,8 +64,8 @@ jobs:
 # the two split sets packed anew by tests/ci-times.tsv's seconds (Windows 320 to 690 s a shard in the branch's run 49791409956).
 # #812 (the CI audit #808): the Linux pwsh steps of the shims, compaction and the status line gone (pwsh on Windows runs them on the
 # same keys), check-shims on Windows one step a shell; every step packed anew longest first into the shortest shard of its OS by
-# tests/ci-times.tsv (main's medians), the macOS bash 3.2 steps where they were: by those numbers a Windows shard 390 to 460 s
-# (bound by the workers parts), an Ubuntu one 100 to 150 s, a macOS one about 500 s.
+# tests/ci-times.tsv (main's medians), the macOS bash 3.2 steps where they were: in the branch's runs 49988148355 and 49989752349 a Windows
+# shard 230 to 490 s, about 4 to 8 minutes (bound by the workers parts), an Ubuntu one 60 to 150 s, a macOS one 375 to 475 s (no !pr step there).
   shard-ubuntu:
     strategy:
       fail-fast: false

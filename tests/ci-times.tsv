@@ -2,8 +2,8 @@
 # reads with --baseline (a step over max(floor(b * 1.3), b + 60) is a warning in the check-<os> jobs). Raised only by a
 # pull request's own diff: scripts/ci-times on three main runs, then the new medians here. #812 (the CI audit of 2026-12-17, #808): the medians
 # of main's runs 49982053758 (fb7e14b), 49971147228 (f57ea73) and 49967677249 (c570635); the Windows ci-times step from #813's run 49983263055
-# (PR 816, 165f466), not yet a median of three. From #812's own run 49988148355 (2013ced), one run, not yet a median of three: check-shims
-# on Windows, one step a shell, and the workers set on Windows in four parts.
+# (PR 816, 165f466), not yet a median of three. From #812's own runs, not yet a median of three: the workers set on Windows in four parts
+# from run 49988148355 (2013ced); check-shims on Windows, one step a shell, the mean of runs 49988148355 and 49989752349 (f172d07).
 ubuntu	7	Set up job
 ubuntu	10	Run actions/checkout@v4
 ubuntu	1	Which heavy steps run (a pull request - by the files it changes; any other run - all)
@@ -107,8 +107,8 @@ windows	165	watch-sessions against a stub claude (Git Bash)
 windows	28	cc-formats against a stub claude (bash)
 windows	62	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 4/5
 windows	30	check-bounds on a throwaway repository (Git Bash)
-windows	135	check-shims - Windows PowerShell 5.1
-windows	233	check-shims - pwsh
+windows	169	check-shims - Windows PowerShell 5.1
+windows	206	check-shims - pwsh
 windows	84	runs against fixture transcripts and a stub claude (Git Bash)
 windows	82	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 3/5
 windows	19	safety-guard.ps1, the shim an older settings file names, hands each call to safety-guard.sh (Windows PowerShell 5.1)
