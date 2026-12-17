@@ -480,7 +480,7 @@ called "api repos/{owner}/{repo}/actions/workflows/rerun-no-runner.yml --jq .sta
 fresh "no runner at attempt 2: waited for, merged on attempt 3"; nrc "$PIC,$PIC,$PIC,$PIC,pass" "$W2,$W2,$W2,$W2,901=completed/success:3"; run land 16 --poll 0
 code 0; hasline "waiting #16: run 901 $WL 2 - $WT"; notcalled "run rerun"; has "MERGED #16"; before "pr merge" "pr checks" 5
 fresh "no runner at attempt 3: FAILED naming the cap, no re-run, no merge"; nrc "$PIC" "901=completed/failure:3"; run land 16 --poll 0
-code 3; hasline "FAILED #16: run 901: no runner at attempt 3, past the automatic rerun's cap - a rerun is a human's choice; never merge over it"; notcalled "run rerun"; notcalled "pr merge"; hasnt "waiting #16"
+code 3; hasline "FAILED #16: run 901: no runner at attempt 3, past the automatic rerun's cap - a rerun is a human's choice; classify it from its log (CORE §4 step 4), never merge over it"; notcalled "run rerun"; notcalled "pr merge"; hasnt "waiting #16"
 fresh "pending is never green (CORE 1.7): pass + cancel + fail for six polls, then a push - no merge, no re-run"; nrc "$PIC,$PIC,$PIC,$PIC,$PIC,$PIC,MOVE e161616" "$W1"; run land 16 --poll 0
 code 3; has "HEAD MOVED #16"; notcalled "pr merge"; notcalled "run rerun"; before "pr merge" "pr checks" none; [ "$(grep -c '^pr checks' "$STUB_D/log")" = 7 ] && ok || bad "expected 7 polls"
 # each mark alone, and every other kind of failure: today's behaviour - the one re-run, then merged
@@ -488,7 +488,8 @@ nrx() { fresh "$1: as without the workflow - re-run once"; nrc "$PIC,pending,pas
   code 0; has "re-ran #16's failed runs once: 901${5:-}"; called "run rerun 901 --failed"; hasnt "waiting #16"; has "MERGED #16"; }
 sh1() { printf '%s\n' "$NRJ" | sed "s/	0	yes	900	shard-macos (macos-2)/	$1/"; }
 nrx "a shard with steps" "$(sh1 '4	yes	900	shard-macos (macos-2)')"; nrx "a shard with a runner" "$(sh1 '0	no	900	shard-macos (macos-2)')"
-nrx "a shard cancelled under 840 s" "$(sh1 '0	yes	839	shard-macos (macos-2)')"; nrx "a job named otherwise" "$(sh1 '0	yes	900	shard-mac (macos-2)')"
+nrx "a shard cancelled under 840 s" "$(sh1 '0	yes	839	shard-macos (macos-2)')"; fresh "a shard cancelled at exactly 840 s: no runner, waited for"
+nrc "$PIC,$PIC,pass" "$W1,$W1,901=completed/success:2" "$(sh1 '0	yes	840	shard-macos (macos-2)')"; run land 16 --poll 0; code 0; hasline "waiting #16: run 901 $WL 1 - $WT"; notcalled "run rerun"; has "MERGED #16"; nrx "a job named otherwise" "$(sh1 '0	yes	900	shard-mac (macos-2)')"
 nrx "a non-macOS job cancelled" "$(printf '%s\nA\tcompleted\tcancelled\t0\tyes\t900\tshard-windows (windows-1)' "$NRJ")"; nrx "another failing job" "$(printf '%s\nA\tcompleted\tfailure\t6\tno\t400\tshard-ubuntu (ubuntu-2)' "$NRJ")"
 nrx "a shard failed on a runner" "$(sh1 '0	yes	900	shard-macos (macos-2)' | sed 's/cancelled	0	yes/failure	4	no/')"
 nrx "the workflow absent" "$NRJ" "" 'rm "$STUB_D/wf"'; notcalled "/jobs"; nrx "the workflow disabled" "$NRJ" "" 'echo disabled_manually > "$STUB_D/wf"'; notcalled "/jobs"

@@ -273,7 +273,7 @@ for item in "${prs[@]}"; do
       nr=""; if [ "$fork" != true ] && nrwf; then   # no runner (#815, the header): pending never touches b and never reaches green (CORE 1.7)
         x="$(gh run list --commit "$head" --limit 50 --json "$J_RUNS" --template "$T_RUNS" 2>/dev/null)" && nrjudge "$(printf '%s\n' "$x" | tr -d '\r')" "$pr"; fi
       if [ "$nr" = wait ]; then :
-      elif [ "$nr" = cap ]; then result="FAILED|run $nrids: no runner at attempt $nra, past the automatic rerun's cap - a rerun is a human's choice; never merge over it"; break
+      elif [ "$nr" = cap ]; then result="FAILED|run $nrids: no runner at attempt $nra, past the automatic rerun's cap - a rerun is a human's choice; classify it from its log (CORE §4 step 4), never merge over it"; break
       elif [ $retried = 0 ]; then
         r="$(q run list --commit "$head" --limit 50 --json "$J_RUNS" --template "$T_RUNS")" || exit 1
         ids="$(printf '%s\n' "$r" | awk '$4 ~ /^(failure|cancelled|timed_out|startup_failure)$/ { n = split($1, p, "/"); print p[n] }')"
