@@ -43,7 +43,7 @@ rules and reports to the owner. Works for any project and stack, solo or in a te
   ([UPDATE-CORE.md](procedures/UPDATE-CORE.md)), the sources of
   truth, the source catalog and projects without a tracker or git ([SOURCES.md](procedures/SOURCES.md)), the
   core's own failures sent to its maintainer and proven fixed ([CORE-FINDINGS.md](procedures/CORE-FINDINGS.md)),
-  the retro, run only when the owner asks ([RETRO.md](procedures/RETRO.md)).
+  the retro report for the core, run only when the owner asks ([RETRO.md](procedures/RETRO.md)).
 - [skills/](skills/) — the core's own Claude Code skills, `coord-*`: one per procedure and per row of the
   event table (a red check, a mistake, after a compaction), each a short
   pointer to the core file that wins over it. Copied into the project's `coordinator/skills/` at init and

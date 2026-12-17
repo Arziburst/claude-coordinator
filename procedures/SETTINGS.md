@@ -32,8 +32,7 @@ never from memory:
      (one `git ls-remote`, CORE §2); the coordinator name, and whether this session carries it
      (`ListAgents` shows it);
   10. core reports (automatically / show first / by hand) and the open rows of
-      `coordinator/CORE-FINDINGS.md`; the self-improvement summaries (send / show me first / only me),
-      the anonymous id and the last retro ([RETRO.md](RETRO.md)), and the worktree roots;
+      `coordinator/CORE-FINDINGS.md`; the anonymous id and the last core report ([RETRO.md](RETRO.md) §8), and the worktree roots;
   11. one-time steps — from `coordinator/CHECKLIST.md`: done *n* · not done *n* (their ids) ·
       declined *n* ([ONE-TIME.md](../ONE-TIME.md));
   12. important components — the core's default list and the project's row *Important components*, added to

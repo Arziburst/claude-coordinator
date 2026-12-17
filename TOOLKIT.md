@@ -84,8 +84,8 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   model (1000000 on Haiku, Sonnet and Opus). A number of the project's own in `PROJECT.md` *Settings* is written as
   `autoCompactWindow` in the project's local `.claude/settings.json` (the one-time step `coordinator-window`). Workers
   launched from the root load that file too (measured: a project's number over the account's), and a number in the
-  worker safety file wins over it, so the step writes there the number workers ran with before. The retro's and
-  session-insights' `context` line counts over the window in force: that row, else the settings' number, else 1000000.
+  worker safety file wins over it, so the step writes there the number workers ran with before. Session-insights'
+  `context` line counts over the window in force: that row, else the settings' number, else 1000000.
   **The checkpoint before a compaction (#342):** beside the coordinator's `SessionStart` entry, and only
   there (never a worker's or an assistant's settings), a `PreCompact` entry runs
   `scripts/hooks/before-compact.sh` (Windows `before-compact.ps1`) with a timeout above the listing's
@@ -844,12 +844,8 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   pair), `tests/check-scripts/run.sh` (odd folder names, extensions in capitals, 5.1's rules, a `bash`
   that checks nothing), `tests/session-tokens/run.sh` (the fixture transcripts counted exactly, their time lines included),
   `tests/session-insights/run.sh` (fixture transcripts: the cases its top comment lists),
-  `tests/retro/run.sh` (a run log with a history, a thin previous week, a week
-  with a rework, an escalation, a failed run, a lead and a subagent row, a project's own kind and an open
-  wait, a self-test and a probe left out, a kinds map, logged estimates and rebuilt forecasts, an unknown result, a sibling worktree root; its journal, escapes and transcripts; the local report and the
-  public body against their expected files, the folder's name absent from the public body, a week with too
-  little data and no transcripts, CRLF and a BOM; the public check failing on an injected path, the
-  folder's name, free text and a foreign label; the proposal check; `--new-id`; usage errors),
+  `tests/retro/run.sh` (the core report on a fixture project against its expected file, the checker on a filled body
+and one refusal each, `--new-id`, usage errors: the cases its top comment lists),
 `tests/run-stats/run.sh` (fixture run logs: a task's worker, tester and verifier rows summed, a real log's cost cells read by their leading number and a verifier's `done` / `pass`, a lead
 and its sub-runs summed, only the last 10 tasks counted, old rows without the time columns, `-`
 values, under 4 tasks, even counts, `--per-run`, no header or one in another order, a header only,
@@ -1276,19 +1272,17 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   record after the result); a result whose call is not in the files read (or before `--since`) is
   skipped, and so is a line that is no record (a malformed or cut line). Exit 1 when no transcript is
   found or a prefix is ambiguous, 2 on a usage error.
-- **The retro** ([procedures/RETRO.md](procedures/RETRO.md)): `scripts/retro.sh <RUNS.tsv> [--week
-  <YYYY-MM-DD>] [--project <root>] [--journal <LOG.md>] [--escapes <ESCAPES.tsv>] [--no-insights]`
-  (`retro.ps1 <RUNS.tsv> -Week … -Project … -Journal … -Escapes … -NoInsights`). The week is Monday to
-  Sunday UTC holding `--week` (default: the last complete week), against the 7 days before it; the
-  project root defaults to the folder above the run log's, the journal and escapes to `LOG.md` and
-  `ESCAPES.tsv` next to it. A task is its rows as in run-stats, in the week of its latest row date; rows of
+- **The retro report for the core** ([procedures/RETRO.md](procedures/RETRO.md) §8): `scripts/retro.sh <RUNS.tsv>
+  --core-report --id <12 hex> [--since <YYYY-MM-DD>] [--project <root>] [--journal <LOG.md>] [--escapes <ESCAPES.tsv>]
+  [--no-insights] [--features <FEATURES.md>]` (`retro.ps1 <RUNS.tsv> -CoreReport -Id … -Since … -Project …`), the
+  project root defaulting to the folder above the run log's, the journal and escapes to `LOG.md` and
+  `ESCAPES.tsv` next to it. A task is its rows as in run-stats, in the period by its latest row date; rows of
   a task `st<n>` or `0`, or a kind or role naming probe or self-test, are left out; a task-less row is the
   coordinator's own cost; a cost cell counts by its leading number; a result by its first word (`done`
-  and `pass` as `approved`). The transcripts: `session-insights --since <week> --until <its end>
-  --skip-tests --project <root>|<worktree roots>|<root>/.claude/worktrees` per week, the worktree roots
+  and `pass` as `approved`). The transcripts: `session-insights --since <the period's start>
+  --skip-tests --project <root>|<worktree roots>|<root>/.claude/worktrees`, the worktree roots
   from `PROJECT.md` *Settings* *Worktree roots* next to the run log (split by `,` or `;`, relative to the
-  root). It prints, tab-separated, `retro` with the weeks, `axis measure week
-  previous` and a line per measure — *cost*: `tasks merged median_per_task total coordinator
+  root). The axes, a row per measure — *cost*: `tasks merged median_per_task total coordinator
   per_merged_task`; *speed*: `ready_median work_median owner_wait_median owner_wait_open` (the owner wait
   apart); *quality*: `rework_rate escalated_rate failed_rate escapes escapes_per_10_merged`;
   *predictability*: per cost and work `_forecasts _logged _rebuilt _in_range _ratio_median`, per ready
@@ -1298,21 +1292,11 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   `3n/2`), else rebuilt: 3 or more earlier tasks of the kind and model, the last 10 before the task's first
   row, its range run-stats' 25th–75th percentile, min–max under 4; *stability*: `failed_runs guard_blocks deny_rule_blocks
   guard_around guard_false_positives guard_errors refusals tool_errors tool_calls tool_error_rate
-  cache_rewrites cache_rewrites_per_task waiting_minutes rereads` — then `kind name tasks rework escalated
-  failed` per kind of the week (the project's own kinds), `unknown result: <value> ×<n>` per result of the
-  week no first word explains (local only), and the week's `block` / `refusal` lines. The public body
-  groups the kinds by `ROUTING.md`'s `## Kinds` map next to the run log (`<own kind> -> <core kind>`;
-  unmapped: `other`). Money to the cent, minutes and
-  percents whole, rounded half up from integers, the same from the .sh and the .ps1; `—` is too little
-  data (under 3 values; under 100 tool calls; no transcripts, journal or escapes file). `--public --id
-  <12 hex>` (`-Public -Id`) prints instead the anonymous Markdown body: a fixed template, numbers and the
-  allowlist only (the core's kinds or `other`, the guard's reasons and refusal sources as fixed keys, the
-  id, the dates), checked before it is printed. `--check-public <file>` (`-CheckPublic`) checks a summary
-  body — it fails on a line outside the template, a cell outside the allowlist, a `/` or `\`, or the
-  folder name of `--project`; `--check-proposal <file>` (`-CheckProposal`) checks a proposal body against
-  RETRO's template (its core file a file of the core, its two text lines with no path outside the core,
-  link, address or task number); `--new-id` (`-NewId`) prints a random id. Exit 1 when a file cannot be
-  read or a check fails, 2 on a usage error.
+  cache_rewrites cache_rewrites_per_task waiting_minutes rereads`. Money to the cent, minutes and
+  percents whole, rounded half up from integers; `—` is too little
+  data (under 3 values; under 100 tool calls; no transcripts, journal or escapes file).
+  `--check-core-report <file>` (`-CheckCoreReport`) checks a filled body (RETRO §8 step 3); `--new-id` (`-NewId`)
+  prints a random id. Exit 1 when a file cannot be read or a check fails, 2 on a usage error.
 - **Forecast numbers** (CORE §7a): `scripts/run-stats.sh <RUNS.tsv>` (Windows: `scripts/run-stats.ps1`)
   prints a header and one tab-separated line per kind and model — `kind model cost_n cost_median
   cost_low cost_high time_n time_median time_low time_high ready_n ready_median ready_low ready_high` —

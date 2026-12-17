@@ -1,5 +1,5 @@
 # session-insights.ps1 - a thin shim over session-insights.sh beside it (#705): where a Claude Code session lost money,
-# time, quality or stability (the weekly retro's input); its rules, usage, output and exit codes live in
+# time, quality or stability (the core retro report's input); its rules, usage, output and exit codes live in
 # session-insights.sh; read its header. This runs it in Git Bash (Windows; bash on PATH under pwsh on macOS / Linux) in
 # the caller's current folder: -Session (or the first argument) as its argument; -Since, -Detail, -Until, -SkipTests,
 # -Project and -Window as --since, --detail, --until, --skip-tests, --project and --window (the default window is the .sh's).
