@@ -224,6 +224,16 @@ mkdir -p "$tmp/asst/coordinator" && cp "$here/core-report/coordinator/"* "$tmp/a
 printf '%s\n' "$(printf '2026-10-06\t-\tassistant\tassistant\tsonnet\tmedium\t-\t1000\t1.50\t-\t2026-10-06T07:00:00Z\t600\t30')" \
   "$(printf '2026-10-08\t9\tassistant\tassistant\tsonnet\tmedium\t-\t1000\t0.75\t-\t2026-10-08T07:00:00Z\t600\t30')" >> "$tmp/asst/coordinator/RUNS.tsv"
 expect "--core-report: an assistant's rows leave the report unchanged" 0 "$tmp/expected-core-report.md" - -- "$(winpath "$tmp/asst/coordinator/RUNS.tsv")" --core-report --id "$ID" --features "$cf" --no-insights
+# a session under a folder of PROJECT.md's *Worktree roots* is the project's: its block counts over the period
+mkdir -p "$tmp/wt/coordinator" && cp "$here/core-report/coordinator/"* "$tmp/wt/coordinator/"
+printf '| Worktree roots | `../acme-shop-wt` | owner, 2026-10-01 | 2026-10-01 | none |\n' >> "$tmp/wt/coordinator/PROJECT.md"
+expect "--core-report: a Worktree roots session counts" 0 any - -- "$(winpath "$tmp/wt/coordinator/RUNS.tsv")" --core-report --id "$ID" --since 2026-09-28 --project "$P" --features "$cf"
+grep -q '^| delete-protected | ' "$tmp/out" || bad "the sibling worktree root's block (delete-protected) is not in the report"
+# a task with no logged estimate after 3 earlier tasks of its kind and model: cost, work and ready rebuilt
+mkdir -p "$tmp/rb/coordinator" && cp "$here/core-report/coordinator/"* "$tmp/rb/coordinator/"
+printf '2026-10-09\t6\t%s\tordinary\tsonnet\tmedium\t-\t100\t%s\t%s\t2026-10-09T08:00:00Z\t%s\t15\t%s\t-\n' worker 1.20 approved 20 - task - merged 30 10 >> "$tmp/rb/coordinator/RUNS.tsv"
+expect "--core-report: rebuilt forecasts" 0 any - -- "$(winpath "$tmp/rb/coordinator/RUNS.tsv")" --core-report --id "$ID" --features "$cf" --no-insights
+{ grep -qxF '| predictability | cost_rebuilt | 1 |' "$tmp/out" && grep -qxF '| predictability | work_rebuilt | 1 |' "$tmp/out" && grep -qxF '| predictability | ready_forecasts | 1 |' "$tmp/out"; } || bad "rebuilt: $(grep -E 'rebuilt|ready_forecasts' "$tmp/out" | tr '\n' ' ')"
 # the project's files with CRLF line ends and a UTF-8 BOM (saved by a Windows editor): the core report unchanged
 mkdir -p "$tmp/crlf/coordinator"
 for f in "$here/core-report/coordinator/"*; do

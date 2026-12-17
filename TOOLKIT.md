@@ -85,7 +85,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   `autoCompactWindow` in the project's local `.claude/settings.json` (the one-time step `coordinator-window`). Workers
   launched from the root load that file too (measured: a project's number over the account's), and a number in the
   worker safety file wins over it, so the step writes there the number workers ran with before. Session-insights'
-  `context` line counts over the window in force: that row, else the settings' number, else 1000000.
+  `context` line counts over the window `--window` gives, default 1000000.
   **The checkpoint before a compaction (#342):** beside the coordinator's `SessionStart` entry, and only
   there (never a worker's or an assistant's settings), a `PreCompact` entry runs
   `scripts/hooks/before-compact.sh` (Windows `before-compact.ps1`) with a timeout above the listing's

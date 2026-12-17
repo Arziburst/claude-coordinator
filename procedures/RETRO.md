@@ -46,7 +46,7 @@ The core's own retro then judges every feature from real use (#142, #303). It is
    and `pass` approved; `—` is too little data: under 3 tasks, merged tasks or forecasts, under 100 tool
    calls, no transcripts, journal or escapes file):
    - *cost* (dollars at API list price, CORE §7a): tasks, merged tasks (#490: first-parent subjects ending
-     `(#n)` in the project's git log, no fetch, else the task rows), the median per task, the total with the
+     `(#n)` in the project's git log, no fetch — a stale local origin undercounts: fetch first —, else the task rows), the median per task, the total with the
      coordinator's own lines, the cost per merged task;
    - *speed*: the medians of time to ready and of work, and the owner wait apart, never mixed in;
    - *quality*: the rework, escalation and failure rates of the tasks with runs, escaped bugs (CORE §12)
@@ -56,8 +56,9 @@ The core's own retro then judges every feature from real use (#142, #303). It is
      midpoint for the ratio; one number `n`, in range from `2n/3` to `3n/2`) as `_logged`, else rebuilt as
      `run-stats` gave it before the task (25th–75th percentile, CORE §7a) as `_rebuilt`;
    - *stability*: failed runs, guard blocks and deny rules, blocks worked around (worth a look, never a
-     finding), guard false positives (the journal's `<date> guard false positive: <the block's reason>`
-     lines, written when the owner says a block was not needed), guard errors (the guard's hook failing
+     finding), guard false positives (when the owner says a block was not needed, the coordinator journals at
+     once `<date> guard false positive: <the block's reason>`, a path as `<path>`; a block the owner confirms gets
+     no line, one only suspected is not one; a line counts by its own date, else the last date above it), guard errors (the guard's hook failing
      instead of blocking), other refusals, tool errors and their rate, cache rewrites per task, minutes
      waited on a person, rereads. Probe and self-test sessions and rows are already out.
 2. **Fill** each `<fill>` with a short anonymous line from the journal, the run log and the coordinator's
