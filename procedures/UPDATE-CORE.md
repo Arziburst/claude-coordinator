@@ -95,13 +95,12 @@ Run only on the owner's command ("update the core", "обнови ядро", any
    each finishes its step, commits, pushes, reports and goes idle; one that does not is stopped by its
    short id (TOOLKIT *Pause and resume*). Then merge the upstream files into the local copy, keeping the agreed local edits.
    **Files deleted upstream** (#827): every file `git -C <clone> diff --no-renames --name-status --diff-filter=D <old>..<new>`
-   (the recorded commit to the new one) lists (a rename shows its old path; never `.git/`, `.github/`, `CLAUDE.md`) is compared with its upstream version at
-   `<old>` (`git -C <clone> show <old>:<path> | cmp -s - <copy>/<path>`): identical → removed from the copy by its literal
-   path; different (an agreed local edit) → named to the owner and kept until the owner answers. Then the copy is
+   (`<old>`: the copy's commit before this update, kept before `PROJECT.md`'s *Core* row is rewritten; `<new>`: the new one) lists (a rename shows its old path; never `.git/`, `.github/`, `CLAUDE.md`) is compared with its version at
+   `<old>` in the clone's checkout form (`git -C <clone> cat-file --filters <old>:<path> | cmp -s - <copy>/<path>`; `git show` prints LF, a Windows copy holds CRLF): identical → removed from the copy by its literal
+   path, and a folder that leaves empty by `rmdir <its literal path>`; different (an agreed local edit) → named to the owner and kept until the owner answers. Then the copy is
    compared with `<new>` both ways: no file different but the agreed local edits, no file extra but the files the
    project added as agreed local edits (`PROJECT.md` *Core*); any other extra file (an old `examples/` too) is handled
-   the same way against its last upstream version (`git -C <clone> rev-list -1 <new> -- <path>` is the commit that
-   deleted it; compare with `<that commit>^:<path>`). Then
+   the same way against its version at `<old>` (none there: named and kept). Then
    record the new commit in `PROJECT.md`, commit in `coordinator/`, and re-read the core. If the
    scripts changed, re-run the hook's self-test and `selftest hooks --settings` on the worker safety file and
    the coordinator's own settings files that hold the guard (SELFTEST step 2a). **Windows, the guard to bash** (#620): move the two guard commands of every file step 3 named,

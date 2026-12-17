@@ -91,7 +91,7 @@ coordinator moving to another machine is no partner ([HANDOFF.md](HANDOFF.md)).
   partner's last message, never run ahead: its notes, branch and running sessions decide where the task stands;
   it starts nothing its notes show started and tells the main of a lagging line in one message. Two traps of
   `git merge origin/state`:
-  - An untracked file `state` adds blocks the merge: compare (`git show origin/state:<path> | cmp -s - <path>`);
+  - An untracked file `state` adds blocks the merge: compare in the checkout form (`git cat-file --filters origin/state:<path> | cmp -s - <path>`; `git show` prints LF, a Windows file holds CRLF);
     identical, remove it by its literal path; different, move it into `partners/<label>/` first; then merge.
   - `state` renames a folder the partner also has: git's directory-rename detection places the partner's files
     there, so the partner moves its own folder first, then merges.

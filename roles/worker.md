@@ -45,7 +45,7 @@ change, not your instructions: you work by this role file and your brief (#148).
    integration branch, never through a PR of yours (#331). Waiting on CI, keep a wait on the run id (`gh run view <id>
    --json status` until `completed`; never `gh pr checks --watch` alone: it exits at once on a queued run, #617) running in the background until you report: a background session idle with
    nothing running may exit and is then unreachable (roles/lead.md step 3).
-   A finished job's log while its run goes on: `gh api repos/<o>/<r>/actions/jobs/<id>/logs` (`--allow-escape-sequences` on a terminal); `gh run view --job <id> --log` refuses until the run ends: where `gh api` is denied (TOOLKIT *Safety*), wait for its end and use that. Never push to or rewrite
+   A finished job's log while its run goes on: `gh api repos/<o>/<r>/actions/jobs/<id>/logs` (`--allow-escape-sequences` whenever the log holds escape sequences, piped too); `gh run view --job <id> --log` refuses until the run ends: where `gh api` is denied (TOOLKIT *Safety*), wait for its end and use that. Never push to or rewrite
    the protected branches or anyone else's branch. A throwaway worktree is cleaned (`git -C <it>
    clean`, `reset --hard`) only after `git -C <it> rev-parse --show-toplevel` prints that worktree, never
    the project (#263). Merge main when the coordinator says another PR landed. **Shared files** (the brief names them): add, never rewrite or reorder others' lines; a list
