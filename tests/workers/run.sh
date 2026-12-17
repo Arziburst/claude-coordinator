@@ -1467,10 +1467,28 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*|Darwin)
   LC_ALL=en_US.UTF-8 STUB_HEADS="$h" check 0 "cleanup: a non-ASCII letter in another case" -- cleanup --worktree "$w" --session f0e1d2c3 --dry-run
   expect_in "[dry-run] claude rm f0e1d2c3" ;;
 esac
-# no claude on PATH (only where the stub is the only claude): nothing can be removed - SESSION KEPT, exit 4
+# no claude on PATH: nothing can be removed - SESSION KEPT, exit 4. It runs where a real claude is installed too (#798):
+# the case's PATH drops the stubs' folder and every folder holding a claude (claude, claude.exe, claude.cmd); bash and git
+# resolve as before - one in a dropped folder (a Homebrew claude shares /opt/homebrew/bin with brew's bash and git) is
+# linked into the case's own folder first; a PATH it cannot build gives one SKIP line naming why, never a silent skip
 nocl="$tmp/nocl"; mkdir -p "$nocl"; cp "$tmp/bin/gh" "$nocl/"
-p2="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$tmp/bin" | paste -sd: -)"
-if ! PATH="$nocl:$p2" command -v claude >/dev/null 2>&1; then
+p2=""; ncs=""
+IFS=: read -r -a pe <<< "$PATH"
+for d in "${pe[@]}"; do
+  [ "$d" = "$tmp/bin" ] && continue
+  if [ -n "$d" ] && { [ -e "$d/claude" ] || [ -e "$d/claude.exe" ] || [ -e "$d/claude.cmd" ]; }; then continue; fi
+  p2="${p2:+$p2:}$d"
+done
+for t in bash git; do
+  tb="$(command -v "$t")"; ta="$(PATH="$nocl:$p2" command -v "$t" 2>/dev/null)"
+  [ "$ta" = "$tb" ] && continue
+  ln -s "$tb" "$nocl/$t" 2>/dev/null
+  PATH="$nocl:$p2" "$t" --version >/dev/null 2>&1 || ncs="$t is only in a folder with claude ($tb) and could not be linked"
+done
+[ -z "$ncs" ] && PATH="$nocl:$p2" command -v claude >/dev/null 2>&1 && ncs="a claude is still found: $(PATH="$nocl:$p2" command -v claude)"
+if [ -n "$ncs" ]; then
+  echo "SKIP (cleanup: no claude on PATH): $ncs"
+else
   mk 25-fix
   PATH="$nocl:$p2" STUB_HEADS="$h" check 4 "cleanup: no claude on PATH" -- cleanup --worktree "$w" --session 0d0d0d0d
   expect_in "SESSION KEPT: 0d0d0d0d (claude rm failed: claude: command not found)"
