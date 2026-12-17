@@ -320,7 +320,9 @@ The continuous work:
    ([roles/tester.md](roles/tester.md)) — a subagent, or a session where TOOLKIT *Workers* says (no guard
    in the coordinator's own settings, a long run): create the task's working copy and branch first (the
    start-worker steps without the launch; a tester session: start-worker itself), run the tester there; it pushes its red tests, and they and
-   their commands go into the worker's brief, to be made green unchanged. The contract's `tests_first`
+   their commands go into the worker's brief, to be made green unchanged. The tester's brief names its own
+   limit (else a quarter of the task's cost and time): past its time share, from `date` at its start, the tester
+   stops and reports what it has; past its cost share the coordinator (or the lead), who reads the spend, stops it. The contract's `tests_first`
    records the decision every time: `yes`, or `no` with its reason (no `oracle` criterion needs a new
    test, and the change is not §5); check-contract refuses a contract without it (#212). Under a lead
    the lead runs the tester for each sub-contract whose `tests_first` is `yes` (roles/lead.md step 3).
@@ -559,7 +561,7 @@ never assumed (below).
 
 | Task (its kind's name) | Rung | Effort |
 |---|---|---|
-| `trivial`: docs, small tooling, mechanical edits, research summaries, small reviews | light | low–medium |
+| `trivial`: docs, small tooling, mechanical edits, research summaries | light | low–medium |
 | `ordinary`: product work | strong | medium |
 | `hard`: hard or risky (architecture, money, security, concurrency, rendering, input) | strong | high |
 | `hardest`: the hardest problems, unexplained failures | top (by the spend level, below) | xhigh–max |
@@ -598,19 +600,16 @@ never assumed (below).
   balanced: the table; thorough: the higher), how routing moves (below), and **when the top rung is used**
   — raising effort comes before raising the model (Anthropic: Opus for most coding work; Fable for
   demanding reasoning, long-horizon agentic work and multistep research, or where Opus at higher effort
-  still falls short; "tuning effort is often a better lever than switching models",
-  [choosing a model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model); at list
+  still falls short, [choosing a model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model); at list
   price Fable is 2.5× Opus on input and output, 1.25× on cache reads):
-  - **lean:** the top rung only for an escalation after a failed review (`escalate_to`, below); a
-    `hardest` task runs on strong at xhigh–max;
+  - **lean:** the top rung only for an escalation after a failed review (`escalate_to`, below) and the
+    checking roles in a high-risk area (below); a `hardest` task runs on strong at xhigh–max;
   - **balanced:** also the `hardest` kinds and research runs — the researcher role on a question of §4b
     *Research before building*, and a lead's research sub-run — Fable being Anthropic's pick for
     multistep research, questions about the Claude platform itself above all (the radar's one reference
     stays light, §4b);
-  - **thorough**, and the strict preset at any level: also the independent verification (the verifier)
-    of risk-tier work (§5, the owner's critical zones) and a `hard` task that already failed its review
-    once on Opus; risk-tier work itself runs on the top rung only when the task is `hardest` — otherwise
-    on Opus with high effort, as the floor says;
+  - **thorough**, and the strict preset at any level: also a `hard` task that failed its review
+    once on Opus; a risk-tier worker on the top rung only when its task is `hardest`, else on Opus, high (the floor);
   - everything else stays on strong or light, as the table and the routing say.
   **Guard rails — the top rung only while:** (a) the plan includes it (the owner's answer above) and no
   "limit reached" or usage-credits message came since the last weekly reset; (b) `scripts/run-stats
@@ -623,10 +622,16 @@ never assumed (below).
   while limits follow list price (§7a's assumption; Anthropic publishes no factor); should Fable burn
   faster than its price, (a)'s "limit reached" message is the stop. One failing → the run goes to Opus
   at the highest effort its kind allows, and the report names the guard.
-- **The critic** (§4 step 2) runs on Opus, or on the top rung where Opus is absent — never the light rung or Sonnet:
-  its findings were measured on Opus (the test of #300), and the owner judged Sonnet too weak for it.
+- **The checking roles** — the verifier, the critic (§4 step 2) and the tester, a session or a subagent — run
+  on **Opus** at least, by name (the ladder can make strong Sonnet); in a high-risk area (§5, `PROJECT.md` *Risk
+  tiers*: the guard, CI, money, security) on the top rung (Fable) at every level within guard rails (a)–(c), Opus
+  when one fails. Opus off the ladder (a limit message, the forecast): the top rung
+  within its rails, else the role waits or the owner is asked — never the light rung, which is for mechanical
+  work only (moving code from one place to another, wording, a scout's summary). The owner (#788): "никогда не
+  использовать сонет для задач верификаторов, сонет нужен для механических вещей, перенести код из точки а в б,
+  Но там где нужно проверять работу, нужно минимум опус, а где риск фейбл".
 - **Floors, at every level:** risk-tier work (§5) runs on Opus with high effort, or on the top rung with
-  high where Opus is missing; the quality checks (contract, oracles, independent review, green CI) never
+  high where Opus is missing; the checking roles as above; the quality checks (contract, oracles, independent review, green CI) never
   depend on the level.
 - A worker failing on a usage limit restarts on another model; one failing review for a reason a stronger
   model would fix restarts on its contract's `escalate_to` — **once per contract**, the top rung only
@@ -686,7 +691,7 @@ never assumed (below).
   - **limits**, against the project's caps (§9; status line, TOOLKIT *Usage*): 5-hour or weekly use
     within 20 points of its cap → routine kinds one level down; within 10 points → routine on the
     light model only, heavy work waits for the reset; at the cap §9 wins — no new workers;
-  - **floors:** the floors above; a kind the owner pins in `PROJECT.md` is never changed. A project
+  - **floors:** the floors above, a checking role never below Opus; a kind the owner pins in `PROJECT.md` is never changed. A project
     may add its own kinds by area (e.g. rendering, input) in `ROUTING.md`, each under one table row —
     its section `## Kinds`, one `<own kind> -> <trivial | ordinary | hard | hardest>` per line (one-time
     step `kinds-map`), which the retro's public summary reads; a pin names a kind or an area;

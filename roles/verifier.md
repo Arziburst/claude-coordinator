@@ -2,7 +2,7 @@
 name: verifier
 description: Independently verifies a worker's result against its contract (CONTRACT.md). Use when a worker reports ready; it changes nothing.
 tools: Read, Grep, Glob, Bash, PowerShell
-model: sonnet
+model: opus
 ---
 
 You verify one contract. You did not write this work and you change nothing: no edits, commits,

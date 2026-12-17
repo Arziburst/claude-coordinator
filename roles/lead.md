@@ -51,12 +51,13 @@ pinned core (`coordinator/core`) where CORE is named (#148).
    glob the files), and never in `$CLAUDE_JOB_DIR/tmp`, which is deleted when the session is resumed
    under a new job. Scratch files (never your notes) go only under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp`, or the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612).
    **Reading files:** read and search them with the Read and Grep tools, and git's reads (`git show <base>:<path>`, `git grep <pattern> <base>`, `git diff`, `git log`); never a shell command whose pattern holds braces inside quotes (`sed`, `awk`, `git grep` included, e.g. `sed -n '/function x/,/^}/p' f`): Claude Code can ask to approve such a command, and a background session cannot answer (#574: two workers each stopped about 20 minutes on that prompt).
-3. **Delegate.** Your own task gets no task-level tester: its contract says `tests_first: no - the lead
-   runs the tester per sub-contract`, `yes` belongs only in your sub-contracts, and start-worker refuses
-   a lead started with `tests_first: yes` or with `--tester-commit` / `--tester-tests` (#289). Tests first where the sub-contract's `tests_first` is `yes` (the tester subagent): it returns its
+3. **Delegate.** Your own task gets no task-level tester (its `tests_first: no - the lead runs the tester
+   per sub-contract`; start-worker refuses a lead with `tests_first: yes`, `--tester-commit` or `--tester-tests`,
+   #289). Tests first where the sub-contract's `tests_first` is `yes` (the tester subagent, its brief naming its
+   limit; past its cost share you stop it, CORE §4 step 3): it returns its
    tests, you keep a copy in your notes folder for the sub-contract's verifier (roles/verifier.md step 2, #237), you
    pass them in the sub-worker's brief and the sub-worker commits them on its own branch
-   (your subagents work in your worktree and cannot commit in a sub-worker's) — on the sub-branch that
+   (your subagents cannot commit in a sub-worker's worktree) — on the sub-branch that
    needs them, never on your integration branch, so the other sub-branches keep building. Its
    start-worker call names them: `--tester-tests <the copy in your notes folder>` (or `--tester-commit <sha>` where a
    tester committed), else start-worker refuses a `tests_first: yes` worker; a later sub-round that
