@@ -529,7 +529,7 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   -oL`, `builtin`, `noglob`, `time`, `nohup`, `exec`; also given as a path or with `.exe`, as the
   command itself: `/usr/bin/env`, `timeout.exe`, `git.exe`), `$(…)`, `bash -c` / `pwsh -Command` (or a prefix
   such as `-Com`), a heredoc fed to a shell, and each `$(…)` or backtick command in the body of any other heredoc
-  whose delimiter is unquoted (`<<EOF`, not `<<'EOF'`; the rest of that body is data, #786)
+  whose delimiter is unquoted (`<<EOF`, not `<<'EOF'`; the rest of that body is data; a `cd` in a Bash subshell moves the folder only in there, #786)
   are checked as commands of their own. Work-branch operations (push, force-push, rebase, amend,
   reset, deleting work branches; `reset --hard` outside a main checkout) and tag-only pushes pass. Exit
   code 2 blocks and shows the reason. Input it cannot read (not a JSON object) blocks; a BOM before the object is dropped;

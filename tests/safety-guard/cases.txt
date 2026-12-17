@@ -919,3 +919,17 @@ allow	work	cd .claude/worktrees/15-reg && git clean -fdx
 allow	work	cd .claude/worktrees/15-reg; git clean -fdx
 allow	work	(cd .claude/worktrees/15-reg && git clean -fdx)
 allow	work	x=$(cd .claude/worktrees/15-reg && git clean -fdx)
+# ... the same for the other subshells: a part of a pipeline, a list before &, a shell started by the command; a { } group is none
+block	work	cd .claude/worktrees/15-reg | cat; git clean -fdx
+block	work	{ cd .claude/worktrees/15-reg && git status; } | head -3\ngit clean -fdx
+block	work	cd .claude/worktrees/15-reg &&\nnpm start &\ngit clean -fdx
+block	work	bash -c "cd .claude/worktrees/15-reg && git status"; git clean -fdx
+block	work	(x=$(cd .claude/worktrees/15-reg && pwd); git clean -fdx)
+block	work	cd .claude/worktrees/15-reg; (cd ../../.. && git clean -fdx)
+allow	work	cd .claude/worktrees/15-reg; x=$(cd ../../.. && pwd); git clean -fdx
+allow	work	echo y | (cd .claude/worktrees/15-reg && git clean -fdx)
+allow	work	cd .claude/worktrees/15-reg && git status 2>&1 | head -3; git clean -fdx
+allow	work	{ cd .claude/worktrees/15-reg; }; git clean -fdx
+# PowerShell runs ( ... ) and $( ... ) in the same shell: a cd there does move it
+allow	ps:work	(cd .claude/worktrees/15-reg); git clean -fdx
+allow	ps:work	$x = $(cd .claude/worktrees/15-reg; git rev-parse HEAD); git reset --hard

@@ -846,15 +846,23 @@ function seg(toks, nt, depth, qm, pp, bx, qw,    j, t, line, k, m, inner, lt, li
     }
   }
   # Start-Process runs the program itself, with no shell to expand braces
-  inner = startproc(toks, nt); if (inner != "") scan(inner, depth + 1, qm, 0)
+  inner = startproc(toks, nt); if (inner != "") child(inner, depth + 1, qm, 0, bx)
   if (!isshell(toks, nt)) return
   j = SHJ
   for (k = j + 1; k <= nt; k++) { lt = tolower(toks[k]); if (lt ~ /^-[a-z]*c$/ || lt ~ /^-com(m(a(n(d)?)?)?)?$/) break }
   if (k < nt && toks[k + 1] == "--") k++
   if (k >= nt) return
   inner = toks[k + 1]; for (m = k + 2; m <= nt; m++) inner = inner " " toks[m]
-  scan(inner, depth + 1, qm, base(toks[j]) !~ /^(pwsh|powershell)$/)
+  child(inner, depth + 1, qm, base(toks[j]) !~ /^(pwsh|powershell)$/, bx)
 }
+# A cd in a subshell of a Bash line - $(...), `...`, ( ... ), a part of a pipeline, a list before & - or in a shell it
+# starts moves the folder only in there (#786). fold(at): what OUT holds after at is such a part, put between the
+# lines \001( and \001) (only with a cd in it); the loop below takes the folder back at \001).
+function fold(at,    t) {
+  t = substr(OUT, at + 1)
+  if (tolower(t) ~ /cd|pushd|chdir|sl|location/) OUT = substr(OUT, 1, at) "\001(\n" t "\001)\n"
+}
+function child(s, depth, qm, bx, sh,    at) { at = length(OUT); scan(s, depth, qm, bx); if (sh) fold(at) }
 # hdsubst(s, ...): the body of a heredoc with an unquoted delimiter, not fed to a shell (#786): each $(...) and `...`
 # of it is a command, quotes around it or not; the rest is data. An escaped backtick is text, an escaped $( is
 # still judged (stricter: a shell that reads the body later runs it).
@@ -863,13 +871,15 @@ function hdsubst(s, depth, qm, bx,    n, i, c, d, k) {
   for (i = 1; i <= n; i++) {
     i += runto(s, i, "", "[$`\\\\]"); c = substr(s, i, 1); d = substr(s, i + 1, 1)
     if (c == "\\" && d != "$") i++
-    else if (c == "$" && d == "(") { k = closep(s, i + 2); scan(substr(s, i + 2, k - i - 2), depth + 1, qm, bx); i = k }
-    else if (c == "`") { k = closet(s, i + 1); scan(substr(s, i + 1, k - i - 1), depth + 1, qm, bx); i = k }
+    else if (c == "$" && d == "(") { k = closep(s, i + 2); child(substr(s, i + 2, k - i - 2), depth + 1, qm, bx, bx); i = k }
+    else if (c == "`") { k = closet(s, i + 1); child(substr(s, i + 1, k - i - 1), depth + 1, qm, bx, bx); i = k }
   }
 }
-function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, hdd, hdq, hdsh, hbx, body, bd, bm, bk, pp, e, qw, ib) {
+function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, hdd, hdq, hdsh, hbx, body, bd, bm, bk, pp, e, qw, ib, lv, K, G, LS, PS, IP, cl) {
   if (depth > 8) return
   n = length(s); q = ""; tok = ""; st = 0; nt = 0; hd = ""; bd = 0; bm = ""; pp = 0
+  # per open group (K its bracket, G its start in OUT): LS, PS the starts of the list and of the pipeline part, IP: after a |; cl: a group just closed
+  lv = 0; LS[0] = PS[0] = length(OUT); IP[0] = cl = 0
   for (i = 1; i <= n; i++) {
     # in a brace word (ib) a backslash stays an escape for bexp, so a quoted one (a single-quoted a\ before a comma) goes in doubled
     ib = bx && (bd > 0 || index(tok, "\002"))
@@ -884,8 +894,8 @@ function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, h
       if (ib && c == "\\" && d == "\\") { tok = tok c d; i++; continue }
       if (c == "\\" && (d == "\"" || d == "\\" || d == "$" || d == "`")) { tok = tok d; i++; continue }
       if (c == "\"") { q = ""; continue }
-      if (c == "$" && d == "(") { k = closep(s, i + 2); scan(substr(s, i + 2, k - i - 2), depth + 1, qm, bx); tok = tok "$SUBST"; i = k; continue }
-      if (c == "`") { k = closet(s, i + 1); scan(substr(s, i + 1, k - i - 1), depth + 1, qm, bx); tok = tok "$SUBST"; i = k; continue }
+      if (c == "$" && d == "(") { k = closep(s, i + 2); child(substr(s, i + 2, k - i - 2), depth + 1, qm, bx, bx); tok = tok "$SUBST"; i = k; continue }
+      if (c == "`") { k = closet(s, i + 1); child(substr(s, i + 1, k - i - 1), depth + 1, qm, bx, bx); tok = tok "$SUBST"; i = k; continue }
       tok = tok c; continue
     }
     if (bx && c == "\\" && d == ";" && infind(toks, nt)) { tok = tok c d; st = 1; i++; continue }   # \; of find is a word
@@ -895,8 +905,8 @@ function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, h
     if (qm && c == "\\" && (d == "\"" || d == "\047" || d == "\\")) { tok = tok d; st = 1; i++; continue }
     if (qm && c == "$" && d == "\047") { if (ib) { q = "A"; st = 1; i++ }; continue }   # ANSI-C quoting, a dollar before a single quote: its text as in single quotes
     if (c == "\047" || c == "\"") { if (qm) { if (!bx && !qw && (tok == "" || tok ~ /=$/)) qw = nt + 1; q = c; st = 1 }; continue }
-    if (c == "$" && d == "(") { k = closep(s, i + 2); scan(substr(s, i + 2, k - i - 2), depth + 1, qm, bx); tok = tok "$SUBST"; st = 1; i = k; continue }
-    if (c == "`") { k = closet(s, i + 1); scan(substr(s, i + 1, k - i - 1), depth + 1, qm, bx); tok = tok "$SUBST"; st = 1; i = k; continue }
+    if (c == "$" && d == "(") { k = closep(s, i + 2); child(substr(s, i + 2, k - i - 2), depth + 1, qm, bx, bx); tok = tok "$SUBST"; st = 1; i = k; continue }
+    if (c == "`") { k = closet(s, i + 1); child(substr(s, i + 1, k - i - 1), depth + 1, qm, bx, bx); tok = tok "$SUBST"; st = 1; i = k; continue }
     if (c == " " || c == "\t" || c == "\r") { if (tok != "") toks[++nt] = tok; tok = ""; st = 0; bd = 0; bm = ""; continue }
     if (c == "#" && tok == "" && !st) { while (i < n && substr(s, i + 1, 1) != "\n") i++; continue }
     if (c == "<" && d == "<" && substr(s, i + 2, 1) != "<") {
@@ -924,7 +934,15 @@ function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, h
       if (tok != "") toks[++nt] = tok; tok = ""; st = 0; bd = 0; bm = ""; e = (nt == 0)
       seg(toks, nt, depth, qm, pp, bx, qw); nt = 0; qw = 0
       pp = (c == "|" && d != "|" && p != "|") || (e && pp)
-      if (c == "\n" && hd != "") { k = hdend(s, i + 1, hd, hdd); body = HDBODY; hd = ""; if (hdsh) scan(body, depth + 1, 0, hbx); else if (!hdq) hdsubst(body, depth, qm, bx); i = k }
+      if (bx && (c == "(" || c == "{")) { if (p != "\\") { lv++; K[lv] = c; G[lv] = LS[lv] = PS[lv] = length(OUT); IP[lv] = 0 } }
+      else if (bx && !(c == "\n" && e && !cl) && !((c == ")" || c == "}") && (!lv || p == "\\" || K[lv] != (c == ")" ? "(" : "{")))) {
+        if (IP[lv] || (c == "|" && pp)) fold(PS[lv])
+        if (c == "&" && d != "&" && p != "&" && p != "|") fold(LS[lv])
+        cl = (c == ")" || c == "}")
+        if (cl) { if (c == ")") fold(G[lv]); lv-- }
+        else { IP[lv] = (c == "|" && pp) || (c == "&" && p == "|"); PS[lv] = length(OUT); if (c == "\n" || c == ";" || (c == "&" && d != "&" && p != "&" && p != "|")) LS[lv] = PS[lv] }
+      }
+      if (c == "\n" && hd != "") { k = hdend(s, i + 1, hd, hdd); body = HDBODY; hd = ""; if (hdsh) child(body, depth + 1, 0, hbx, bx); else if (!hdq) hdsubst(body, depth, qm, bx); i = k }
       continue
     }
     tok = tok c
@@ -1356,8 +1374,11 @@ find_seg() {
   for t in "${tg[@]}"; do rm_target "$t" $all; done
 }
 
-PIPE=$'\001|'; BIG=$'\001!'; BSL=$'\001\\'; cur_tg=(); L=(); bsw=""
+PIPE=$'\001|'; BIG=$'\001!'; BSL=$'\001\\'; cur_tg=(); L=(); bsw=""; SUB=$'\001('; END=$'\001)'; subs=(); sn=0
 while IFS="$tab" read -r -a T; do
+  # a subshell starts, ends (fold, above): the folder after it is the one before it
+  if [ "${T[0]:-}" = "$SUB" ]; then subs[$sn]="$dir_bs$dir"; sn=$((sn + 1)); continue; fi
+  if [ "${T[0]:-}" = "$END" ]; then sn=$((sn - 1)); dir_bs="${subs[$sn]:0:1}"; dir="${subs[$sn]:1}"; continue; fi
   prev_tg=("${cur_tg[@]}"); cur_tg=()
   piped=0
   [ "${T[0]:-}" = "$BIG" ] && block "a brace expansion to more than 64 words in a command the guard reads (#345): write the words out"
