@@ -1,5 +1,5 @@
 # resume-session.ps1 - a thin shim over resume-session.sh beside it (#705): resume a stopped background session by its rules,
-# or stop and remove the copy it started (#787); its checks, output lines and exit codes live in resume-session.sh; read its
+# or stop and remove the copy it started (#787), or stop the original, never removed (#796); its checks, output lines and exit codes live in resume-session.sh; read its
 # header. This runs it in Git Bash (Windows; bash on PATH under pwsh on macOS / Linux) in the caller's current folder: the id
 # and the message by position, -Root -> --root, -Runs -> --runs.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/resume-session.ps1 <short or full id> "<message>" [-Root <dir>] [-Runs <log>]

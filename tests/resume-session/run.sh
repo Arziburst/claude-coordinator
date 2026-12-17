@@ -5,7 +5,8 @@
 # Windows); the copies' outputs are made up (not measured). The .ps1 shim: tests/check-shims/run.sh.
 # The stub ($STUB_D, one folder a case): every call is a line of `calls` (its arguments, each followed by `|`);
 # `agents --json --all` prints `before`, after a resume `after` (without --all: the live decoy row only; `listfail`:
-# exit 1); `--bg` writes its folder to `pwd`, prints `out` and, on stderr, `err`; `stop` / `rm` fail with `fail-<verb>`.
+# exit 1); `--bg` writes its folder to `pwd`, prints `out` and, on stderr, `err`, and exits 1 with `bgfail` (#796); `stop` /
+# `rm` fail with `fail-<verb>`.
 set -u
 [ "${1:-sh}" = sh ] || { echo "usage: $0 sh" >&2; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -24,7 +25,7 @@ case "${1:-}" in
     [ ! -e "$D/listfail" ] || { echo "Error: cannot reach the background daemon" >&2; exit 1; }
     case " $* " in *" --all "*) ;; *) cat "$D/live"; exit 0 ;; esac
     if [ -e "$D/resumed" ]; then cat "$D/after"; else cat "$D/before"; fi ;;
-  --bg) pwd -P > "$D/pwd"; : > "$D/resumed"; [ ! -e "$D/hold" ] || { sleep 30 & echo $! > "$D/held"; }; cat "$D/out"; cat "$D/err" >&2 ;;
+  --bg) pwd -P > "$D/pwd"; : > "$D/resumed"; [ ! -e "$D/hold" ] || { sleep 30 & echo $! > "$D/held"; }; cat "$D/out"; cat "$D/err" >&2; [ ! -e "$D/bgfail" ] || exit 1 ;;
   stop|rm) [ ! -e "$D/fail-$1" ] || { echo "No job matching '$2'. Run claude agents to list jobs." >&2; exit 1; }; echo "$1 $2" ;;
 esac
 exit 0
@@ -86,7 +87,20 @@ j="$(printf '%s\n' "$out" | grep -F c0ffee12 | grep -w dropped | sed 's/start-wo
 cmp -s "$runs" "$tmp/RUNS.orig" || bad "the run log was changed"
 new "only backgrounded, no --runs"; printed c0ffee12; : > "$D/err"; run f018818b "$MSG" --root "$R"; copy c0ffee12
 printf '%s\n' "$out" | grep -F c0ffee12 | grep -qw dropped || bad "no line with the copy's id and dropped"
-new "woke without --settings"; echo "${WOKE/ --settings,/}" > "$D/err"; run f018818b "$MSG" --root "$R"; copy f018818b
+# --- the original printed (#796): stopped, never removed, exit 6, no dropped line
+# kept <line>: the resume, one claude stop of the original (its short or full id), no claude rm, the line given, exit 6
+kept() { ex 6; resumed; untouched rm; isline "$1"; hasnot dropped; hasnot "COPY STOPPED"; hasnot "RESUMED "
+  local s; s="$(grep -E '^stop\|' "$D/calls")"
+  [ "$s" = "stop|f018818b|" ] || [ "$s" = "stop|$SID|" ] || bad "expected one claude stop of f018818b or $SID: '$(grep -v '^agents' "$D/calls" | tr '\n' ' ')'"; }
+UNREAD="RESUME UNREAD f018818b: no woke line it can read - stopped, not removed; the resume's output may have changed form: read its transcript, fix the reader (cc-formats), then resume again"
+new "the short id printed, no woke line"; : > "$D/err"; run f018818b "$MSG" --root "$R"; kept "$UNREAD"
+new "the full sessionId printed, no woke line"; printed "$SID"; : > "$D/err"; run f018818b "$MSG" --root "$R"; kept "$UNREAD"
+new "the short id printed, a woke line in another form"
+echo "note: resumed session f018818b with its saved options (--name, --effort, --permission-mode, --settings, --model)." > "$D/err"
+run f018818b "$MSG" --root "$R"; kept "$UNREAD"
+new "the short id printed and the woke line, a non-zero exit"; : > "$D/bgfail"; run f018818b "$MSG" --root "$R"; kept "$UNREAD"
+new "woke without --settings"; echo "${WOKE/ --settings,/}" > "$D/err"; run f018818b "$MSG" --root "$R"
+kept "GUARD LOST f018818b: woke without --settings - stopped, not removed; never resume it again, a fresh session through start-worker"
 for v in stop rm; do
   new "a copy, claude $v fails"; printed c0ffee12; : > "$D/err"; : > "$D/fail-$v"; run f018818b "$MSG" --root "$R"
   ex 4; has c0ffee12; grep -qx "$v|c0ffee12|" "$D/calls" || bad "claude $v c0ffee12 was not called"

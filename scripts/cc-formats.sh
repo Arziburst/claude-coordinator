@@ -13,7 +13,8 @@
 # Exit 0 PASS, 1 FAIL (the version stays unrecorded: the next run probes again), 2 usage.
 # The table: `#F <format> <field> <when> <pattern> <readers>`. <when> and <pattern> are extended regular expressions on the
 # input's text after `"<key>" : ` is written `"<key>":` and `, "` as `,"` (- in <when>: always); a row is checked only when
-# its input matches <when>. agents: the listing (rows checked when it lists a session); transcript; payload.
+# its input matches <when>. agents: the listing (rows checked when it lists a session); transcript; payload. resume: the
+# stderr of `claude --bg --resume`, never probed here (no session is started): its check is tests/resume-session (#796).
 # agents-list reads the listing for start-worker, cleanup-worker, merge-queue, runs, selftest, watch-sessions and resume-session (#706).
 #F agents id [{] "id":" agents-list,hooks/safety-guard,hooks/before-compact
 #F agents sessionId [{] "sessionId":" agents-list,hooks/safety-guard,statusline
@@ -21,7 +22,8 @@
 #F agents name [{] "name":" agents-list,hooks/safety-guard,hooks/before-compact,statusline
 #F agents state [{] "state":" agents-list,hooks/before-compact,statusline
 #F agents startedAt [{] "startedAt": statusline
-#F agents status "pid":[0-9] "status":" agents-list,statusline
+#F agents status "pid":[0-9] "status":" agents-list,statusline,runs,watch-sessions,resume-session,start-worker,cleanup-worker,merge-queue
+#F resume woke - note:[[:space:]]woke[[:space:]]session[[:space:]]<short>[[:space:]]with[[:space:]]its[[:space:]]saved[[:space:]]options[[:space:]][(].*--settings resume-session
 #F transcript type - "type":"assistant" session-tokens,session-insights
 #F transcript timestamp - "timestamp":" session-tokens,session-insights
 #F transcript cwd - "cwd":" session-insights
