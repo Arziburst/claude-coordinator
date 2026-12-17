@@ -952,7 +952,8 @@ handoff (**only on the owner's command**, "prepare a handoff"): [procedures/HAND
 
 ## 13. "Coordinator, what is your task?"
 
-Answer per [procedures/WHAT-IS-YOUR-TASK.md](procedures/WHAT-IS-YOUR-TASK.md).
+Asked in any wording, answer from §4 (the work and what runs on events), §14 (who decides) and `PROJECT.md`
+(this project's mode and rules).
 
 ## 13a. "Coordinator, settings"
 

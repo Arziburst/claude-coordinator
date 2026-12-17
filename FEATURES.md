@@ -34,7 +34,6 @@ no test rests on the sessions following it: the likeliest place for a hole.
 | F-START-05 | Strictness presets | swarm / standard / strict set the owner's gates between tasks | START |
 | F-START-06 | Spend level | lean / balanced / thorough tilts model and effort and sets when the top rung runs | START |
 | F-START-07 | Settings | one table of the project's settings; a change is always a quiz | START |
-| F-START-08 | "What is your task?" | the coordinator explains its flow and the rules in effect | START |
 | F-START-09 | Restart on the same machine | the name first, the core re-read, running sessions taken over | START |
 | F-START-10 | Sources of truth | one main system per kind of information, a weighted catalog for the rest | START |
 | F-START-11 | Project scenarios | empty folder, existing project, older coordinator, new machine | START |
@@ -188,13 +187,6 @@ no test rests on the sessions following it: the likeliest place for a hole.
 - defined: CORE.md §13a, procedures/SETTINGS.md, PROJECT.template.md
 - entry: the owner says "settings" in any wording
 - promises: showing the settings changes nothing; a change is asked as a quiz with the current value and the recommendation first; `PROJECT.md` changes only on the answers
-- tested by: none
-- not covered: no automated check — it rests on the sessions following the rule
-
-### F-START-08 "What is your task?"
-- defined: CORE.md §13, procedures/WHAT-IS-YOUR-TASK.md
-- entry: "Coordinator, what is your task?" in any wording
-- promises: the answer covers the role, the work mode and what runs on events, the gates, who decides, and the rules in effect for this project
 - tested by: none
 - not covered: no automated check — it rests on the sessions following the rule
 
@@ -780,8 +772,8 @@ no test rests on the sessions following it: the likeliest place for a hole.
 ### F-STATE-08 The core's skills
 - defined: skills/, CORE.md §12b, procedures/INIT.md, procedures/UPDATE-CORE.md, ONE-TIME.md, scripts/check-core.sh, scripts/check-core.ps1
 - entry: INIT 3.4; every "update the core"; one-time step `coordinator-skills`; Claude Code lists the skills to the coordinator every turn
-- promises: fifteen `coord-*` skills — the procedures (update, self-test, retro, handoff, settings, what is your task, core findings, sources, research, spend report) and the event table's rows (a red check, a mistake, after a compaction; a task's start and a merge have none: start-worker and the merge queue print what is due, #466); each says "Coordinator only" and points to the core file that wins over it, never a copy of its rules; copied into `coordinator/skills/` at init and refreshed by every update, the project's own skills untouched; check-core refuses a skill outside `coord-`, named unlike its folder, not marked as the coordinator's or naming a missing core file (#243)
-- tested by: tests/check-core/run.sh (a skill naming a missing core file; a folder without `coord-`, a name not its folder, a description not the coordinator's; in bash and Git Bash); Claude Code loading all fifteen measured once by hand (2026-10-20, 2.1.304)
+- promises: fourteen `coord-*` skills — the procedures (update, self-test, retro, handoff, settings, core findings, sources, research, spend report) and the event table's rows (a red check, a mistake, after a compaction; a task's start and a merge have none: start-worker and the merge queue print what is due, #466); each says "Coordinator only" and points to the core file that wins over it, never a copy of its rules; copied into `coordinator/skills/` at init and refreshed by every update, the project's own skills untouched; check-core refuses a skill outside `coord-`, named unlike its folder, not marked as the coordinator's or naming a missing core file (#243)
+- tested by: tests/check-core/run.sh (a skill naming a missing core file; a folder without `coord-`, a name not its folder, a description not the coordinator's; in bash and Git Bash); Claude Code loading all of them (fifteen then) measured once by hand (2026-10-20, 2.1.304)
 - not covered: whether the coordinator invokes a skill at its event rests on the model (a hint, not a trigger: the scripts and the after-compact hook are the triggers); the copy at init and update rests on the coordinator following the steps
 
 ### F-STATE-07 The journal and open questions

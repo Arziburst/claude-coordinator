@@ -38,8 +38,7 @@ rules and reports to the owner. Works for any project and stack, solo or in a te
   logs and threads on the light model, [researcher.md](roles/researcher.md) returns a catalog of what to take,
   [critic.md](roles/critic.md) reviews a contract on Opus before any worker starts.
 - [procedures/](procedures/) — parts of the core read only when needed: the init quiz
-  ([INIT.md](procedures/INIT.md)), the move to another machine ([HANDOFF.md](procedures/HANDOFF.md)), the answer to
-  "what is your task?" ([WHAT-IS-YOUR-TASK.md](procedures/WHAT-IS-YOUR-TASK.md)), "settings"
+  ([INIT.md](procedures/INIT.md)), the move to another machine ([HANDOFF.md](procedures/HANDOFF.md)), "settings"
   ([SETTINGS.md](procedures/SETTINGS.md)), the self-test ([SELFTEST.md](procedures/SELFTEST.md)), "update the core"
   ([UPDATE-CORE.md](procedures/UPDATE-CORE.md), with [MIGRATE-LAYOUT.md](procedures/MIGRATE-LAYOUT.md)), the sources of
   truth, the source catalog and projects without a tracker or git ([SOURCES.md](procedures/SOURCES.md)), the
@@ -95,7 +94,8 @@ rules and reports to the owner. Works for any project and stack, solo or in a te
   project's state repository, if the owner chose one at init; say "prepare a handoff" before a move: the
   coordinator pushes the work in flight and writes `HANDOFF.md` (CORE §12b, `state-repo/README.template.md`,
   `HANDOFF.template.md`). On the new machine give a session only that repository's link.
-- **"Coordinator, what is your task?"** — it explains its full flow and the rules in effect (CORE §13).
+- **"Coordinator, what is your task?"** — it answers from its work and events, who decides, and this project's
+  mode and rules (CORE §13).
 
 ## Changing the core
 Issues titled `[core-report]` come from projects' coordinators (a workflow labels them `core-report`):
