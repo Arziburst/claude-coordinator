@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
-# The retro cases: the fixture run log (coordinator/RUNS.tsv - history before the weeks, a previous week with too
-# little data, a week with a rework, an escalation, a failed run, a lead with sub-runs and a subagent row, a
-# project-specific kind, an open owner wait, a self-test and a probe left out), its journal and escapes, and the
-# fixture transcripts (claude/: a coordinator, a worker and a task about a self-test kept; a probe, a self-test lead
-# with its subagent, a session in a coordinator-selftest sandbox and another project left out) against the expected
-# local report and public body; the public body without the project's folder name or its kind; a week with too
-# little data, no transcripts, journal or escapes; CRLF and a BOM; an assistant's rows apart (#281); the allowlist self-check failing on an injected
-# path, the folder's name, free text and a foreign label; the proposal check; --new-id; usage errors.
+# The retro cases (the retro report for the core, #303; the weekly report, the summary and the proposal are gone,
+# #823): the fixture project core-report/ (a run log over the weeks around its period, its journal and escapes,
+# CHECKLIST.md, PROJECT.md, CORE-FINDINGS.md), a small FEATURES.md and the fixture transcripts (claude/) against the
+# expected core report; the period, its core commits, the guard over the period, a critic row, an assistant's rows,
+# merged by the git log; the checker on a filled body and one refusal each; --new-id; usage errors.
 #   tests/retro/run.sh sh              # scripts/retro.sh, with the bash running this file (Git Bash on Windows)
 # Exit 1 if any case fails. retro.ps1 is a shim over the .sh (#705): tests/check-shims/run.sh.
 set -u
-[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -r "$tmp"' EXIT
 winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }   # Git Bash -> C:/...
@@ -48,91 +45,14 @@ expect() {
   esac
   echo "ok   $name"
 }
-t="$here"; runs="$(winpath "$here/coordinator/RUNS.tsv")"; P=C:/work/acme-shop; ID=3f9a0c1b7e42
+P=C:/work/acme-shop; ID=3f9a0c1b7e42
 
-expect "the local report: five axes, this week against the previous one" 0 "$t/expected-local.txt" - -- "$runs" --week 2026-10-07 --project "$P"
-expect "--week any day of the week gives the same week" 0 "$t/expected-local.txt" - -- "$runs" --week 2026-10-11 --project "$P"
-expect "the public body: the template, numbers and the allowlist only" 0 "$t/expected-public.md" - -- "$runs" --week 2026-10-07 --project "$P" --public --id "$ID"
-cp "$tmp/out" "$tmp/public.md"
-# the project's folder name and its own kind never leave: not in the public body, in any case
-if grep -qi 'acme' "$tmp/public.md"; then bad "the public body names the project"; else echo "ok   the public body holds neither the folder's name nor the project's own kind"; fi; n=$((n + 1))
-# the real run log's parts: the kinds map, an unknown result, logged and rebuilt forecasts, a sibling worktree root
-n=$((n + 1)); if grep -q '^| trivial | 1 |' "$tmp/public.md" && grep -q '^| other | 1 |' "$tmp/public.md"; then echo "ok   ROUTING.md's map: mechanical counts as trivial, an unmapped kind as other"; else bad "the kinds map in the public body"; fi
-n=$((n + 1)); if grep -q 'superseded' "$tmp/public.md"; then bad "an unknown result in the public body"; else echo "ok   an unknown result stays out of the public body"; fi
-n=$((n + 1)); if grep -q '^| predictability | cost_logged | 4 | 2 |' "$tmp/public.md" && grep -q '^| predictability | work_rebuilt | 2 | 2 |' "$tmp/public.md"; then echo "ok   logged and rebuilt forecasts counted apart"; else bad "the logged and rebuilt counts"; fi
-expect "the local report keeps the project's kinds and lists an unknown result" 0 any - -- "$runs" --week 2026-10-07 --project "$P"
-grep -q '^kind	mechanical	1	' "$tmp/out" && grep -q '^unknown result: superseded by #17 ×1$' "$tmp/out" && grep -q '^block	deleting a protected branch (main)	' "$tmp/out" ||
-  bad "the local report: its own kind mechanical, the unknown result and the sibling worktree's block"
-# a week with too little data, no transcripts, no journal and no escapes file (a run log alone in its folder)
-mkdir -p "$tmp/bare/coordinator" && cp "$here/coordinator/RUNS.tsv" "$tmp/bare/coordinator/"
-expect "a week with too little data; no transcripts, journal or escapes" 0 "$t/expected-thin.txt" - -- "$(winpath "$tmp/bare/coordinator/RUNS.tsv")" --week 2026-09-28 --project "$P" --no-insights
-expect "the same as a public body" 0 "$t/expected-thin-public.md" - -- "$(winpath "$tmp/bare/coordinator/RUNS.tsv")" --week 2026-09-28 --project "$P" --no-insights --public --id "$ID"
-# no PROJECT.md and no ROUTING.md: the sibling worktree root is not the project's, and mechanical is other
-expect "no PROJECT.md: only the root and its .claude/worktrees" 0 any - -- "$(winpath "$tmp/bare/coordinator/RUNS.tsv")" --week 2026-10-07 --project "$P"
-! grep -q 'deleting a protected branch' "$tmp/out" || bad "a session under a worktree root no PROJECT.md names was counted"
-expect "no ROUTING.md: a project kind is other in the public body" 0 any - -- "$(winpath "$tmp/bare/coordinator/RUNS.tsv")" --week 2026-10-07 --project "$P" --public --id "$ID"
-grep -q '^| other | 2 |' "$tmp/out" || bad "without a kinds map mechanical and the project's kind are other"
-# the run log, journal and escapes with CRLF line ends and a UTF-8 BOM (saved by a Windows editor)
-mkdir -p "$tmp/crlf/coordinator"
-for f in RUNS.tsv LOG.md ESCAPES.tsv ROUTING.md PROJECT.md; do
-  { printf '\357\273\277'; awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$here/coordinator/$f"; } > "$tmp/crlf/coordinator/$f"
-done
-expect "CRLF line ends and a BOM in the run log, the journal, the escapes, ROUTING.md and PROJECT.md" 0 "$t/expected-local.txt" - -- "$(winpath "$tmp/crlf/coordinator/RUNS.tsv")" --week 2026-10-07 --project "$P"
-# an assistant's runs (#281): rows whose role and kind are `assistant` - task `-`, the assistant's name, a task's
-# number - are never a task's cost or time and never the coordinator's own spend: the local report as without
-# them but for its one value of their own, `cost assistants` (after `cost coordinator`; 0.00 with none: in
-# expected-local.txt and expected-thin.txt); the public body and the core report hold no such value - unchanged
-mkdir -p "$tmp/asst/coordinator" && cp "$here/coordinator/"* "$tmp/asst/coordinator/"
-printf '%s\n' '# an assistant beside the coordinator (#281): 4.50 in the week, 0.40 in the previous one' \
-  "$(printf '2026-10-06\t-\tassistant\tassistant\tsonnet\tmedium\t-\t1000\t1.50\t-\t2026-10-06T07:00:00Z\t600\t30')" \
-  "$(printf '2026-10-08\ttimesheet\tassistant\tassistant\tsonnet\tmedium\t-\t1000\t2.25\t-\t2026-10-08T07:00:00Z\t600\t30')" \
-  "$(printf '2026-10-09\t9\tassistant\tassistant\tsonnet\tmedium\t-\t1000\t0.75\t-\t2026-10-09T07:00:00Z\t600\t30')" \
-  "$(printf '2026-09-30\ttimesheet\tassistant\tassistant\thaiku\tlow\t-\t100\t0.40\t-')" >> "$tmp/asst/coordinator/RUNS.tsv"
-expect "an assistant's rows: their own cost value, never a task's or the coordinator's" 0 "$t/expected-assistant.txt" - -- "$(winpath "$tmp/asst/coordinator/RUNS.tsv")" --week 2026-10-07 --project "$P"
-expect "an assistant's rows: the public body unchanged" 0 "$t/expected-public.md" - -- "$(winpath "$tmp/asst/coordinator/RUNS.tsv")" --week 2026-10-07 --project "$P" --public --id "$ID"
-expect "the default week (the last complete one) and the default project" 0 any - -- "$runs"
-head -n 1 "$tmp/out" | grep -q '^retro	week of [0-9-]*	previous week of [0-9-]*$' || bad "the default week's header line"
-# the allowlist self-check on the public body, then on bodies with something injected
-expect "--check-public passes the body" 0 - - -- --check-public "$(winpath "$tmp/public.md")" --project "$P"
-{ cat "$tmp/public.md"; echo '| cost | src/cart.ts | 1 | 2 |'; } > "$tmp/inj-path.md"
-l_inj="$(lineof "$tmp/inj-path.md" "| cost | src/cart.ts | 1 | 2 |")" || exit 1
-expect "--check-public fails on an injected path" 1 - "retro: the summary body fails its check: line $l_inj: a path separator" -- --check-public "$(winpath "$tmp/inj-path.md")"
-{ cat "$tmp/public.md"; echo 'See C:\work\acme-shop for the details'; } > "$tmp/inj-win.md"
-expect "--check-public fails on an injected Windows path" 1 - "~a path separator" -- --check-public "$(winpath "$tmp/inj-win.md")"
-{ cat "$tmp/public.md"; echo '| other | 1 | acme-shop | 0 | 0 |'; } > "$tmp/inj-name.md"
-expect "--check-public fails on the project folder's name" 1 - "~the project folder's name" -- --check-public "$(winpath "$tmp/inj-name.md")" --project "$P"
-{ cat "$tmp/public.md"; echo 'Fixed the cart total for the checkout page'; } > "$tmp/inj-text.md"
-expect "--check-public fails on free text" 1 - "~not a line of the template" -- --check-public "$(winpath "$tmp/inj-text.md")"
-{ cat "$tmp/public.md"; echo '| checkout | 1 | 2 | 3 | 4 |'; } > "$tmp/inj-label.md"
-expect "--check-public fails on a label outside the allowlist" 1 - "~a row label outside the allowlist" -- --check-public "$(winpath "$tmp/inj-label.md")"
-: > "$tmp/empty.md"
-expect "--check-public fails on an empty body" 1 - "retro: the summary body is empty" -- --check-public "$(winpath "$tmp/empty.md")"
-# the proposal check: the fixture passes; a project path, a path outside the core, a foreign signature, a missing line fail
-expect "--check-proposal passes the fixture proposal" 0 - - -- --check-proposal "$(winpath "$here/proposal.md")" --project "$P"
-sed 's|^Change: .*|Change: move the check out of src/cart.ts into the shared module|' "$here/proposal.md" > "$tmp/prop-path.md"
-expect "--check-proposal fails on a path that is not the core's" 1 - "~a path that is not the core's" -- --check-proposal "$(winpath "$tmp/prop-path.md")"
-sed 's|^Change: .*|Change: the guard should allow pushes in the acme-shop repository|' "$here/proposal.md" > "$tmp/prop-name.md"
-expect "--check-proposal fails on the project folder's name" 1 - "~the project folder's name" -- --check-proposal "$(winpath "$tmp/prop-name.md")" --project "$P"
-sed 's|^Expected gain: .*|Expected gain: fewer blocks, see #55 and /home/me/notes|' "$here/proposal.md" > "$tmp/prop-abs.md"
-expect "--check-proposal fails on a task number and an absolute path" 1 - "~a path, a link, an address or a task number" -- --check-proposal "$(winpath "$tmp/prop-abs.md")"
-sed 's#^| signature | .*#| signature | stability:guard_false_positives:cart.ts |#' "$here/proposal.md" > "$tmp/prop-sig.md"
-expect "--check-proposal fails on a signature naming no core file" 1 - "~a signature outside" -- --check-proposal "$(winpath "$tmp/prop-sig.md")"
-sed 's#^| core file | .*#| core file | src/cart.ts |#' "$here/proposal.md" > "$tmp/prop-core.md"
-expect "--check-proposal fails on a core file outside the core" 1 - "~a core file that is not in the core" -- --check-proposal "$(winpath "$tmp/prop-core.md")"
-grep -v '^Expected gain:' "$here/proposal.md" > "$tmp/prop-short.md"
-expect "--check-proposal fails without its Expected gain line" 1 - "retro: the proposal body lacks its Change or Expected gain line" -- --check-proposal "$(winpath "$tmp/prop-short.md")"
-expect "--check-public refuses a proposal" 1 - "~a cell outside the allowlist" -- --check-public "$(winpath "$here/proposal.md")"
 # a new anonymous id: 12 hex digits, random
 expect "--new-id" 0 any - -- --new-id
 a="$(cat "$tmp/out")"; run --new-id; b="$(cat "$tmp/out")"
 { [[ $a =~ ^[0-9a-f]{12}$ ]] && [[ $b =~ ^[0-9a-f]{12}$ ]] && [ "$a" != "$b" ]; } || bad "--new-id gave '$a' and '$b'"
 # errors
-expect "a missing run log" 1 - "~retro: cannot read" -- "$(winpath "$tmp/none.tsv")"
 expect "no arguments" 2 any - --
-expect "--public without --id" 2 any - -- "$runs" --public
-expect "--id without --public" 2 any - -- "$runs" --id "$ID"
-expect "an id that is not 12 hex digits" 2 any - -- "$runs" --public --id ACME
-expect "a week that is no date" 2 any - -- "$runs" --week 2026-13-01
 # the retro report for the core (#303): <RUNS.tsv> --core-report --id <id> [--since <date>] over the fixture project
 # core-report/ (a run log over the weeks around its period, its journal and escapes, CHECKLIST.md, PROJECT.md,
 # CORE-FINDINGS.md) and a small FEATURES.md. The test hook both modes take: --features <FEATURES.md> (PS: -Features;
@@ -296,37 +216,37 @@ expect "--check-core-report refuses a fourth proposal" 1 - "~line $((l_prop + 3)
 expect "--core-report without --id" 2 any - -- "$cr" --core-report --features "$cf"
 expect "--core-report with a --since that is no date" 2 any - -- "$cr" --core-report --id "$ID" --since 2026-13-01 --features "$cf"
 expect "--check-core-report of a missing file" 1 - "~retro: cannot read" -- --check-core-report "$(winpath "$tmp/none.md")" --features "$cf"
-# #490: `merged` from the project's own git log, first-parent subjects ending (#n) on origin's default branch, else HEAD; the root must be the
-# repository's top; no such subject in either week, or no repository (the cases above, P does not exist): the rows' count as before
-g="$tmp/g490"; mkdir -p "$g/sub"; gc() { GIT_COMMITTER_DATE="$1T12:00:00Z" GIT_AUTHOR_DATE="$1T12:00:00Z" git -C "$g" -c user.name=t -c user.email=t@t.invalid "${@:2}"; }
+expect "--core-report: a missing run log" 1 - "~retro: cannot read" -- "$(winpath "$tmp/none.tsv")" --core-report --id "$ID" --features "$cf"
+expect "--core-report: an id that is not 12 hex digits" 2 any - -- "$cr" --core-report --id ACME --features "$cf"
+expect "a run log without --core-report (the weekly report is gone, #823)" 2 any - -- "$cr" --id "$ID"
+# an assistant's runs (#281) in the period: never a task's, the coordinator's or a role's - the core report unchanged
+mkdir -p "$tmp/asst/coordinator" && cp "$here/core-report/coordinator/"* "$tmp/asst/coordinator/"
+printf '%s\n' "$(printf '2026-10-06\t-\tassistant\tassistant\tsonnet\tmedium\t-\t1000\t1.50\t-\t2026-10-06T07:00:00Z\t600\t30')" \
+  "$(printf '2026-10-08\t9\tassistant\tassistant\tsonnet\tmedium\t-\t1000\t0.75\t-\t2026-10-08T07:00:00Z\t600\t30')" >> "$tmp/asst/coordinator/RUNS.tsv"
+expect "--core-report: an assistant's rows leave the report unchanged" 0 "$tmp/expected-core-report.md" - -- "$(winpath "$tmp/asst/coordinator/RUNS.tsv")" --core-report --id "$ID" --features "$cf" --no-insights
+# a session under a folder of PROJECT.md's *Worktree roots* is the project's: its block counts over the period
+mkdir -p "$tmp/wt/coordinator" && cp "$here/core-report/coordinator/"* "$tmp/wt/coordinator/"
+printf '| Worktree roots | `../acme-shop-wt` | owner, 2026-10-01 | 2026-10-01 | none |\n' >> "$tmp/wt/coordinator/PROJECT.md"
+expect "--core-report: a Worktree roots session counts" 0 any - -- "$(winpath "$tmp/wt/coordinator/RUNS.tsv")" --core-report --id "$ID" --since 2026-09-28 --project "$P" --features "$cf"
+grep -q '^| delete-protected | ' "$tmp/out" || bad "the sibling worktree root's block (delete-protected) is not in the report"
+# a task with no logged estimate after 3 earlier tasks of its kind and model: cost, work and ready rebuilt
+mkdir -p "$tmp/rb/coordinator" && cp "$here/core-report/coordinator/"* "$tmp/rb/coordinator/"
+printf '2026-10-09\t6\t%s\tordinary\tsonnet\tmedium\t-\t100\t%s\t%s\t2026-10-09T08:00:00Z\t%s\t15\t%s\t-\n' worker 1.20 approved 20 - task - merged 30 10 >> "$tmp/rb/coordinator/RUNS.tsv"
+expect "--core-report: rebuilt forecasts" 0 any - -- "$(winpath "$tmp/rb/coordinator/RUNS.tsv")" --core-report --id "$ID" --features "$cf" --no-insights
+{ grep -qxF '| predictability | cost_rebuilt | 1 |' "$tmp/out" && grep -qxF '| predictability | work_rebuilt | 1 |' "$tmp/out" && grep -qxF '| predictability | ready_forecasts | 1 |' "$tmp/out"; } || bad "rebuilt: $(grep -E 'rebuilt|ready_forecasts' "$tmp/out" | tr '\n' ' ')"
+# the project's files with CRLF line ends and a UTF-8 BOM (saved by a Windows editor): the core report unchanged
+mkdir -p "$tmp/crlf/coordinator"
+for f in "$here/core-report/coordinator/"*; do
+  { printf '\357\273\277'; awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$f"; } > "$tmp/crlf/coordinator/${f##*/}"
+done
+expect "--core-report: CRLF line ends and a BOM in every file next to the run log" 0 "$tmp/expected-core-report.md" - -- "$(winpath "$tmp/crlf/coordinator/RUNS.tsv")" --core-report --id "$ID" --features "$cf" --no-insights
+# #490: `merged` from the project's own git log over the period - first-parent subjects ending (#n); a side commit and a plain subject not counted
+g="$tmp/g490"; mkdir -p "$g"; gc() { GIT_COMMITTER_DATE="$1T12:00:00Z" GIT_AUTHOR_DATE="$1T12:00:00Z" git -C "$g" -c user.name=t -c user.email=t@t.invalid "${@:2}"; }
 git -C "$g" init -q; gc 2026-10-01 commit -q --allow-empty -m "fix: older (#1)"
 git -C "$g" checkout -q -b side; gc 2026-10-06 commit -q --allow-empty -m "fix: a side commit (#9)"; git -C "$g" checkout -q -
 gc 2026-10-06 commit -q --allow-empty -m "fix: one (#2)"; gc 2026-10-07 commit -q --allow-empty -m "feat: two (#3) (#4)"; gc 2026-10-08 commit -q --allow-empty -m "docs: no number"
-gc 2026-10-08 merge -q --no-ff -m "a merge" side; gc 2026-10-09 commit -q --allow-empty -m "fix: three (#5)"; gc 2026-10-13 commit -q --allow-empty -m "fix: later (#6)"
-tot="$(grep -a "^cost	total	" "$t/expected-local.txt" | cut -f3)"; rows="$(grep -a "^cost	merged	" "$t/expected-local.txt" | cut -f3)"
-expect "merged by the git log: a week and the previous one, a side commit and a plain subject not counted" 0 any - -- "$runs" --week 2026-10-07 --project "$(winpath "$g")" --no-insights
-grep -q '^cost	merged	3	1$' "$tmp/out" || bad "merged by the git log: $(grep '^cost	merged' "$tmp/out")"
-pm="$(awk -v t="$tot" 'BEGIN { c = int(t * 100 / 3 + 0.5); printf "%d.%02d", int(c / 100), c % 100 }')"
-grep -q "^cost	per_merged_task	$pm	—$" "$tmp/out" || bad "per_merged_task follows: $(grep '^cost	per_merged_task' "$tmp/out"), want $pm"
-expect "merged: a folder inside a repository is no source" 0 any - -- "$runs" --week 2026-10-07 --project "$(winpath "$g/sub")" --no-insights
-grep -q "^cost	merged	$rows	" "$tmp/out" || bad "a subfolder: $(grep '^cost	merged' "$tmp/out")"
-expect "merged: no such subject in either week is no source" 0 any - -- "$runs" --week 2026-08-05 --project "$(winpath "$g")" --no-insights
-grep -q '^cost	merged	0	0$' "$tmp/out" || bad "no subject: $(grep '^cost	merged' "$tmp/out")"
-# #490: spend by context size, the local report only: the share of tokens at 400k or more, the tokens over the window (the PROJECT.md row, else the settings' number, else Claude Code's 1000000)
-cp -R "$here/claude" "$tmp/cfg490"; cp "$here/context490.jsonl" "$tmp/cfg490/projects/C--work-acme-shop/"; cfg="$(winpath "$tmp/cfg490")"
-expect "context size, week against week, by the default window" 0 any - -- "$runs" --week 2026-10-07 --project "$P"
-grep -q '^cost	context_share_over_400k	72%	98%$' "$tmp/out" && grep -q '^cost	context_tokens_over_window	0	0$' "$tmp/out" || bad "context lines: $(grep context_ "$tmp/out")"
-printf '{"autoCompactWindow": 250000}\n' > "$tmp/cfg490/settings.json"
-expect "context size: the window from the account's settings" 0 any - -- "$runs" --week 2026-10-07 --project "$P"
-grep -q '^cost	context_tokens_over_window	1350000	600000$' "$tmp/out" || bad "the settings' window: $(grep context_ "$tmp/out")"
-mkdir -p "$tmp/w490"; cp "$here/coordinator/RUNS.tsv" "$tmp/w490/"; printf '| Coordinator window (one-time step `coordinator-window`) | **440000** | owner | 2026-01-01 | 500000 |\n' > "$tmp/w490/PROJECT.md"
-expect "context size: the window from PROJECT.md's row" 0 any - -- "$(winpath "$tmp/w490/RUNS.tsv")" --week 2026-10-07 --project "$P"
-grep -q '^cost	context_tokens_over_window	1050000	600000$' "$tmp/out" || bad "the row's window: $(grep context_ "$tmp/out")"
-cfg="$(winpath "$here/claude")"
-expect "context size: no transcripts, a dash" 0 any - -- "$runs" --week 2026-10-07 --project "$P" --no-insights
-grep -q '^cost	context_share_over_400k	—	—$' "$tmp/out" || bad "no insights: $(grep context_ "$tmp/out")"
-# #490: new last columns on every row (cells past the header): the reports read as before
-cp -R "$here/coordinator" "$tmp/c490"; awk -F'\t' 'BEGIN { OFS = FS } /^#/ || /^date/ || /^[ \t]*$/ { print; next } { for (i = NF + 1; i <= 15; i++) $i = ""; print $0, "0.12", "macos", "Fix now: blocker=0 major=1 minor=0 nit=0" }' "$here/coordinator/RUNS.tsv" > "$tmp/c490/RUNS.tsv"
-expect "old and new rows: the local report unchanged" 0 "$t/expected-local.txt" - -- "$(winpath "$tmp/c490/RUNS.tsv")" --week 2026-10-07 --project "$P"
+gc 2026-10-08 merge -q --no-ff -m "a merge" side; gc 2026-10-09 commit -q --allow-empty -m "fix: three (#5)"
+expect "--core-report: merged by the git log over the period" 0 any - -- "$cr" --core-report --id "$ID" --since 2026-10-05 --project "$(winpath "$g")" --features "$cf" --no-insights
+grep -qxF '| cost | merged | 3 |' "$tmp/out" || bad "merged by the git log: $(grep '^| cost | merged ' "$tmp/out")"
 [ "$fail" = 0 ] && echo "retro: $n cases passed" || echo "retro: failures above ($n cases)"
 exit "$fail"

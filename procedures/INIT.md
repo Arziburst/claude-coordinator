@@ -106,7 +106,6 @@ apply*, follow-ups — come only after all of them.
 | 2 | 5 | State repo | Where does the coordinator's private state repository live? | *my account, private* · *the team's organization, private* · *local only — lost with the disk* |
 | 2 | 14 | Branches | Which branches does no worker ever push to, force-push or delete? `main` and `master` always. | *the found list: <names>* · *`main` and `master` only* · *my own list* |
 | 2 | 11 | Core bugs | When the coordinator core itself fails here, send the bug to its maintainer as a public issue under your gh account? Only the core's facts, nothing of the project. | *automatically* · *show me each one first* · *no — keep them here* |
-| 2 | 13 | Improve | The text of question 13 below, as written. | *show me each summary first* · *send it* · *only me* |
 | 3 | 8a | Caps | Usage caps? Over them only with your permission. | *week 90%, 5 hours 95%* · *my own caps* |
 | 3 | 8b | Fable | Does `/usage` show a *Current week (Fable)* row? | *yes* · *no* |
 | 3 | 8c | Credits | Are usage credits (paid usage beyond the plan) on? | *yes* · *no* |
@@ -194,20 +193,6 @@ The numbered list below says what each answer sets, where it is recorded and wha
     new cycle", it runs over the runnable work, the recipe is agreed in the summary. In both,
     a single task can be handed over any time. The autopilot (swarm) runs the batch recipe on its tick.
     Recorded in `PROJECT.md` *Settings*.
-13. **Help improve the coordinator?** The question, in the owner's language: "Would you like to
-    help improve the coordinator? Whenever you ask it for a retro, it would send its repository a short
-    anonymous summary — numbers only: what tasks cost and how long they took, how many were reworked,
-    where the safety guard got in the way. No code, no file names, nothing of what the tasks were about.
-    You can see each summary before it is sent, or turn it off at any time." (Russian: "Хотите помочь
-    улучшать координатор? Когда вы попросите разбор (ретро), он будет отправлять в его репозиторий
-    короткую обезличенную сводку — только цифры: сколько стоили и длились задачи, сколько было доработок,
-    где мешала защита. Ни кода, ни имён файлов, ни содержания задач. Каждую сводку можно посмотреть до
-    отправки или выключить в любой момент.")
-    Recommended: *show me each summary first* — and for the first week whatever the answer; then the
-    owner picks the mode ([RETRO.md](RETRO.md)); *only me*: the retro runs, nothing leaves this
-    machine. Recorded in `PROJECT.md` *Settings* with the anonymous id
-    (`scripts/retro --new-id`, random, never derived from a name); the retro runs in every mode, when
-    the owner asks.
 14. **Protected branches — which branches does no worker ever push to, force-push or delete?** The
     recommended answer is prefilled from the research: the repository's default branch, the branches
     protected on the code host (where a gh login exists: `gh api repos/{owner}/{repo}/branches --jq
@@ -237,8 +222,7 @@ CLI fallbacks, with each one's write tools (CORE §1.4); tracker, statuses, labe
 and commit format (from history; none → the template's); coding standards (linter configs, docs);
 per-worker isolation (working copies and the command that installs a new one's dependencies, ports,
 databases, containers; the worktree roots outside
-`.claude/worktrees`, one-time step `worktree-roots`); the project's own task kinds mapped to the core's
-(`ROUTING.md` `## Kinds`, one-time step `kinds-map`, proposed from the run log); shared resources; serial
+`.claude/worktrees`, one-time step `worktree-roots`); shared resources; serial
 identifiers (migration versions); the machine's platform; the model ladder (CORE §7: one cheap probe per model, Fable counted only with the owner's answers of question 8; list prices — written also as `coordinator/prices.txt`, the prices file of `scripts/run-stats --limits`, with `top` after Fable when it is the top rung, one-time step `prices-file`; a price not on the pricing page is asked); first cost and time estimates per model from the project's existing transcripts (one pass of `scripts/session-tokens` over them: the cost and the `time` line's `active` per session, CORE §7a); technologies without a connected MCP server
 (code host, tracker, design, database, hosting, docs, browser) — propose the matching servers, the owner
 decides what is connected and with which rights; whether git, a code host and a tracker exist
@@ -324,10 +308,7 @@ At init's very end, when it set the window (`coordinator-window` or `window-mark
   rules (e.g. its branch and commit format); then the asked questions with what was found filled in;
   the summary lists where the project's rules and the core differ, one line each.
 - **A project with an older coordinator** (rules in the repository, a remote core, no `coordinator/`):
-  no full quiz — the migration plan ([MIGRATE-LAYOUT.md](MIGRATE-LAYOUT.md)) for one yes, the old
-  answers mapped to a strictness preset (CORE §3), then only what the old rules did not cover (the state
-  repository, the sources of truth), and every row of [ONE-TIME.md](../ONE-TIME.md) with no line in
-  `coordinator/CHECKLIST.md` (built as UPDATE-CORE step 3 says) — settings as a quiz, checks offered.
+  a new init, as an existing project without one (above), its old rules read as findings.
 - **After a reset** ([RESET.md](RESET.md)): `coordinator/` holds only `.git` and `core/`, no `PROJECT.md`: INIT's full
   quiz, as for a new project. `coordinator/` already being a git repository with a remote is not a new state
   repository: keep them. The core's commit for the new `PROJECT.md` is the `core=<sha>` in the reset's own commit
