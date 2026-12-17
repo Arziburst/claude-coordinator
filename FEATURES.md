@@ -123,9 +123,8 @@ no test rests on the sessions following it: the likeliest place for a hole.
 | F-STATE-11 | Partner coordinators | one main and N partners on other machines; only the main writes `state`; a second machine asks before taking it over | STATE |
 | F-UPDATE-01 | The local core copy | the core is a pinned, editable copy; a newer upstream is one line | UPDATE |
 | F-UPDATE-02 | Update with an impact report | nothing changes before the owner reads the impact | UPDATE |
-| F-UPDATE-03 | Breaking-line detection | an anchored grep finds every change a project wrapper must follow | UPDATE |
+| F-UPDATE-03 | Breaking-line detection | an anchored grep finds every change a project wrapper must follow; a broken wrapper falls back to the core's start-worker | UPDATE |
 | F-UPDATE-04 | One-time steps | a catalog and a per-project checklist, like migrations | UPDATE |
-| F-UPDATE-05 | Wrapper fallback | workers start through the core directly while a wrapper is broken | UPDATE |
 | F-FINDINGS-01 | Core findings recorded | a core failure gets a row the moment it happens | FINDINGS |
 | F-FINDINGS-02 | Core reports as issues | fixed-field, deduplicated, rate-limited issues to the maintainer; one script for every channel: a script-built signature, a reaction for a repeat, near candidates read before a new issue | FINDINGS |
 | F-FINDINGS-03 | The core-report label | a workflow labels issues titled `[core-report]`, and `[self-improvement]` apart | FINDINGS |
@@ -830,9 +829,9 @@ no test rests on the sessions following it: the likeliest place for a hole.
 - not covered: no automated check — it rests on the sessions following the rule
 
 ### F-UPDATE-03 Breaking-line detection
-- defined: procedures/UPDATE-CORE.md, README.md
-- entry: `git log <old>..<new> --grep '^Breaking for project wrappers:'`
-- promises: every change to a script's required arguments or wrapper-read output carries a line starting with `Breaking for project wrappers:`; the grep is anchored, so a message that only mentions the rule does not match; the wrapper is fixed before the update applies
+- defined: procedures/UPDATE-CORE.md, README.md, BINDINGS.template.md
+- entry: `git log <old>..<new> --grep '^Breaking for project wrappers:'`; a project wrapper broken by an update
+- promises: every change to a script's required arguments or wrapper-read output carries a line starting with `Breaking for project wrappers:`; the grep is anchored, so a message that only mentions the rule does not match; the wrapper is fixed before the update applies; one that broke anyway does not stop the work: workers start through the core's start-worker directly, the brief built as the wrapper would, until its fix lands
 - tested by: none
 - not covered: a commit that forgets the line is not caught
 
@@ -840,13 +839,6 @@ no test rests on the sessions following it: the likeliest place for a hole.
 - defined: ONE-TIME.md, procedures/UPDATE-CORE.md, CORE.md §3
 - entry: init; every update; one-time steps `strictness`, `spend-level`, `coordinator-name`, `core-reports`, `core-findings`, `work-mode`, `kinds-map`, `worktree-roots`, `self-improvement`, `model-own-limits`, `fable-on-plan`, `state-branch`, `state-private`, `statusline-verified`, `coordinator-bg-isolation`, `role-sessions`, `safety-hook-test`, `protected-root`, `protected-branches`, `model-probe`, `spend-ratio`, `prices-file`, `branch-protection`, `first-real-pr-watched`, `selftest`
 - promises: each project's checklist records which steps ran; an update offers only the steps added since, so an older project is asked instead of getting defaults silently; settings are asked as a quiz
-- tested by: none
-- not covered: no automated check — it rests on the sessions following the rule
-
-### F-UPDATE-05 Wrapper fallback
-- defined: BINDINGS.template.md, procedures/UPDATE-CORE.md
-- entry: a project wrapper broken by an update
-- promises: workers start through the core's start-worker directly, the brief built as the wrapper would, until the wrapper's fix lands
 - tested by: none
 - not covered: no automated check — it rests on the sessions following the rule
 
