@@ -1,0 +1,111 @@
+name: rerun-no-runner
+# #814 (#808's CI audit: a quarter of check-core's runs lost macOS shards to GitHub's macOS capacity, each rerun by hand).
+# A failed check-core run whose only failures are macOS shards that got no runner is rerun with `gh run rerun --failed`
+# (the failed jobs and their dependents), up to attempt 3; past it a rerun is a human's choice. The no-runner marks, as
+# the jobs API (filter=latest) shows them on run 49912283161: the job `shard-macos (macos-<k>)` has conclusion cancelled,
+# no steps and an empty runner_name, about 15 minutes from started_at to completed_at (840 s or more here); the gate job
+# `check (macos-latest)` then fails on a runner. A real failure (conclusion failure, with steps and a runner), any other
+# cancelled job (a newer push), a newer run for the same head, a fork's run: no rerun, one summary line with the reason.
+# Safety: no checkout, no code of the triggering run runs here; event fields reach the steps through env: only; strings
+# read from the API reach only jq and a code-quoted summary, never stdout, eval, GITHUB_OUTPUT or GITHUB_ENV. The decision
+# steps make no gh call: they read the fetched files and env, so they run as they are on saved JSON.
+on:
+  workflow_run:
+    workflows: [check-core]
+    types: [completed]
+permissions:
+  actions: write
+concurrency:
+  group: rerun-no-runner-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.path == '.github/workflows/check-core.yml'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash   # bash --noprofile --norc -eo pipefail: an error of its own is this workflow's red run, never a rerun
+    env:
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+      HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: Fetch the run's jobs (latest attempt) and the workflow's recent runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$RUN_ID:$WORKFLOW_ID" in *[!0-9:]*|:*|*:) echo "the run id or the workflow id is not a number"; exit 1 ;; esac
+          mkdir -p "$RUNNER_TEMP/rerun"
+          gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100&filter=latest" > "$RUNNER_TEMP/rerun/jobs.json"
+          gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?per_page=100" > "$RUNNER_TEMP/rerun/runs.json"
+      - name: Decide (no gh call - the fetched files and env only)
+        id: decide
+        run: |
+          d="$RUNNER_TEMP/rerun"
+          say() { printf 'rerun-no-runner: %s\n' "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }   # our own words and numbers only
+          fenced() { { echo '```'; cat; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; }          # API strings: the summary only
+          case "$RUN_ID" in ''|*[!0-9]*) echo "the run id is not a number"; exit 1 ;; esac
+          case "$ATTEMPT" in ''|*[!0-9]*) echo "the attempt is not a number"; exit 1 ;; esac
+          if [ "$HEAD_REPO" != "$REPO" ]; then say "SKIP - run $RUN_ID comes from a fork: not rerun here"; exit 0; fi
+          jq -e '(.jobs | type) == "array" and (.jobs | length) > 0 and .total_count == (.jobs | length)' "$d/jobs.json" > /dev/null ||
+            { say "ERROR - the jobs of run $RUN_ID could not be read whole"; exit 1; }
+          jq -e '.workflow_runs | type == "array"' "$d/runs.json" > /dev/null || { say "ERROR - the workflow's runs could not be read"; exit 1; }
+          if [ "$ATTEMPT" -ge 3 ]; then say "NO - run $RUN_ID is at attempt $ATTEMPT, the cap is 3: a further rerun is a human's choice"; exit 0; fi
+          newer="$(jq --argjson id "$RUN_ID" --arg b "$HEAD_BRANCH" --arg r "$HEAD_REPO" \
+            '[.workflow_runs[] | select(.id > $id and .head_branch == $b and .head_repository.full_name == $r)] | length' "$d/runs.json")"
+          if [ "$newer" != 0 ]; then say "NO - run $RUN_ID has $newer newer check-core run(s) for the same head: that run decides"; exit 0; fi
+          # each job's class: busy (not completed or another attempt), norunner, gate, cancelled (any other), bad (any other failure), ok
+          classes="$(jq -r --argjson a "$ATTEMPT" '
+            def secs: ((.completed_at // "" | fromdateiso8601? // 0) - (.started_at // "" | fromdateiso8601? // 0));
+            .jobs[] | (.name // "") as $n
+            | if .status != "completed" or .run_attempt != $a then "busy"
+              elif .conclusion == "success" or .conclusion == "skipped" then "ok"
+              elif ($n | startswith("shard-macos (")) and .conclusion == "cancelled" and ((.steps // []) | length) == 0
+                and (.runner_name // "") == "" and secs >= 840 then "norunner"
+              elif $n == "check (macos-latest)" then "gate"
+              elif .conclusion == "cancelled" and ($n | startswith("shard-macos (") | not) then "cancelled"
+              else "bad" end' "$d/jobs.json")"
+          list() {   # every job not ok, for the summary: name, status/conclusion, steps, runner or none, seconds
+            jq -r --argjson a "$ATTEMPT" '
+              def secs: ((.completed_at // "" | fromdateiso8601? // 0) - (.started_at // "" | fromdateiso8601? // 0));
+              def c: tostring | gsub("[`\r\n]"; "?");
+              .jobs[] | select(.conclusion != "success" and .conclusion != "skipped" or .status != "completed" or .run_attempt != $a)
+              | "\(.name // "" | c): \(.status | c)/\(.conclusion | c), \(.steps // [] | length) steps, runner \(if (.runner_name // "") == "" then "none" else "yes" end), \(secs) s"' "$d/jobs.json" | fenced
+          }
+          count() { printf '%s\n' "$classes" | grep -cx "$1" || true; }
+          if [ "$(count busy)" != 0 ]; then say "NO - run $RUN_ID has $(count busy) job(s) not completed at attempt $ATTEMPT: it is already rerunning"; list; exit 0; fi
+          if [ "$(count cancelled)" != 0 ]; then say "NO - run $RUN_ID has $(count cancelled) cancelled job(s) beyond macOS: cancelled by a newer push or by hand"; list; exit 0; fi
+          if [ "$(count bad)" != 0 ]; then say "NO - run $RUN_ID has $(count bad) job(s) failed or cancelled that are not no-runner macOS shards (a real failure, or a cancel under 840 s)"; list; exit 0; fi
+          if [ "$(count norunner)" = 0 ]; then say "NO - run $RUN_ID has no macOS shard that got no runner"; list; exit 0; fi
+          say "RERUN - run $RUN_ID at attempt $ATTEMPT: $(count norunner) macOS shard(s) got no runner, every other failure is their gate; the jobs:"
+          list
+          echo "rerun=yes" >> "$GITHUB_OUTPUT"
+      - name: Re-read the run just before the rerun
+        if: steps.decide.outputs.rerun == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$REPO/actions/runs/$RUN_ID" > "$RUNNER_TEMP/rerun/now.json"
+      - name: Confirm (no gh call) - still completed and failed at the same attempt
+        id: confirm
+        if: steps.decide.outputs.rerun == 'yes'
+        run: |
+          n="$RUNNER_TEMP/rerun/now.json"
+          same="$(jq -r --argjson a "$ATTEMPT" 'if .status == "completed" and .conclusion == "failure" and .run_attempt == $a then "yes" else "no" end' "$n")"
+          if [ "$same" = yes ]; then echo "go=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
+          printf 'rerun-no-runner: NO - at the last read run %s is no longer a completed failure at attempt %s: already rerunning or rerun\n' "$RUN_ID" "$ATTEMPT" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '"status `\(.status // "" | gsub("[`\r\n]"; "?"))`, conclusion `\(.conclusion // "" | gsub("[`\r\n]"; "?"))`, attempt \(.run_attempt)"' "$n" >> "$GITHUB_STEP_SUMMARY"
+      - name: Rerun the failed jobs and their dependents
+        if: steps.confirm.outputs.go == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run rerun "$RUN_ID" --failed -R "$REPO"
+          printf 'rerun-no-runner: rerun asked: run %s, attempt %s -> %s\n' "$RUN_ID" "$ATTEMPT" "$((ATTEMPT + 1))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: An error of this workflow's own
+        if: failure()
+        run: |
+          echo "rerun-no-runner: ERROR - this workflow failed on its own (see its log); run $RUN_ID was not rerun" >> "$GITHUB_STEP_SUMMARY"
