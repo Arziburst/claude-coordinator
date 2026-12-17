@@ -543,8 +543,8 @@ ship **disabled** behind a switch when `PROJECT.md` says so.
   finding without which the intent or a named criterion fails is at least a Major. A Blocker or Major is `fix now`
   only if the PR introduced it, or the PR fails its intent or a named criterion without it; a Minor or Nit only if
   with it the PR weakens main (a check, guard or test that passed or blocked before no longer does) or makes a
-  sentence of FEATURES, TOOLKIT, CORE, CONTRACT, a role or a procedure, or a printed or usage line, untrue or
-  contradicted; anything else is an issue and a FEATURES `not covered` line, and the PR merges. **A found class
+  sentence of FEATURES, TOOLKIT, CORE, CONTRACT, a role or a procedure, or the project's own documentation, or a
+  printed or usage line, untrue or contradicted; anything else is an issue and a FEATURES `not covered` line, and the PR merges. **A found class
   (#822):** a Blocker or Major that is one member of a class lists the members found (by a grep or a read), its
   done-when one fix or case per listed member, and the worker's round closes every listed member. The guard being only strengthened, a partial
   strengthening is never below main. It runs `scripts/check-bounds` on the contract and the PR as an oracle
