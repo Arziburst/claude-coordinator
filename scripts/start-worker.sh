@@ -294,7 +294,7 @@ if [ -n "$asst" ] && command -v claude >/dev/null 2>&1; then
   # the rows of agents-list.sh (#706): id sessionId status state name cwd kind, `-` for an absent field
   al="$(claude agents --json --all 2>/dev/null)" && arows="$(printf '%s' "$al" | bash "$(dirname "$0")/agents-list.sh" --from - 2>/dev/null)" ||
     { echo "refused: the listing of sessions (claude agents --json --all) failed or printed no JSON list - cannot tell whether \"$name\" exists already" >&2; exit 1; }
-  ex="$(printf '%s\n' "$arows" | N="$name" awk -F'\t' '$5 == ENVIRON["N"] { for (i = 1; i <= 7; i++) if ($i == "-") $i = ""; print $1 "\t" $2 "\t" $4; exit }')"
+  ex="$(printf '%s\n' "$arows" | N="$name" awk -F'\t' '$5 == ENVIRON["N"] { for (i = 1; i <= 7; i++) if ($i == "-") $i = ""; print $1 "\t" $2 "\t" $4; exit }' || true)"
   if [ -n "$ex" ]; then
     xid="$(printf '%s\n' "$ex" | cut -f1)"
     [ -n "$xid" ] || xid="$(printf '%s\n' "$ex" | cut -f2)"

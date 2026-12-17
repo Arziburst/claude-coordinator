@@ -67,7 +67,7 @@ is_uuid() { local re='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{
 # is the value, its column p (`-` as empty)
 al="$(cd "$(dirname "$0")" && pwd)/agents-list.sh"
 rows() { printf '%s' "$1" | bash "$al" --from - 2>/dev/null; }
-pick() { rows "$1" | awk -F'\t' -v m="$2" -v v="$3" -v p="$4" '$m == v { print ($p == "-" ? "" : $p); exit }'; }
+pick() { rows "$1" | awk -F'\t' -v m="$2" -v v="$3" -v p="$4" '$m == v { print ($p == "-" ? "" : $p); exit }' || true; }   # no listing: nothing, never set -e's exit
 # a folder in one form for comparing: / separators (a JSON \\ is one \), none trailing, Git Bash's /c/x
 # as c:/x, lower case where letter case in paths is ignored (Windows, macOS)
 case "${OSTYPE:-}" in msys*|cygwin*) os=win ;; darwin*) os=mac ;; *) os="" ;; esac
@@ -143,7 +143,7 @@ if [ -n "$session" ] && command -v claude >/dev/null 2>&1; then
   # fail closed: a listing that fails or prints no JSON list cannot tell an assistant - nothing is touched
   araw="$(claude agents --json --all 2>/dev/null)" && arows="$(rows "$araw")" ||
     stop_here "LISTING FAILED: claude agents --json --all failed or printed no JSON list, so session $session may be an assistant: nothing stopped or removed"
-  aline="$(printf '%s\n' "$arows" | awk -F'\t' -v s="$s0" '$1 == s || $2 == s { print ($1 == "-" ? "" : $1) "\t" ($5 == "-" ? "" : $5); exit }')"
+  aline="$(printf '%s\n' "$arows" | awk -F'\t' -v s="$s0" '$1 == s || $2 == s { print ($1 == "-" ? "" : $1) "\t" ($5 == "-" ? "" : $5); exit }' || true)"
   case "${aline#*	}" in "assistant:"*)
     an="${aline#*	}"; an="${an#assistant:}"; an="${an#"${an%%[! ]*}"}"; aid="${aline%%	*}"
     echo "ASSISTANT KEPT: $an (${aid:-$s0}) - an assistant is removed only on the owner's word" >&2
