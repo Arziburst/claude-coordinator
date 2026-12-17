@@ -403,7 +403,8 @@ The continuous work:
    turn re-reads it (a lead's small rounds cost $10–24 each against a $4–6 worker change, #292;
    TOOLKIT *Pause and resume*). Each round's start removes the task's earlier finished sessions whose run rows are written (§8, #521). **The finding split (#381):** §6, *Fix now or a new issue*. **Round 3 is a fresh worker and the owner's word:** start-worker refuses a third
    round, or a task whose rows sum to at least twice `budget.cost`, with the numbers, unless `--owner-ok <the
-   owner's words>`; the coordinator journals the words. A round given by a message to a live session passes no
+   owner's words>`; the coordinator journals the words. Before passing it for round 3 the coordinator tells the owner
+   whether every member a finding listed is closed (§6, #822). A round given by a message to a live session passes no
    gate, so a third round is always a fresh worker on the pushed branch. A session still running has no row
    yet, so its spend is not in the sum. A contract on an important component carries `bounds:` and `wall:`
    (CONTRACT.md); a PR over its bounds stops at the merge queue, past it only with `--over-bounds-ok <pr>:<the
@@ -538,9 +539,14 @@ ship **disabled** behind a switch when `PROJECT.md` says so.
   failed / not verifiable / needs the owner, each with its evidence class; per finding: Blocker / Major /
   Minor / Nit. Assume nothing works until you have seen it work; finding nothing is a
   valid result.
-- **Fix now or a new issue (#381):** the verifier also marks each finding `fix now` or `new issue`: `fix now`
-  only if the PR introduced it, or the PR fails its intent or a named criterion without it; anything else is an
-  issue and a FEATURES `not covered` line, and the PR merges. The guard being only strengthened, a partial
+- **Fix now or a new issue (#381, #822):** the verifier also marks each finding `fix now` or `new issue`. A
+  finding without which the intent or a named criterion fails is at least a Major. A Blocker or Major is `fix now`
+  only if the PR introduced it, or the PR fails its intent or a named criterion without it; a Minor or Nit only if
+  with it the PR weakens main (a check, guard or test that passed or blocked before no longer does) or makes a
+  sentence of FEATURES, TOOLKIT, CORE, CONTRACT, a role or a procedure, or a printed or usage line, untrue or
+  contradicted; anything else is an issue and a FEATURES `not covered` line, and the PR merges. **A found class
+  (#822):** a Blocker or Major that is one member of a class lists the members found (by a grep or a read), its
+  done-when one fix or case per listed member, and the worker's round closes every listed member. The guard being only strengthened, a partial
   strengthening is never below main. It runs `scripts/check-bounds` on the contract and the PR as an oracle
   (CONTRACT.md). Round 3 is a fresh worker and the owner's word (§4 step 5). The verdict counts the findings
   marked fix now. A Blocker or Major marked new issue does not hold the merge, and the coordinator reports it to

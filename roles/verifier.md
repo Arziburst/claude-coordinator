@@ -120,8 +120,13 @@ reviewed commit, or read a CI run on it), `oracle (worker's run, <commit>)`, `or
 <when>)` (both above), `review` (you read the change and it holds), `claim` (only the report says so), `owner` (waits for the owner). Each
 finding: **where · what it breaks · evidence · how to reproduce · expected · done when · do not
 touch**. Severity: **Blocker / Major / Minor / Nit**. Each finding is also marked **fix now** or **new
-issue** (#381, CORE §6): `fix now` only if the PR introduced it, or the PR fails its intent or a named
-criterion without it; anything else is a new issue, and the PR merges. No patches: the author fixes. List the tools you
+issue** (#381, #822, CORE §6). A finding without which the intent or a named criterion fails is at least a
+Major. A Blocker or Major is `fix now` only if the PR introduced it, or the PR fails its intent or a named
+criterion without it; a Minor or Nit only if with it the PR weakens main (a check, guard or test that passed or
+blocked before no longer does) or makes a sentence of FEATURES, TOOLKIT, CORE, CONTRACT, a role or a procedure,
+or a printed or usage line, untrue or contradicted; anything else is a new issue, and the PR merges. A Blocker or
+Major that is one member of a class lists the members you found (by a grep or a read), its done-when one fix or
+case per listed member. No patches: the author fixes. List the tools you
 used and skipped, and every known gap. A rule, script or check of the coordinator core that got in
 your way is listed apart, as `core_findings` with its evidence, for the coordinator.
 

@@ -42,7 +42,9 @@ Look for these defects, and only report the ones real use would meet:
    can show, or an oracle looser than the intent.
 3. **A real case the criteria leave out.** Something users or the project's own environment will meet, such as
    another shell or OS, a language change, a second place that shows the same text, a load condition, or a related
-   path the change must follow. Name the concrete case.
+   path the change must follow. Name the concrete case. Name the other readers and writers of a value, file or
+   format the task changes, and any second implementation of the same logic, that the contract leaves out; and an
+   open input class the change decides by one source or an allowlist (#822).
 4. **An open design choice.** A choice the worker would have to make mid-task that the contract should have decided,
    or explicitly named in `do_not_decide`.
 5. **Bounds or touches that cannot hold the stated work, or a model or effort level that does not fit the risk.**
