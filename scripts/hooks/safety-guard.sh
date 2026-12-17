@@ -627,7 +627,7 @@ function closep(s, j,    n, dep, c, q, hd, k, u) {
 }
 # incase(u): more case ... in than esac in u, so a ) after it ends a pattern and closes no $( (#786)
 function incase(u,    v) {
-  v = u; return gsub(/(^|[ \t\n;|&(){}])case[ \t]+(`[^`]*`|[$][{][^}]*[}]|[^ \t\n;)])+[ \t\n]+in([ \t\n]|$)/, " ", u) > gsub(/(^|[ \t\n;|&(){}])esac([ \t\n;|&)<>]|$)/, " ", v)
+  v = u; return gsub(/(^|[ \t\n;|&(){}`])case[ \t]+(`[^`]*`|[$][{][^}]*[}]|[^ \t\n;)])+[ \t\n]+in([ \t\n]|$)/, " ", u) > gsub(/(^|[ \t\n;|&(){}`])esac([ \t\n;|&)<>`]|$)/, " ", v)
 }
 # the number of ordinary characters from i: up to the string ch or the regex re (a 256-character window)
 function runto(s, i, ch, re,    w, k, j) {
