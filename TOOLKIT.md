@@ -187,8 +187,9 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   if it does not answer. **Resume through `scripts/resume-session.sh <id> "<message>" [--root <project root>] [--runs <run log>]`**
   (#787; the `.ps1` shim): it applies the rules below — the row read (removed, or with a `status`: refused, exit 1; another
   project's: exit 5; a failed listing: exit 4), the flagless resume from the root, the printed line's check (`RESUMED <short>
-  <name>`; a copy or a lost `--settings`: stopped and removed, `COPY STOPPED <short>`, the journal line printed, exit 3) and a
-  changed name (`NAME CHANGED`: the owner types `/rename`). By hand, resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
+  <name>`; a copy: stopped and removed, `COPY STOPPED <short>`, the journal line printed, exit 3; the original's id with a lost
+  `--settings` (`GUARD LOST`) or no woke line it can read or a non-zero exit (`RESUME UNREAD`: read its transcript, fix the
+  reader in cc-formats): stopped, never removed, exit 6, #796) and a changed name (`NAME CHANGED`: the owner types `/rename`). By hand, resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
   untrusted one is refused: "Workspace not trusted"): the same id,
   worktree, name, model, permission mode, settings (the guard) and history — its watch-list line stays
   (the watcher started again if it ended), a subscription is renewed (SendMessage `notify_when_idle`) only
@@ -201,11 +202,11 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   next round is a fresh worker through start-worker on the same branch. **After any resume the printed line is the
   check:** `note: woke session <id> with its saved options (...)`, with `--settings` named in it for a session started
   with one. `started a copy`, only `backgrounded · <id>`, or, for a session started with `--settings`, a `woke` line
-  without it: stop it at once by the short id it printed (resume-session stops and removes it), read in its transcript what it did, tell the owner, and never
+  without it: stop it at once by the short id it printed (resume-session stops a copy and removes it; the original it stops only), read in its transcript what it did, tell the owner, and never
   resume that one (the copy, or the session that lost its guard) again — its round is a fresh session through start-worker
   (an assistant: coord-assistant's fresh start). The stopped one gets its run row (`runs add`, result `dropped`; refused
   because a copy's transcript repeats the original's history and so its start → no row is forced: its cost goes into the
-  journal line and the task's report), then is removed with `claude rm` by the short id it printed. After `started a copy` read the original's row too: it may still be alive
+  journal line and the task's report), then, a copy, is removed with `claude rm` by the short id it printed (the original never). After `started a copy` read the original's row too: it may still be alive
   on the same branch — with a `status` it gets a SendMessage, never a second session beside it. Measured (#741; macOS, 2.1.335):
   stopped and resumed flagless woke with everything (5 of 5; Windows, 2.1.332, #708: too); removed with `claude rm` first (1 probe) it printed only
   `backgrounded`, `respawnFlags` `[]`, no guard (Windows, 2.1.335: a stop and resume in one command printed `started a

@@ -9,11 +9,14 @@
 # session (CORE 1.17); a row with a status (running or still stopping) -> refused, exit 1: the stop is the caller's, in another
 # call before this one; (2) its sessionId and name; (3) `claude --bg --resume <sessionId> "<message>"`, no other flag, from the
 # root, its output through files (a process it leaves running holds no pipe, #770); (4) stderr's `woke session <short> ...` line
-# naming --settings and the same short id printed -> `RESUMED <short> <name>`; anything else (a copy, only `backgrounded`, a woke
-# line without --settings: a lost guard) -> claude stop and claude rm of the id it printed, `COPY STOPPED <short>`, a line for
-# the caller's run log or journal (printed, never written here) and the next step, exit 3; a failed stop or rm -> exit 4;
+# naming --settings and the same short id printed -> `RESUMED <short> <name>`; the original's id printed (its short id, its
+# full sessionId or a prefix of it) otherwise -> claude stop of it, never rm (#796): a woke line without --settings ->
+# `GUARD LOST <short>: ...`, else (no woke line it reads, a non-zero exit) `RESUME UNREAD <short>: ...`, exit 6; another id
+# printed (a copy) -> claude stop and claude rm of it, `COPY STOPPED <short>`, a line for the caller's run log or journal
+# (printed, never written here) and the next step, exit 3; a failed stop or rm -> exit 4;
 # (5) after RESUMED the row again: another name -> `NAME CHANGED <old> -> <new>: ...` (no CLI renames a running session), exit 0.
-# Exit codes: 0 resumed; 1 refused; 2 usage; 3 a copy stopped and removed; 4 a failed listing, resume, stop or rm; 5 another project's.
+# Exit codes: 0 resumed; 1 refused; 2 usage; 3 a copy stopped and removed; 4 a failed listing, resume, stop or rm; 5 another
+# project's; 6 the original stopped, not removed (its output unread, or its guard lost).
 set -u
 usage="usage: resume-session.sh <short or full id> \"<message>\" [--root <project root>] [--runs <run log>]"
 id="" msg="" root="" runs="" np=0
@@ -83,7 +86,7 @@ tr -d '\r' < "$tmp/o" | sed -n '1p'; tr -d '\r' < "$tmp/e" | sed '/^[[:space:]]*
 got="$(tr -d '\r' < "$tmp/o" | sed -n 's/.*backgrounded[^0-9A-Za-z]*\([0-9A-Za-z][0-9A-Za-z-]*\).*/\1/p' | head -n 1)"
 woke="$(tr -d '\r' < "$tmp/e" | grep -F "woke session $short " | head -n 1)"
 
-# (4) the same session with its guard, or a copy (or a lost guard) stopped and removed
+# (4) the same session with its guard; the original otherwise stopped; a copy stopped and removed
 if [ "$rrc" = 0 ] && [ "$got" = "$short" ] && printf '%s' "$woke" | grep -qF -- '--settings'; then
   echo "RESUMED $short $name"
   # (5) its name, read again
@@ -93,8 +96,16 @@ if [ "$rrc" = 0 ] && [ "$got" = "$short" ] && printf '%s' "$woke" | grep -qF -- 
   exit 0
 fi
 [ -n "$got" ] || { echo "RESUME FAILED: claude --bg --resume $sid exited $rrc and printed no session id - check claude agents --json --all for a copy, stop and remove it by hand" >&2; exit 4; }
-why="started a copy"; [ "$got" != "$short" ] || why="woke without --settings (its guard lost)"
-[ -n "$woke" ] || [ "$got" != "$short" ] || why="no woke line naming --settings"
+# the original printed (its short id, its full sessionId or a prefix of it): stopped, never removed (#796)
+gl="$(printf '%s' "$got" | tr 'A-F' 'a-f')"
+if [ "$gl" = "$short" ] || case "$sid" in "$gl"*) true ;; *) false ;; esac; then
+  ln="RESUME UNREAD $short: no woke line it can read - stopped, not removed; the resume's output may have changed form: read its transcript, fix the reader (cc-formats), then resume again"
+  [ -z "$woke" ] || printf '%s' "$woke" | grep -qF -- '--settings' ||
+    ln="GUARD LOST $short: woke without --settings - stopped, not removed; never resume it again, a fresh session through start-worker"
+  claude stop "$got" > /dev/null 2> "$tmp/x" < /dev/null || { echo "NOT STOPPED $short: claude stop $got failed ($(tr -d '\r' < "$tmp/x" | sed '/^[[:space:]]*$/d' | head -n 1)) - run claude stop $short by hand; never claude rm it (the original)" >&2; echo "$ln"; exit 4; }
+  echo "$ln"; exit 6
+fi
+why="started a copy"
 # the original's task and role: its last row in --runs whose start equals session-tokens' start= of the original
 tro=""
 if [ -n "$runs" ] && [ -f "$runs" ]; then
