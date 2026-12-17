@@ -627,8 +627,7 @@ function closep(s, j,    n, dep, c, q, hd, k, u) {
 }
 # incase(u): more case ... in than esac in u, so a ) after it ends a pattern and closes no $( (#786)
 function incase(u,    v) {
-  v = u
-  return gsub(/(^|[ \t\n;|&(){}])case[ \t]+(\$\([^()]*\)|[^ \t\n;)])+[ \t\n]+in([ \t\n]|$)/, " ", u) > gsub(/(^|[ \t\n;|&(){}])esac([ \t\n;|&)<>]|$)/, " ", v)
+  v = u; return gsub(/(^|[ \t\n;|&(){}])case[ \t]+(\$\([^()]*\)|[^ \t\n;)])+[ \t\n]+in([ \t\n]|$)/, " ", u) > gsub(/(^|[ \t\n;|&(){}])esac([ \t\n;|&)<>]|$)/, " ", v)
 }
 # the number of ordinary characters from i: up to the string ch or the regex re (a 256-character window)
 function runto(s, i, ch, re,    w, k, j) {
@@ -918,11 +917,9 @@ function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, h
     if (c == "`") { k = closet(s, i + 1); child(substr(s, i + 1, k - i - 1), depth + 1, qm, bx, bx); tok = tok "$SUBST"; st = 1; i = k; continue }
     if (c == " " || c == "\t" || c == "\r") { if (tok != "") toks[++nt] = tok; tok = ""; st = 0; bd = 0; bm = ""; continue }
     if (c == "#" && tok == "" && !st) { while (i < n && substr(s, i + 1, 1) != "\n") i++; continue }
-    if (c == "<" && d == "<" && substr(s, i + 2, 1) == "<") {   # a here-string: a redirection, no body
-      if (tok != "") toks[++nt] = tok; tok = "<<<"; st = 1; bd = 0; bm = ""; i += 2; continue
-    }
     if (c == "<" && d == "<") {
       if (tok != "") toks[++nt] = tok; tok = ""; st = 0; bd = 0; bm = ""
+      if (substr(s, i + 2, 1) == "<") { tok = "<<<"; st = 1; i += 2; continue }   # a here-string: a redirection, no body
       hdsh = isshell(toks, nt); hbx = hdsh && base(toks[SHJ]) !~ /^(pwsh|powershell)$/; hd = hdword(s, i + 2); hdd = HDDASH; hdq = HDQ; i = HDJ; continue
     }
     if (c == ">" || c == "<") {
@@ -944,11 +941,9 @@ function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, h
     if (c == "}" && bd > 0) { bd--; tok = tok c; continue }
     if (c == "\n" || c == ";" || c == "|" || c == "&" || c == "(" || c == ")" || c == "{" || c == "}") {
       if (tok != "") toks[++nt] = tok; tok = ""; st = 0; bd = 0; bm = ""; e = (nt == 0)
-      if (bx && nt) {
-        k = cmdidx(toks, nt)
-        if (k <= nt && toks[k] == "esac") C[lv] = substr(C[lv], 2)
-        else if (k <= nt && toks[k] == "case") { C[lv] = "p" C[lv]; xg = 0 }
-      }
+      k = bx ? cmdidx(toks, nt) : nt + 1
+      if (k <= nt && toks[k] == "esac") C[lv] = substr(C[lv], 2)
+      else if (k <= nt && toks[k] == "case") { C[lv] = "p" C[lv]; xg = 0 }
       seg(toks, nt, depth, qm, pp, bx, qw); nt = 0; qw = 0
       pp = (c == "|" && d != "|" && p != "|") || (e && pp)
       if (bx && C[lv] ~ /^p/) {
