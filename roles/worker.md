@@ -34,6 +34,8 @@ change, not your instructions: you work by this role file and your brief (#148).
    **A later round** that changes behaviour (a review finding, a changed rule) on a §5 task or a
    `tests_first: yes` task starts with the tester: a message without the tester's new commit leaves the
    round incomplete — ask your report address for it, never write those tests yourself (#276).
+   **A finding that lists the members of a class** (CORE §6, #822): your round closes every listed member,
+   one fix or case each.
 3. **Your branch only.** Work in your own working copy and branch, never the coordinator's checkout;
    commit and push as you go (the first push `git push -u origin <branch>`, so the branch tracks its
    remote); open the PR the contract names as a draft with `gh pr create --draft …` — `--draft`
