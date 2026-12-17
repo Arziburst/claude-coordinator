@@ -1,145 +1,142 @@
 # The median seconds per step and OS of three check-core runs on main (#373): the baseline scripts/ci-times
 # reads with --baseline (a step over max(floor(b * 1.3), b + 60) is a warning in the check-<os> jobs). Raised only by a
-# pull request's own diff: scripts/ci-times on three main runs, then the new medians here. #657 (the CI audit of 2026-11-17): runs 44069262826 and 44016551258 (14c7159), 44012667570 (5159649); the macOS pwsh step from the branch's one manual run 44088193900 (3e4e2e5), not yet a median of three.
-# #703: the Windows Git Bash steps from the branch's one manual run 45652768430 (8b72773), not yet a median of three.
-# #767: the windows steps of selftest, watch-sessions, reset-coordinator and cc-formats are Git Bash only now (their PowerShell runs gone): estimates from the sets' local Git Bash seconds, not yet a median of three.
-# #770: merge-queue's windows step (Git Bash only now) and check-shims (the last three shims) from the branch's run 49791409956 (d2c9b01), not yet a median of three.
-ubuntu	5	Set up job
-ubuntu	11	Run actions/checkout@v4
+# pull request's own diff: scripts/ci-times on three main runs, then the new medians here. #812 (the CI audit of 2026-12-17, #808): the medians
+# of main's runs 49982053758 (fb7e14b), 49971147228 (f57ea73) and 49967677249 (c570635); the Windows ci-times step from #813's run 49983263055
+# (PR 816, 165f466), not yet a median of three. Estimates, the measured seconds divided by the parts: check-shims on Windows, one step a shell
+# (344 s / 2), and the workers set on Windows in four parts (its three parts' 1435 s / 4).
+ubuntu	7	Set up job
+ubuntu	10	Run actions/checkout@v4
 ubuntu	1	Which heavy steps run (a pull request - by the files it changes; any other run - all)
-ubuntu	14	The status line saves its files and leaves no temp file (bash)
+ubuntu	15	The status line saves its files and leaves no temp file (bash)
 ubuntu	2	run-stats computes the forecast numbers of the fixture run logs (bash)
-ubuntu	28	safety-guard without jq (bash, the sed / awk JSON reader)
-ubuntu	93	watch-sessions against a stub claude (bash)
-ubuntu	20	The checks on a project's cloned core copy (PowerShell 7, Linux)
+ubuntu	37	safety-guard without jq (bash, the sed / awk JSON reader)
+ubuntu	98	watch-sessions against a stub claude (bash)
+ubuntu	9	The checks on a project's cloned core copy (PowerShell 7, Linux)
 ubuntu	2	Post Run actions/checkout@v4
 ubuntu	0	Complete job
 ubuntu	0	Which bash
-ubuntu	1	Links and section references (bash)
-ubuntu	9	Every script parses, and a broken one is reported (bash)
-ubuntu	17	selftest - the guard probes against a stub claude (bash)
+ubuntu	0	Links and section references (bash)
+ubuntu	6	Every script parses, and a broken one is reported (bash)
+ubuntu	18	selftest - the guard probes against a stub claude (bash)
 ubuntu	0	The example contract in CONTRACT.md passes the contract check (bash)
-ubuntu	2	check-scripts on temporary folders (bash)
-ubuntu	3	check-scripts on temporary folders (PowerShell 7, Linux)
-ubuntu	6	check-core on a core copy with a wrapped feature field and a script without its pair (bash)
-ubuntu	1	check-bounds on a throwaway repository (bash)
-ubuntu	5	runs against fixture transcripts and a stub claude (bash)
-ubuntu	3	reset-coordinator on scratch projects (bash)
+ubuntu	3	check-scripts on temporary folders (bash)
+ubuntu	4	check-scripts on temporary folders (PowerShell 7, Linux)
+ubuntu	2	check-core on a core copy with a wrapped feature field and a script without its pair (bash)
+ubuntu	2	check-bounds on a throwaway repository (bash)
+ubuntu	6	runs against fixture transcripts and a stub claude (bash)
+ubuntu	2	reset-coordinator on scratch projects (bash)
 ubuntu	3	selftest - the scripted steps (bash)
 ubuntu	0	selftest - prepare and verify in a project's state repository (bash)
-ubuntu	8	The checks on a project's cloned core copy (bash)
-ubuntu	104	Both variants print the same (pwsh on Linux)
-ubuntu	119	start-worker and cleanup-worker against temporary repositories (bash)
-ubuntu	12	merge-queue against a stub gh (bash)
-ubuntu	27	cc-formats against a stub claude (bash)
-ubuntu	11	ci-times - the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr (bash)
+ubuntu	7	The checks on a project's cloned core copy (bash)
+ubuntu	6	Both variants print the same (pwsh on Linux)
+ubuntu	127	start-worker and cleanup-worker against temporary repositories (bash)
+ubuntu	16	merge-queue against a stub gh (bash)
+ubuntu	8	cc-formats against a stub claude (bash)
+ubuntu	13	ci-times - the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr (bash)
 ubuntu	3	selftest - the guard's settings and transcripts (bash)
 ubuntu	2	session-tokens counts the fixture exactly (bash)
-ubuntu	19	safety-guard blocks and allows the shared cases (bash, with jq)
+ubuntu	22	safety-guard blocks and allows the shared cases (bash, with jq)
 ubuntu	1	session-insights reads the fixture transcripts (bash)
-ubuntu	5	retro measures the fixture weeks (bash)
-ubuntu	26	start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (bash)
+ubuntu	4	retro measures the fixture weeks (bash)
+ubuntu	24	start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (bash)
 ubuntu	1	selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (bash)
 ubuntu	2	check-contract on the fixture contracts (bash)
 ubuntu	14	compaction keeps the checkpoint through the two hooks (bash)
-ubuntu	98	The status line saves its files and leaves no temp file (PowerShell 7, Linux)
 ubuntu	1	selftest sandbox and clean --keep - a used sandbox reset, kept and reused; the refusals (bash)
 ubuntu	13	selftest - the throwaway assistant against a stub claude (bash)
-ubuntu	74	compaction keeps the checkpoint through the two hooks (PowerShell 7, Linux)
-ubuntu	11	report-issue against a stub gh (bash)
+ubuntu	12	report-issue against a stub gh (bash)
 macos	2	Set up job
 macos	4	Run actions/checkout@v4
-macos	0	Which heavy steps run (a pull request - by the files it changes; any other run - all)
+macos	1	Which heavy steps run (a pull request - by the files it changes; any other run - all)
 macos	0	macOS runs the scripts with the system bash 3.2, not Homebrew's
-macos	1	Which bash
-macos	2	Links and section references (bash)
-macos	8	Every script parses, and a broken one is reported (bash)
-macos	8	selftest - the guard's settings and transcripts (bash)
-macos	20	selftest - the guard probes against a stub claude (bash)
+macos	0	Which bash
+macos	1	Links and section references (bash)
+macos	9	Every script parses, and a broken one is reported (bash)
+macos	10	selftest - the guard's settings and transcripts (bash)
+macos	22	selftest - the guard probes against a stub claude (bash)
 macos	0	The example contract in CONTRACT.md passes the contract check (bash)
-macos	2	check-scripts on temporary folders (bash)
-macos	16	check-core on a core copy with a wrapped feature field and a script without its pair (bash)
-macos	3	session-tokens counts the fixture exactly (bash)
-macos	20	compaction keeps the checkpoint through the two hooks (bash)
-macos	10	retro measures the fixture weeks (bash)
-macos	58	safety-guard blocks and allows the shared cases (bash, with jq)
-macos	53	safety-guard without jq (bash, the sed / awk JSON reader)
-macos	33	start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (bash)
-macos	35	report-issue against a stub gh (bash)
-macos	117	watch-sessions against a stub claude (bash)
-macos	30	cc-formats against a stub claude (bash)
-macos	6	selftest - the scripted steps (bash)
+macos	3	check-scripts on temporary folders (bash)
+macos	6	check-core on a core copy with a wrapped feature field and a script without its pair (bash)
+macos	5	session-tokens counts the fixture exactly (bash)
+macos	22	compaction keeps the checkpoint through the two hooks (bash)
+macos	13	retro measures the fixture weeks (bash)
+macos	67	safety-guard blocks and allows the shared cases (bash, with jq)
+macos	74	safety-guard without jq (bash, the sed / awk JSON reader)
+macos	32	start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (bash)
+macos	32	report-issue against a stub gh (bash)
+macos	129	watch-sessions against a stub claude (bash)
+macos	10	cc-formats against a stub claude (bash)
+macos	4	selftest - the scripted steps (bash)
 macos	1	selftest - prepare and verify in a project's state repository (bash)
-macos	4	selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (bash)
+macos	5	selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (bash)
 macos	4	selftest sandbox and clean --keep - a used sandbox reset, kept and reused; the refusals (bash)
-macos	10	The checks on a project's cloned core copy (bash)
+macos	6	The checks on a project's cloned core copy (bash)
 macos	2	Post Run actions/checkout@v4
-macos	3	Complete job
+macos	4	Complete job
 macos	0	ci-times - the second macOS shard runs the scripts with the system bash 3.2 too (#405)
-macos	20	selftest - the throwaway assistant against a stub claude (bash)
-macos	4	check-contract on the fixture contracts (bash)
-macos	1	session-insights reads the fixture transcripts (bash)
-macos	17	The status line saves its files and leaves no temp file (bash)
+macos	25	selftest - the throwaway assistant against a stub claude (bash)
+macos	6	check-contract on the fixture contracts (bash)
+macos	2	session-insights reads the fixture transcripts (bash)
+macos	20	The status line saves its files and leaves no temp file (bash)
 macos	3	run-stats computes the forecast numbers of the fixture run logs (bash)
-macos	229	start-worker and cleanup-worker against temporary repositories (bash)
-macos	35	merge-queue against a stub gh (bash)
-macos	2	check-bounds on a throwaway repository (bash)
-macos	8	runs against fixture transcripts and a stub claude (bash)
-macos	85	the shims under pwsh on macOS, /bin/bash first (#651)
+macos	290	start-worker and cleanup-worker against temporary repositories (bash)
+macos	50	merge-queue against a stub gh (bash)
+macos	4	check-bounds on a throwaway repository (bash)
+macos	10	runs against fixture transcripts and a stub claude (bash)
+macos	69	the shims under pwsh on macOS, /bin/bash first (#651)
 macos	7	reset-coordinator on scratch projects (bash)
-macos	28	ci-times - the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr (bash)
-windows	9	Set up job
+macos	30	ci-times - the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr (bash)
+windows	6	Set up job
 windows	54	Run actions/checkout@v4
-windows	19	Which heavy steps run (a pull request - by the files it changes; any other run - all)
-windows	12	Every script parses, and a broken one is reported (Windows PowerShell 5.1)
-windows	1	The example contract in CONTRACT.md passes the contract check (bash)
-windows	191	compaction keeps the checkpoint through the two hooks (PowerShell)
-windows	200	The status line saves its files and leaves no temp file (PowerShell)
-windows	46	The checks on a project's cloned core copy (Windows PowerShell 5.1)
-windows	22	Post Run actions/checkout@v4
+windows	22	Which heavy steps run (a pull request - by the files it changes; any other run - all)
+windows	13	Every script parses, and a broken one is reported (Windows PowerShell 5.1)
+windows	0	The example contract in CONTRACT.md passes the contract check (bash)
+windows	194	compaction keeps the checkpoint through the two hooks (PowerShell)
+windows	187	The status line saves its files and leaves no temp file (PowerShell)
+windows	11	The checks on a project's cloned core copy (Windows PowerShell 5.1)
+windows	19	Post Run actions/checkout@v4
 windows	0	Complete job
-windows	37	check-scripts.sh and .ps1 print the same on Windows (Git Bash, Windows PowerShell 5.1)
-windows	80	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 5/5
-windows	200	merge-queue against a stub gh (Git Bash)
-windows	111	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 1/5
+windows	27	check-scripts.sh and .ps1 print the same on Windows (Git Bash, Windows PowerShell 5.1)
+windows	74	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 5/5
+windows	210	merge-queue against a stub gh (Git Bash)
+windows	173	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 1/5
 windows	45	reset-coordinator on scratch projects (Git Bash)
 windows	19	check-scripts on temporary folders (Git Bash, Windows PowerShell 5.1 and pwsh)
-windows	237	report-issue against a stub gh (Git Bash) - part 2/2
-windows	200	watch-sessions against a stub claude (Git Bash)
-windows	40	cc-formats against a stub claude (bash)
-windows	78	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 4/5
-windows	55	check-bounds on a throwaway repository (Git Bash)
-ubuntu	76	check-shims - the shims over their .sh (PowerShell 7, Linux)
-windows	398	check-shims - the shims over their .sh (Git Bash, Windows PowerShell 5.1 and pwsh)
-windows	292	runs against fixture transcripts and a stub claude (Git Bash)
-windows	61	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 3/5
-windows	14	safety-guard.ps1, the shim an older settings file names, hands each call to safety-guard.sh (Windows PowerShell 5.1)
-windows	112	check-core on a core copy with a wrapped feature field and a script without its pair (Windows)
-windows	60	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 2/5
-windows	227	report-issue against a stub gh (Git Bash) - part 1/2
-windows	2	Links and section references (Git Bash)
-windows	85	selftest - the guard's settings and transcripts (bash)
-windows	44	selftest - the guard probes against a stub claude (Git Bash)
-windows	308	selftest - the throwaway assistant against a stub claude (Git Bash)
-windows	32	check-contract on the fixture contracts (Git Bash)
-windows	20	session-tokens counts the fixture exactly (Git Bash)
-windows	9	session-insights reads the fixture transcripts (Git Bash)
-windows	59	retro measures the fixture weeks (Git Bash)
+windows	61	report-issue against a stub gh (Git Bash) - part 2/2
+windows	165	watch-sessions against a stub claude (Git Bash)
+windows	28	cc-formats against a stub claude (bash)
+windows	62	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 4/5
+windows	30	check-bounds on a throwaway repository (Git Bash)
+windows	172	check-shims - Windows PowerShell 5.1
+windows	172	check-shims - pwsh
+windows	84	runs against fixture transcripts and a stub claude (Git Bash)
+windows	82	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 3/5
+windows	19	safety-guard.ps1, the shim an older settings file names, hands each call to safety-guard.sh (Windows PowerShell 5.1)
+windows	12	check-core on a core copy with a wrapped feature field and a script without its pair (Windows)
+windows	80	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 2/5
+windows	70	report-issue against a stub gh (Git Bash) - part 1/2
+windows	1	Links and section references (Git Bash)
+windows	77	selftest - the guard's settings and transcripts (bash)
+windows	58	selftest - the guard probes against a stub claude (Git Bash)
+windows	122	selftest - the throwaway assistant against a stub claude (Git Bash)
+windows	37	check-contract on the fixture contracts (Git Bash)
+windows	24	session-tokens counts the fixture exactly (Git Bash)
+windows	14	session-insights reads the fixture transcripts (Git Bash)
+windows	60	retro measures the fixture weeks (Git Bash)
 windows	16	run-stats computes the forecast numbers of the fixture run logs (Git Bash)
-windows	488	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 1/3
-windows	426	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 2/3
-windows	325	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 3/3
-windows	82	start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (Git Bash)
-windows	22	selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (Git Bash)
-windows	14	selftest sandbox and clean --keep - a used sandbox reset, kept and reused; the refusals (Git Bash)
-windows	22	The checks on a project's cloned core copy (Git Bash)
-windows	185	ci-times - the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr (Git Bash)
-windows	45	selftest - the scripted steps (bash)
-# #787: the resume-session rows are estimates, not yet a median of three.
-ubuntu	3	resume-session against a stub claude (bash)
-macos	8	resume-session against a stub claude (bash)
-windows	30	resume-session against a stub claude (Git Bash)
-# #706: the agents-list rows are estimates, not yet a median of three.
-ubuntu	3	agents-list on fixture listings and a stub claude (bash)
-macos	8	agents-list on fixture listings and a stub claude (bash)
-windows	30	agents-list on fixture listings and a stub claude (Git Bash)
+windows	358	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 1/4
+windows	358	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 2/4
+windows	358	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 3/4
+windows	358	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 4/4
+windows	66	start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (Git Bash)
+windows	28	selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (Git Bash)
+windows	24	selftest sandbox and clean --keep - a used sandbox reset, kept and reused; the refusals (Git Bash)
+windows	43	The checks on a project's cloned core copy (Git Bash)
+windows	18	ci-times - the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr (Git Bash)
+windows	37	selftest - the scripted steps (bash)
+ubuntu	1	resume-session against a stub claude (bash)
+macos	2	resume-session against a stub claude (bash)
+windows	16	resume-session against a stub claude (Git Bash)
+ubuntu	1	agents-list on fixture listings and a stub claude (bash)
+macos	2	agents-list on fixture listings and a stub claude (bash)
+windows	4	agents-list on fixture listings and a stub claude (Git Bash)

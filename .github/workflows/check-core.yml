@@ -8,7 +8,7 @@ name: check-core
 # lines below as they are (#need <key> <patterns> # <what the step reads>); a pattern it cannot read, a line
 # without patterns or a key a step's if: names that has no line runs every step or fails it, never skips.
 # A line whose one pattern is !pr runs on no pull request, whatever it changes, and on every other run (#561): pwsh on Windows
-# of the non-hook script sets (pwsh on Linux runs them on a PR; the guard's, the hooks' and the status line's keep it), reset-coordinator (tests only),
+# of the non-hook script sets (pwsh on Linux runs them on a PR; the guard's, the hooks', the status line's and the shims' keep it: #812, their one pwsh on a PR), reset-coordinator (tests only),
 # and pwsh on macOS (#657).
 #need selftest   ^scripts/selftest\. ^scripts/agents-list\. ^scripts/hooks/ ^tests/selftest/ ^CORE-FINDINGS\.template\.md$ ^scripts/start-worker\. ^scripts/cleanup-worker\. ^settings\.example ^scripts/check-contract\. ^scripts/check-core\. ^scripts/check-scripts\. ^scripts/statusline\.  # selftest's guard settings, transcripts, probes, the throwaway assistant, prepare / verify, sandbox: selftest, the guard, the fixtures, the findings template, the assistant's start, cleanup and settings examples, and the scripts selftest scripts runs (#312)
 #need contract   ^scripts/check-contract\. ^tests/check-contract/ ^tests/selftest/contract\.md$  # check-contract on the fixture contracts (and selftest's fixture contract, read with a BOM)
@@ -50,9 +50,9 @@ jobs:
 # step runs exactly once per OS (tests/ci-times/run.sh proves it against steps-main.txt); the required checks are the
 # check-<os> jobs below, red when any shard of that OS failed, was cancelled or was skipped. The split follows the
 # measured seconds of main's runs (tests/ci-times.tsv): the longest sets on shards of their own, the rest together.
-# #405: 20 shards a run (Ubuntu 8, Windows 10, macOS 2: the owner's target, the plan's 20 slots; a second run waits for them);
+# #405: 20 shards a run (Ubuntu 5, Windows 13, macOS 2 since #812: the owner's target, the plan's 20 slots; a second run waits for them);
 # the long sets run in parts by their data, every case once (tests/ci-times/run.sh proves it): the two guard sets in five parts
-# (SG_PART=<k>/5, a case's part by its index in cases.txt), the workers set on Windows in three and report-issue there in two
+# (SG_PART=<k>/5, a case's part by its index in cases.txt), the workers set on Windows in four (#812) and report-issue there in two
 # (WK_PART, RI_PART: a section's part by its index among the `# --- ` lines of its run.sh). #426 (426-5): the common steps on <os>-1,
 # every other step packed longest first into the shortest shard of its OS (the parts of one set on shards of their own) by the largest
 # seconds of runs 42376067684 and 42379649294 (main) and 42382598781 (#554; a Windows step varies by about a fifth from run to run):
@@ -62,11 +62,15 @@ jobs:
 # 44016551258 and 44012667570; macOS pwsh on macos-2 (median 406 s, macos-1 428 s), not on a pull request.
 # #770: the PowerShell steps of workers, the assistant's checks and merge-queue gone, their Git Bash steps on every pull request;
 # the two split sets packed anew by tests/ci-times.tsv's seconds (Windows 320 to 690 s a shard in the branch's run 49791409956).
+# #812 (the CI audit #808): the Linux pwsh steps of the shims, compaction and the status line gone (pwsh on Windows runs them on the
+# same keys), check-shims on Windows one step a shell; every step packed anew longest first into the shortest shard of its OS by
+# tests/ci-times.tsv (main's medians), the macOS bash 3.2 steps where they were: by those numbers a Windows shard 390 to 460 s
+# (bound by the workers parts), an Ubuntu one 100 to 150 s, a macOS one about 500 s.
   shard-ubuntu:
     strategy:
       fail-fast: false
       matrix:
-        shard: [ubuntu-1, ubuntu-2, ubuntu-3, ubuntu-4, ubuntu-5, ubuntu-6, ubuntu-7, ubuntu-8]
+        shard: [ubuntu-1, ubuntu-2, ubuntu-3, ubuntu-4, ubuntu-5]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -137,7 +141,7 @@ jobs:
         if: matrix.shard == 'windows-1'
         run: bash scripts/check-core.sh | sed 's/^WARN:/::warning::&/'   # #608: a WARN is an annotation
       - name: Every script parses, and a broken one is reported (bash)
-        if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
+        if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2'
         run: |
           bash scripts/check-scripts.sh scripts
           out="$(bash scripts/check-scripts.sh tests/check-scripts/broken)" && { echo "broken scripts must fail"; exit 1; }
@@ -151,7 +155,7 @@ jobs:
           printf '%s\n' "$out" | grep -q 'broken' && { echo "the broken fixtures were checked"; exit 1; }
           printf '%s\n' "$out" | grep -q '^check-scripts: [0-9]* files, 0 errors$'
       - name: Every script parses, and a broken one is reported (Windows PowerShell 5.1)
-        if: matrix.shard == 'windows-1'
+        if: matrix.shard == 'windows-5'
         shell: powershell
         run: |
           .\scripts\check-scripts.ps1 scripts
@@ -173,7 +177,7 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or ($out -match 'broken')) { $out; 'the whole repository must pass without the broken fixtures'; exit 1 }
           exit 0
       - name: check-scripts.sh and .ps1 print the same on Windows (Git Bash, Windows PowerShell 5.1)
-        if: matrix.shard == 'windows-5'
+        if: matrix.shard == 'windows-1'
         run: |
           for d in scripts tests/check-scripts/broken tests/check-scripts/pwsh7 . tests; do
             a="$(bash scripts/check-scripts.sh "$d")" || true
@@ -181,7 +185,7 @@ jobs:
             [ "$a" = "$b" ] || { echo "differ on $d"; printf '%s\n--\n%s\n' "$a" "$b"; exit 1; }
           done
       - name: selftest - the guard's settings and transcripts (bash)
-        if: (matrix.shard == 'ubuntu-4' || matrix.shard == 'macos-1' || matrix.shard == 'windows-8') && steps.need.outputs.selftest == 'true'
+        if: (matrix.shard == 'ubuntu-4' || matrix.shard == 'macos-1' || matrix.shard == 'windows-2') && steps.need.outputs.selftest == 'true'
         run: |
           # every settings fixture against tests/selftest/hooks/expected.txt (with jq here; the step
           # without jq runs the awk reader), and a step given another step's parameter is a usage error
@@ -198,13 +202,13 @@ jobs:
             if bash $s hookcheck --session $id --expect edit; then echo "$id must fail --expect edit"; exit 1; fi
           done
       - name: selftest - the guard probes against a stub claude (bash)
-        if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1') && steps.need.outputs.selftest == 'true'
+        if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2') && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/probes.sh sh
       - name: selftest - the guard probes against a stub claude (Git Bash)
-        if: matrix.shard == 'windows-2' && steps.need.outputs.selftest == 'true'
+        if: matrix.shard == 'windows-4' && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/probes.sh sh
       - name: selftest - the throwaway assistant against a stub claude (bash)
-        if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-2') && steps.need.outputs.selftest == 'true'
+        if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2') && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/assistant.sh sh
       - name: selftest - the throwaway assistant against a stub claude (Git Bash)
         if: matrix.shard == 'windows-4' && steps.need.outputs.selftest == 'true'
@@ -217,10 +221,10 @@ jobs:
           sed "s/^  escalate_to: fable /  escalate_to: opus  /" "$RUNNER_TEMP/example.md" > "$RUNNER_TEMP/same.md"
           bash scripts/check-contract.sh "$RUNNER_TEMP/same.md" | grep -q "is not stronger than budget.model" || { echo "an escalate_to no stronger than the model must warn"; exit 1; }
       - name: check-contract on the fixture contracts (bash)
-        if: (matrix.shard == 'ubuntu-8' || matrix.shard == 'macos-2') && steps.need.outputs.contract == 'true'
+        if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-2') && steps.need.outputs.contract == 'true'
         run: bash tests/check-contract/run.sh sh
       - name: check-contract on the fixture contracts (Git Bash)
-        if: matrix.shard == 'windows-10' && steps.need.outputs.contract == 'true'
+        if: matrix.shard == 'windows-13' && steps.need.outputs.contract == 'true'
         run: bash tests/check-contract/run.sh sh
       - name: check-scripts on temporary folders (bash)
         if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
@@ -229,7 +233,7 @@ jobs:
         if: matrix.shard == 'ubuntu-1'
         run: bash tests/check-scripts/run.sh ps pwsh
       - name: check-scripts on temporary folders (Git Bash, Windows PowerShell 5.1 and pwsh)
-        if: matrix.shard == 'windows-9'
+        if: matrix.shard == 'windows-2'
         run: |
           bash tests/check-scripts/run.sh sh
           bash tests/check-scripts/run.sh ps powershell
@@ -239,13 +243,13 @@ jobs:
         if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
         run: bash tests/check-core/run.sh sh
       - name: check-core on a core copy with a wrapped feature field and a script without its pair (Windows)
-        if: matrix.shard == 'windows-3'
+        if: matrix.shard == 'windows-1'
         run: bash tests/check-core/run.sh sh
       - name: session-tokens counts the fixture exactly (bash)
         if: (matrix.shard == 'ubuntu-4' || matrix.shard == 'macos-1') && steps.need.outputs.tokens == 'true'
         run: bash tests/session-tokens/run.sh sh
       - name: session-tokens counts the fixture exactly (Git Bash)
-        if: matrix.shard == 'windows-6' && steps.need.outputs.tokens == 'true'
+        if: matrix.shard == 'windows-5' && steps.need.outputs.tokens == 'true'
         run: bash tests/session-tokens/run.sh sh
       - name: session-insights reads the fixture transcripts (bash)
         if: (matrix.shard == 'ubuntu-2' || matrix.shard == 'macos-2') && steps.need.outputs.insights == 'true'
@@ -254,11 +258,8 @@ jobs:
         if: matrix.shard == 'windows-8' && steps.need.outputs.insights == 'true'
         run: bash tests/session-insights/run.sh sh
       - name: compaction keeps the checkpoint through the two hooks (bash)
-        if: (matrix.shard == 'ubuntu-8' || matrix.shard == 'macos-1') && steps.need.outputs.compaction == 'true'
+        if: (matrix.shard == 'ubuntu-2' || matrix.shard == 'macos-1') && steps.need.outputs.compaction == 'true'
         run: bash tests/compaction/run.sh sh
-      - name: compaction keeps the checkpoint through the two hooks (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-5' && steps.need.outputs.compaction == 'true'
-        run: bash tests/compaction/run.sh ps pwsh
       - name: compaction keeps the checkpoint through the two hooks (PowerShell)
         if: matrix.shard == 'windows-1' && steps.need.outputs.compaction == 'true'
         run: |
@@ -269,33 +270,30 @@ jobs:
         if: (matrix.shard == 'ubuntu-2' || matrix.shard == 'macos-1') && steps.need.outputs.retro == 'true'
         run: bash tests/retro/run.sh sh
       - name: retro measures the fixture weeks (Git Bash)
-        if: matrix.shard == 'windows-10' && steps.need.outputs.retro == 'true'
+        if: matrix.shard == 'windows-1' && steps.need.outputs.retro == 'true'
         run: bash tests/retro/run.sh sh
       - name: The status line saves its files and leaves no temp file (bash)
-        if: (matrix.shard == 'ubuntu-6' || matrix.shard == 'macos-2') && steps.need.outputs.statusline == 'true'
+        if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-2') && steps.need.outputs.statusline == 'true'
         run: bash tests/statusline/run.sh sh
-      - name: The status line saves its files and leaves no temp file (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-8' && steps.need.outputs.statusline == 'true'
-        run: bash tests/statusline/run.sh ps pwsh
       - name: The status line saves its files and leaves no temp file (PowerShell)
-        if: matrix.shard == 'windows-1' && steps.need.outputs.statusline == 'true'
+        if: matrix.shard == 'windows-12' && steps.need.outputs.statusline == 'true'
         run: |
           # through -File, as the docs give it, in both PowerShells
           bash tests/statusline/run.sh ps powershell
           bash tests/statusline/run.sh ps pwsh
       - name: run-stats computes the forecast numbers of the fixture run logs (bash)
-        if: (matrix.shard == 'ubuntu-6' || matrix.shard == 'macos-2') && steps.need.outputs.runstats == 'true'
+        if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-2') && steps.need.outputs.runstats == 'true'
         run: bash tests/run-stats/run.sh sh
       - name: run-stats computes the forecast numbers of the fixture run logs (Git Bash)
-        if: matrix.shard == 'windows-8' && steps.need.outputs.runstats == 'true'
+        if: matrix.shard == 'windows-12' && steps.need.outputs.runstats == 'true'
         run: bash tests/run-stats/run.sh sh
       - name: safety-guard blocks and allows the shared cases (bash, with jq)
-        if: (matrix.shard == 'ubuntu-4' || matrix.shard == 'macos-1') && steps.need.outputs.guard == 'true'
+        if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1') && steps.need.outputs.guard == 'true'
         run: |
           bash scripts/hooks/safety-guard.sh --self-test | grep -qx 'safety-guard: OK'
           bash tests/safety-guard/run.sh bash scripts/hooks/safety-guard.sh
       - name: safety-guard without jq (bash, the sed / awk JSON reader)
-        if: (matrix.shard == 'ubuntu-6' || matrix.shard == 'macos-1') && (steps.need.outputs.guard == 'true' || steps.need.outputs.selftest == 'true')
+        if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-1') && (steps.need.outputs.guard == 'true' || steps.need.outputs.selftest == 'true')
         run: |
           # a PATH of symlinks to every command except jq
           nojq="$RUNNER_TEMP/nojq"; mkdir -p "$nojq"
@@ -322,7 +320,7 @@ jobs:
           bash scripts/hooks/safety-guard.sh --self-test | grep -qx 'safety-guard: OK'
           SG_PART=1/5 bash tests/safety-guard/run.sh bash scripts/hooks/safety-guard.sh
       - name: safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 2/5
-        if: matrix.shard == 'windows-3' && steps.need.outputs.guard == 'true'
+        if: matrix.shard == 'windows-4' && steps.need.outputs.guard == 'true'
         run: |
           while j="$(command -v jq)"; do d="${j%/*}"; p="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$d" | paste -sd: -)"
             case "$d" in /usr/bin|/bin) echo "jq in $d"; exit 1 ;; esac; [ "$p" != "$PATH" ] || { echo "cannot drop $d"; exit 1; }; PATH="$p"; done
@@ -336,44 +334,47 @@ jobs:
           bash scripts/hooks/safety-guard.sh --self-test | grep -qx 'safety-guard: OK'
           SG_PART=3/5 bash tests/safety-guard/run.sh bash scripts/hooks/safety-guard.sh
       - name: safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 4/5
-        if: matrix.shard == 'windows-6' && steps.need.outputs.guard == 'true'
+        if: matrix.shard == 'windows-8' && steps.need.outputs.guard == 'true'
         run: |
           while j="$(command -v jq)"; do d="${j%/*}"; p="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$d" | paste -sd: -)"
             case "$d" in /usr/bin|/bin) echo "jq in $d"; exit 1 ;; esac; [ "$p" != "$PATH" ] || { echo "cannot drop $d"; exit 1; }; PATH="$p"; done
           bash scripts/hooks/safety-guard.sh --self-test | grep -qx 'safety-guard: OK'
           SG_PART=4/5 bash tests/safety-guard/run.sh bash scripts/hooks/safety-guard.sh
       - name: safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 5/5
-        if: matrix.shard == 'windows-5' && steps.need.outputs.guard == 'true'
+        if: matrix.shard == 'windows-10' && steps.need.outputs.guard == 'true'
         run: |
           while j="$(command -v jq)"; do d="${j%/*}"; p="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$d" | paste -sd: -)"
             case "$d" in /usr/bin|/bin) echo "jq in $d"; exit 1 ;; esac; [ "$p" != "$PATH" ] || { echo "cannot drop $d"; exit 1; }; PATH="$p"; done
           bash scripts/hooks/safety-guard.sh --self-test | grep -qx 'safety-guard: OK'
           SG_PART=5/5 bash tests/safety-guard/run.sh bash scripts/hooks/safety-guard.sh
       - name: safety-guard.ps1, the shim an older settings file names, hands each call to safety-guard.sh (Windows PowerShell 5.1)
-        if: matrix.shard == 'windows-10' && steps.need.outputs.guard == 'true'
+        if: matrix.shard == 'windows-6' && steps.need.outputs.guard == 'true'
         run: bash tests/safety-guard/shim.sh powershell
       - name: start-worker and cleanup-worker against temporary repositories (bash)
-        if: (matrix.shard == 'ubuntu-7' || matrix.shard == 'macos-2') && steps.need.outputs.workers == 'true'
+        if: (matrix.shard == 'ubuntu-3' || matrix.shard == 'macos-2') && steps.need.outputs.workers == 'true'
         run: bash tests/workers/run.sh sh
-      # #405: the long workers set on Windows in three parts (WK_PART=<k>/3: a section's part by its index among the `# --- ` lines of
-      # tests/workers/run.sh, the set-up above the first section in every part), the same body in every part, on three shards (#770: Git Bash, on a pull request too)
-      - name: start-worker and cleanup-worker against temporary repositories (Git Bash) - part 1/3
+      # #405: the long workers set on Windows in four parts (#812; WK_PART=<k>/4: a section's part by its index among the `# --- ` lines of
+      # tests/workers/run.sh, the set-up above the first section in every part), the same body in every part, on four shards (#770: Git Bash, on a pull request too)
+      - name: start-worker and cleanup-worker against temporary repositories (Git Bash) - part 1/4
         if: matrix.shard == 'windows-7' && steps.need.outputs.workers == 'true'
-        run: WK_PART=1/3 bash tests/workers/run.sh sh
-      - name: start-worker and cleanup-worker against temporary repositories (Git Bash) - part 2/3
+        run: WK_PART=1/4 bash tests/workers/run.sh sh
+      - name: start-worker and cleanup-worker against temporary repositories (Git Bash) - part 2/4
         if: matrix.shard == 'windows-9' && steps.need.outputs.workers == 'true'
-        run: WK_PART=2/3 bash tests/workers/run.sh sh
-      - name: start-worker and cleanup-worker against temporary repositories (Git Bash) - part 3/3
+        run: WK_PART=2/4 bash tests/workers/run.sh sh
+      - name: start-worker and cleanup-worker against temporary repositories (Git Bash) - part 3/4
         if: matrix.shard == 'windows-3' && steps.need.outputs.workers == 'true'
-        run: WK_PART=3/3 bash tests/workers/run.sh sh
+        run: WK_PART=3/4 bash tests/workers/run.sh sh
+      - name: start-worker and cleanup-worker against temporary repositories (Git Bash) - part 4/4
+        if: matrix.shard == 'windows-11' && steps.need.outputs.workers == 'true'
+        run: WK_PART=4/4 bash tests/workers/run.sh sh
       - name: start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (bash)
         if: (matrix.shard == 'ubuntu-2' || matrix.shard == 'macos-1') && steps.need.outputs.workers == 'true'
         run: bash tests/workers/assistant.sh sh
       - name: start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (Git Bash)
-        if: matrix.shard == 'windows-4' && steps.need.outputs.workers == 'true'
+        if: matrix.shard == 'windows-13' && steps.need.outputs.workers == 'true'
         run: bash tests/workers/assistant.sh sh
       - name: merge-queue against a stub gh (bash)
-        if: (matrix.shard == 'ubuntu-7' || matrix.shard == 'macos-2') && steps.need.outputs.mergequeue == 'true'
+        if: (matrix.shard == 'ubuntu-2' || matrix.shard == 'macos-2') && steps.need.outputs.mergequeue == 'true'
         run: bash tests/merge-queue/run.sh sh
       - name: merge-queue against a stub gh (Git Bash)
         if: matrix.shard == 'windows-5' && steps.need.outputs.mergequeue == 'true'
@@ -384,19 +385,18 @@ jobs:
       - name: check-bounds on a throwaway repository (Git Bash)
         if: matrix.shard == 'windows-6' && steps.need.outputs.bounds == 'true'
         run: bash tests/check-bounds/run.sh sh
-      - name: check-shims - the shims over their .sh (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-5' && steps.need.outputs.shims == 'true'
-        run: bash tests/check-shims/run.sh pwsh
-      - name: check-shims - the shims over their .sh (Git Bash, Windows PowerShell 5.1 and pwsh)
+      # #812: the shims over their .sh, one step a shell on Windows (pwsh on Linux gone: pwsh runs them here, and on macOS on main)
+      - name: check-shims - Windows PowerShell 5.1
         if: matrix.shard == 'windows-6' && steps.need.outputs.shims == 'true'
-        run: |
-          bash tests/check-shims/run.sh powershell
-          bash tests/check-shims/run.sh pwsh
+        run: bash tests/check-shims/run.sh powershell
+      - name: check-shims - pwsh
+        if: matrix.shard == 'windows-13' && steps.need.outputs.shims == 'true'
+        run: bash tests/check-shims/run.sh pwsh
       - name: resume-session against a stub claude (bash)
         if: (matrix.shard == 'ubuntu-3' || matrix.shard == 'macos-2') && steps.need.outputs.resume == 'true'
         run: bash tests/resume-session/run.sh sh
       - name: resume-session against a stub claude (Git Bash)
-        if: matrix.shard == 'windows-4' && steps.need.outputs.resume == 'true'
+        if: matrix.shard == 'windows-10' && steps.need.outputs.resume == 'true'
         run: bash tests/resume-session/run.sh sh
       - name: agents-list on fixture listings and a stub claude (bash)
         if: (matrix.shard == 'ubuntu-3' || matrix.shard == 'macos-1') && steps.need.outputs.agentslist == 'true'
@@ -405,44 +405,44 @@ jobs:
         if: matrix.shard == 'windows-4' && steps.need.outputs.agentslist == 'true'
         run: bash tests/agents-list/run.sh sh
       - name: report-issue against a stub gh (bash)
-        if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-1') && steps.need.outputs.reportissue == 'true'
+        if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2') && steps.need.outputs.reportissue == 'true'
         run: bash tests/report-issue/run.sh sh
       # #405: the long report-issue set on Windows in two parts (RI_PART=<k>/2 on its one command: a section's part by its
       # index among the `# --- ` lines of tests/report-issue/run.sh), the same body in every part, on two shards
       - name: report-issue against a stub gh (Git Bash) - part 1/2
-        if: matrix.shard == 'windows-8' && steps.need.outputs.reportissue == 'true'
+        if: matrix.shard == 'windows-6' && steps.need.outputs.reportissue == 'true'
         run: RI_PART=1/2 bash tests/report-issue/run.sh sh
       - name: report-issue against a stub gh (Git Bash) - part 2/2
-        if: matrix.shard == 'windows-2' && steps.need.outputs.reportissue == 'true'
+        if: matrix.shard == 'windows-12' && steps.need.outputs.reportissue == 'true'
         run: RI_PART=2/2 bash tests/report-issue/run.sh sh
       - name: watch-sessions against a stub claude (bash)
-        if: (matrix.shard == 'ubuntu-6' || matrix.shard == 'macos-1') && steps.need.outputs.watch == 'true'
+        if: (matrix.shard == 'ubuntu-4' || matrix.shard == 'macos-1') && steps.need.outputs.watch == 'true'
         run: bash tests/watch-sessions/run.sh sh
       - name: watch-sessions against a stub claude (Git Bash)
         if: matrix.shard == 'windows-2' && steps.need.outputs.watch == 'true'
         run: bash tests/watch-sessions/run.sh sh
       - name: cc-formats against a stub claude (bash)
-        if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2' || matrix.shard == 'windows-4') && steps.need.outputs.ccformats == 'true'
+        if: (matrix.shard == 'ubuntu-2' || matrix.shard == 'macos-2' || matrix.shard == 'windows-2') && steps.need.outputs.ccformats == 'true'
         run: bash tests/cc-formats/run.sh sh
       - name: runs against fixture transcripts and a stub claude (bash)
-        if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2') && steps.need.outputs.runs == 'true'
+        if: (matrix.shard == 'ubuntu-2' || matrix.shard == 'macos-1') && steps.need.outputs.runs == 'true'
         run: bash tests/runs/run.sh sh
       - name: runs against fixture transcripts and a stub claude (Git Bash)
-        if: matrix.shard == 'windows-6' && steps.need.outputs.runs == 'true'
+        if: matrix.shard == 'windows-10' && steps.need.outputs.runs == 'true'
         run: bash tests/runs/run.sh sh
       - name: the shims under pwsh on macOS, /bin/bash first (#651)
-        if: matrix.shard == 'macos-2' && steps.need.outputs.macpwsh == 'true'
+        if: matrix.shard == 'macos-1' && steps.need.outputs.macpwsh == 'true'
         run: |
           export PATH="/bin:$PATH"   # the shim's bash is /bin/bash, as on a Mac (#637)
           bash tests/check-shims/run.sh pwsh
       - name: reset-coordinator on scratch projects (bash)
-        if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-2') && steps.need.outputs.reset == 'true'
+        if: (matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1') && steps.need.outputs.reset == 'true'
         run: bash tests/reset-coordinator/run.sh sh
       - name: reset-coordinator on scratch projects (Git Bash)
-        if: matrix.shard == 'windows-8' && steps.need.outputs.reset == 'true'
+        if: matrix.shard == 'windows-5' && steps.need.outputs.reset == 'true'
         run: bash tests/reset-coordinator/run.sh sh
       - name: selftest - the scripted steps (bash)
-        if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1' || matrix.shard == 'windows-2'
+        if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1' || matrix.shard == 'windows-10'
         run: |
           out="$(bash scripts/selftest.sh scripts)" || { printf '%s\n' "$out"; exit 1; }
           printf '%s\n' "$out"
@@ -490,25 +490,25 @@ jobs:
         if: (matrix.shard == 'ubuntu-3' || matrix.shard == 'macos-1') && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/prepare.sh sh
       - name: selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (Git Bash)
-        if: matrix.shard == 'windows-6' && steps.need.outputs.selftest == 'true'
+        if: matrix.shard == 'windows-12' && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/prepare.sh sh
       - name: selftest sandbox and clean --keep - a used sandbox reset, kept and reused; the refusals (bash)
-        if: (matrix.shard == 'ubuntu-8' || matrix.shard == 'macos-1') && steps.need.outputs.selftest == 'true'
+        if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-1') && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/sandbox.sh sh
       - name: selftest sandbox and clean --keep - a used sandbox reset, kept and reused; the refusals (Git Bash)
-        if: matrix.shard == 'windows-2' && steps.need.outputs.selftest == 'true'
+        if: matrix.shard == 'windows-4' && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/sandbox.sh sh
       - name: The checks on a project's cloned core copy (bash)
-        if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
+        if: matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-2'
         run: bash tests/selftest/core-copy.sh sh
       - name: The checks on a project's cloned core copy (PowerShell 7, Linux)
-        if: matrix.shard == 'ubuntu-6'
+        if: matrix.shard == 'ubuntu-2'
         run: bash tests/selftest/core-copy.sh ps pwsh
       - name: The checks on a project's cloned core copy (Windows PowerShell 5.1)
-        if: matrix.shard == 'windows-1'
+        if: matrix.shard == 'windows-4'
         run: bash tests/selftest/core-copy.sh ps powershell
       - name: The checks on a project's cloned core copy (Git Bash)
-        if: matrix.shard == 'windows-5' && steps.need.outputs.selftest == 'true'
+        if: matrix.shard == 'windows-8' && steps.need.outputs.selftest == 'true'
         run: bash tests/selftest/core-copy.sh sh
       - name: Both variants print the same (pwsh on Linux)
         if: matrix.shard == 'ubuntu-1' && steps.need.outputs.variants == 'true'
@@ -524,10 +524,10 @@ jobs:
             [ "$a" = "$b" ] || { echo "statusline differs: sh '$a' / ps '$b'"; exit 1; }
           done
       - name: ci-times - the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr (bash)
-        if: (matrix.shard == 'ubuntu-7' || matrix.shard == 'macos-2') && steps.need.outputs.citimes == 'true'
+        if: (matrix.shard == 'ubuntu-5' || matrix.shard == 'macos-1') && steps.need.outputs.citimes == 'true'
         run: bash tests/ci-times/run.sh sh
       - name: ci-times - the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr (Git Bash)
-        if: matrix.shard == 'windows-10' && steps.need.outputs.citimes == 'true'
+        if: matrix.shard == 'windows-13' && steps.need.outputs.citimes == 'true'
         run: bash tests/ci-times/run.sh sh
   shard-macos:
     strategy:
@@ -543,7 +543,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [windows-1, windows-2, windows-3, windows-4, windows-5, windows-6, windows-7, windows-8, windows-9, windows-10]
+        shard: [windows-1, windows-2, windows-3, windows-4, windows-5, windows-6, windows-7, windows-8, windows-9, windows-10, windows-11, windows-12, windows-13]
     runs-on: windows-latest
     defaults:
       run:
