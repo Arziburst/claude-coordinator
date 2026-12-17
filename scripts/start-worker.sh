@@ -88,7 +88,7 @@
 # written into the folder (the coordinator's skill writes BRIEF.md and NOTES.md). After the launch: the attach
 # command (`claude attach "assistant: <name>"`, and `claude attach <id>` when the launch printed the id).
 # The round and money gate (#381): for a worker or a lead, from the run log (--runs, else <state>/RUNS.tsv) through `scripts/runs task`:
-# rounds = the id's worker rows + this start; round 3 or later, or the task's rows summing to at least twice budget.cost,
+# rounds = the id's worker rounds (its worker rows' distinct starts: a later round's row adds none, #806) + this start; round 3 or later, or the task's rows summing to at least twice budget.cost,
 # is refused (`refused: round <n>, task <id>, spent <sum> against estimate <cost>, API list price`, exit 1, before
 # anything is created) unless --owner-ok <the owner's words>, printed. No contract (#616): the id is the name's
 # (`#<id> <role>:`, a worker or a lead; letters, digits, _ and -, matched whole: 426 is not 426-2); with worker rows it is gated by the round count alone, the line saying the cost rule
