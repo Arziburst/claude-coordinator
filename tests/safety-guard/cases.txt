@@ -933,3 +933,23 @@ allow	work	{ cd .claude/worktrees/15-reg; }; git clean -fdx
 # PowerShell runs ( ... ) and $( ... ) in the same shell: a cd there does move it
 allow	ps:work	(cd .claude/worktrees/15-reg); git clean -fdx
 allow	ps:work	$x = $(cd .claude/worktrees/15-reg; git rev-parse HEAD); git reset --hard
+# a case pattern's | is no pipeline and its ) closes no group (#786): a cd in a branch moves the folder of the commands after it
+block	work/.claude/worktrees/15-reg	case $x in a|b) cd @PROJECT@ && git clean -fdx ;; esac
+block	work/.claude/worktrees/15-reg	case $x in a|b) cd @PROJECT@; git clean -fdx ;; esac
+block	work/.claude/worktrees/15-reg	case $x in a|b) cd @PROJECT@ ;; esac; git clean -fdx
+block	work/.claude/worktrees/15-reg	case $x in a|b) cd @PROJECT@ ;; esac\ngit reset --hard
+block	work/.claude/worktrees/15-reg	case $x in a|b) cd @PROJECT@ ;; esac && git clean -fdx
+block	work/.claude/worktrees/15-reg	if true; then case $x in a|b) cd @PROJECT@ && git clean -fdx ;; esac; fi
+block	work/.claude/worktrees/15-reg	{ case $x in a|b) cd @PROJECT@ && git clean -fdx ;; esac; }
+block	work/.claude/worktrees/15-reg	case $x in\n  a|b)\n    cd @PROJECT@\n    git clean -fdx\n    ;;\nesac
+block	work/.claude/worktrees/15-reg	case $x in a) echo hi ;; c|d) cd @PROJECT@ && git clean -fdx ;; esac
+block	work	cd .claude/worktrees/15-reg; (cd @PROJECT@; case $x in a) git clean -fdx;; esac)
+allow	work	case $x in a|b) echo hi;; esac; git status
+# a here-string (<<<) has no body (#786): the next line is a command of its own
+block	work	cat <<< "$x"\ngit push origin main
+block	work	cat <<<"$x"\ngit push origin main
+block	work	cat <<< $x\ngit push origin main
+block	work	grep -q a <<< "$x" && echo y\ngit push origin main
+block	work	wc -l <<< "$(git status --short)"\ngit reset --hard
+allow	work	cat <<< "$x"
+allow	work	cat <<< "$x"\ngit status
