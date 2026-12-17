@@ -55,7 +55,8 @@ coordinator moving to another machine is no partner ([HANDOFF.md](HANDOFF.md)).
   release or pre-merge check, a `LOG.md` debt) gets no line:
   - `handed`: before the hand-over message (the second way: base sha `-`);
   - `started`: on the partner's start answer; the second way `started (<the contract's commit>)`, the base sha
-    filled from that message;
+    filled from that message, and a later round whose start message names a new contract commit moves it to
+    `started (<the round's contract commit>)`;
   - `returned (<why>)`: the second way, the partner gives the task back before any worker;
   - `ready (PR <n>)`: on the partner's report at the PR; back to `started` when a review finding sends it into
     another round;
@@ -80,16 +81,17 @@ coordinator moving to another machine is no partner ([HANDOFF.md](HANDOFF.md)).
   before any worker. Its journal line goes into its `partners/<label>/` notes.
 - **The second way: one message at the worker's start** gives the contract path, the commit on the partner's branch
   that holds that contract, and the base sha. It is the "answer that you started": the "No answer" rule applies to
-  it. The report at the PR is the same as in the first way.
-- **The second way: before landing**, the main copies the contract from that named commit
+  it. A later round that changes the contract starts with the same message, naming the round's new commit. The
+  report at the PR is the same as in the first way.
+- **The second way: before landing**, the main copies the contract from the last commit a start message named
   (`git show <commit>:partners/<label>/contracts/<task>.md`) into `briefs/<branch, / as ->-contract.md`, as from
-  `state` in the first way. A later edit of the file is the partner's message, not the contract.
+  `state` in the first way. An edit of the file that no start message named is the partner's message, not the contract.
 - **A partner's first step after any pause** (a restart, a compaction, a time offline): fetch and merge
   `state`, then read its lines of the assignment record — not its messages. A line may lag one step behind the
   partner's last message, never run ahead: its notes, branch and running sessions decide where the task stands;
   it starts nothing its notes show started and tells the main of a lagging line in one message. Two traps of
   `git merge origin/state`:
-  - An untracked file `state` adds blocks the merge: compare (`git show origin/state:<path> | cmp -s - <path>`);
+  - An untracked file `state` adds blocks the merge: compare in the checkout form (`git cat-file --filters origin/state:<path> | cmp -s - <path>`; `git show` prints LF, a Windows file holds CRLF);
     identical, remove it by its literal path; different, move it into `partners/<label>/` first; then merge.
   - `state` renames a folder the partner also has: git's directory-rename detection places the partner's files
     there, so the partner moves its own folder first, then merges.
