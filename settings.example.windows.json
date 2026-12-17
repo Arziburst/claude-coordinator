@@ -15,7 +15,7 @@
   },
   "enableArtifact": false,
   "syncClaudeAiSkills": false,
-  "skillOverrides": { "coord-after-compaction": "off", "coord-assistant": "off", "coord-core-finding": "off", "coord-handoff": "off", "coord-mistake": "off", "coord-red-check": "off", "coord-research": "off", "coord-reset": "off", "coord-retro": "off", "coord-selftest": "off", "coord-settings": "off", "coord-sources": "off", "coord-spend-report": "off", "coord-update-core": "off", "coord-what-is-your-task": "off" },
+  "skillOverrides": { "coord-after-compaction": "off", "coord-assistant": "off", "coord-core-finding": "off", "coord-handoff": "off", "coord-mistake": "off", "coord-red-check": "off", "coord-research": "off", "coord-reset": "off", "coord-retro": "off", "coord-selftest": "off", "coord-settings": "off", "coord-sources": "off", "coord-spend-report": "off", "coord-update-core": "off" },
   "permissions": {
     "deny": [
       "Bash(git push origin main)",

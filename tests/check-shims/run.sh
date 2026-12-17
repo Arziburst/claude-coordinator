@@ -175,14 +175,10 @@ same "cc-formats -IfChanged (the version is recorded)" 0 cc-formats -IfChanged -
 same "cc-formats -Payload" 0 cc-formats -Payload "$F/hook.json" -- --payload "$F/hook.json"
 same "cc-formats -Transcript" 0 cc-formats -Transcript "$F/transcript.jsonl" -- --transcript "$F/transcript.jsonl"
 export PATH="$path0"; unset CLAUDE_CONFIG_DIR STUB_DIR
-# --- #764 batch 3. retro: the run log and each --check-* first, whatever the caller's order; -week: colon form, -NOINSIGHTS
-RT="$core/tests/retro"; rr="$RT/coordinator/RUNS.tsv"; P=C:/work/acme-shop; export CLAUDE_CONFIG_DIR="$RT/claude"
-same "retro out of order: -week: <RUNS.tsv> -Project" 0 retro -week: 2026-10-07 "$rr" -Project $P -- "$rr" --week 2026-10-07 --project $P
-same "retro -NOINSIGHTS" 0 retro "$rr" -Week 2026-10-07 -Project $P -NOINSIGHTS -- "$rr" --week 2026-10-07 --project $P --no-insights
-same "retro out of order: -Project -CheckProposal" 0 retro -Project $P -CheckProposal "$RT/proposal.md" -- --check-proposal "$RT/proposal.md" --project $P
-same "retro out of order: -Project -CheckPublic, a failing body" 1 retro -Project $P -CheckPublic "$RT/proposal.md" -- --check-public "$RT/proposal.md" --project $P
+# --- #764 batch 3. retro: the run log and each --check-* first, whatever the caller's order; -id: colon form, -NOINSIGHTS
+RT="$core/tests/retro"; rr="$RT/core-report/coordinator/RUNS.tsv"; ff="$RT/core-report/FEATURES.md"; P=C:/work/acme-shop; export CLAUDE_CONFIG_DIR="$RT/claude"
+same "retro out of order: -id: <RUNS.tsv> -CoreReport -NOINSIGHTS" 0 retro -id: 3f9a0c1b7e42 "$rr" -CoreReport -Features "$ff" -NOINSIGHTS -- "$rr" --core-report --id 3f9a0c1b7e42 --features "$ff" --no-insights
 # the project folder "weekly" is a word of the filled body: a dropped -Project would pass it
-ff="$RT/core-report/FEATURES.md"
 same "retro out of order: -Project -CheckCoreReport" 1 retro -Project C:/work/weekly -Features "$ff" -CheckCoreReport "$RT/core-report-filled.md" \
   -- --check-core-report "$RT/core-report-filled.md" --features "$ff" --project C:/work/weekly
 # session-insights: a session (-Session, -Detail) and an unknown one
@@ -205,8 +201,8 @@ for x in retro session-insights report-issue; do cp "$S/$x.ps1" "$tmp/echo/"; cp
 argv() { local name="$1" want got; want="$(printf '%s\n' "$2" | LC_ALL=C sort)"; shift 2; n=$((n + 1))
   got="$(cd "$tmp" && "$psbin" -NoProfile -ExecutionPolicy Bypass -File "$T/echo/$name.ps1" "$@" < /dev/null 2>&1 | cr)"
   [ "$got" = "$want" ] || bad "$name.ps1 parameters: the .sh got '$(printf '%s' "$got" | head -c 500 | tr '\n' '|')', expected '$(printf '%s' "$want" | tr '\n' '|')'"; }
-argv retro "$(printf '%s\n' r.tsv '--week 2026-10-07' '--project p q' '--journal j.md' '--escapes e.tsv' --no-insights --public '--id 3f9a0c1b7e42' --core-report '--since 2026-10-01' '--features f.md')" \
-  r.tsv -Week 2026-10-07 -Project "p q" -Journal j.md -Escapes e.tsv -NoInsights -Public -Id 3f9a0c1b7e42 -CoreReport -Since 2026-10-01 -Features f.md
+argv retro "$(printf '%s\n' r.tsv '--project p q' '--journal j.md' '--escapes e.tsv' --no-insights '--id 3f9a0c1b7e42' --core-report '--since 2026-10-01' '--features f.md')" \
+  r.tsv -Project "p q" -Journal j.md -Escapes e.tsv -NoInsights -Id 3f9a0c1b7e42 -CoreReport -Since 2026-10-01 -Features f.md
 argv retro --new-id -NewId
 argv session-insights "$(printf '%s\n' '--since 2026-10-05T00:00:00Z' '--until 2026-10-12T00:00:00Z' --skip-tests '--project p q' '--window 200000' --detail)" \
   -Since 2026-10-05T00:00:00Z -Until 2026-10-12T00:00:00Z -SkipTests -Project "p q" -Window 200000 -Detail

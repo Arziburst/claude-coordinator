@@ -25,17 +25,14 @@ never from memory:
   6. who merges, the review gates (verifier, the owner, humans), the critic (every contract but trivial / all /
      off — CORE §4), production and MCP writes; the flake
      quarantine (on, confirmed / on, without asking / off — CORE §4 *A red check*; changed only here);
-  7. routing — `coordinator/ROUTING.md` in one line per kind that differs from CORE §7's table,
-     the pins, the usage caps;
+  7. models — the pins (CORE §7), the usage caps;
   8. the state repository — remote (or local only), branch (`state`, CORE §12b), private yes / no
      (`gh repo view --json visibility`); the partners — none, or one line each ([PARTNER.md](PARTNER.md));
   9. the core — the claude-coordinator commit in `coordinator/core/`, and whether upstream is newer
      (one `git ls-remote`, CORE §2); the coordinator name, and whether this session carries it
      (`ListAgents` shows it);
   10. core reports (automatically / show first / by hand) and the open rows of
-      `coordinator/CORE-FINDINGS.md`; the self-improvement summaries (send / show me first / only me),
-      the anonymous id and the last retro ([RETRO.md](RETRO.md)), the worktree roots, and the kinds map
-      of `coordinator/ROUTING.md` (`## Kinds`) in one line;
+      `coordinator/CORE-FINDINGS.md`; the anonymous id and the last core report ([RETRO.md](RETRO.md) §8), and the worktree roots;
   11. one-time steps — from `coordinator/CHECKLIST.md`: done *n* · not done *n* (their ids) ·
       declined *n* ([ONE-TIME.md](../ONE-TIME.md));
   12. important components — the core's default list and the project's row *Important components*, added to
@@ -60,7 +57,7 @@ with a **quiz**, every time, before anything changes:
    the question names the setting and its **current value**; 2–4 options — the coordinator's
    recommendation first, marked "(Recommended)", the value the owner asked for (if it is not the
    recommendation), and "keep <current>" — each with a one-line description of **its effect** on the
-   project's work: which gates move, who merges, how many workers run, which routing levels shift,
+   project's work: which gates move, who merges, how many workers run, which models shift,
    what starts or stops (the tick). The owner can always answer in their own words.
 2. **On the answers:** edit each changed row in the Settings block (Source `owner, <date>`, Since
    `<date>`), commit in `coordinator/`, one line in `LOG.md` per row; an unclear answer goes back on the

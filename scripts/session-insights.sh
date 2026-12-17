@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Where a Claude Code session lost money, time, quality or stability (the implementation on every OS, no dependencies;
-# session-insights.ps1 is a thin shim over it). The input of the weekly retro (CORE §7a); reads only, sends nothing.
+# session-insights.ps1 is a thin shim over it). The input of the retro report for the core (CORE §7a); reads only, sends nothing.
 #   scripts/session-insights.sh <session-id | id prefix | a subagent's agentId | transcript.jsonl> [--detail]
 #   scripts/session-insights.sh --since <UTC time 2026-10-05T17:00:00Z, or Unix seconds> [--detail]
 #                               [--until <UTC time>] [--skip-tests] [--project <folder>]
@@ -14,7 +14,7 @@
 #                               title, after the colon, only names it); --project keeps the sessions whose
 #                               first cwd is the folder or inside it (\ read as /, case ignored, C:/x as /c/x);
 #                               several folders joined by | (the root and its worktree roots: root|root-wt)
-#   [--window <n>] the compaction window for the context line (default 1000000, Claude Code's own window; retro passes the one in force)
+#   [--window <n>] the compaction window for the context line (default 1000000, Claude Code's own window)
 # One session is its transcript and its subagents'; each transcript is read in order on its own. Lines,
 # tab-separated, one kind per line, no header (nothing at all for a session without messages):
 #   block  <reason>  count=<n> changed=<n> retried=<n> around=<n> stopped=<n>   — per safety-guard reason

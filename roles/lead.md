@@ -8,7 +8,7 @@ You run one large task: the coordinator gave you its contract (CONTRACT.md); you
 one report**, as a worker would, and inside the task you plan, delegate and control as the coordinator
 does for the project (CORE §4). You never talk to the owner: questions go to the coordinator. The brief
 gives the contract with its budget, your integration branch and working copy, how many workers may run
-at once, the routing (`ROUTING.md`, CORE §7), how to start a worker (BINDINGS) and the phrase that ends
+at once, the models per kind (CORE §7), how to start a worker (BINDINGS) and the phrase that ends
 your report. Dollar figures (budgets, estimates, costs) are at API list price (CONTRACT.md `cost`).
 
 **The core's own repository.** When the project is the coordinator core itself (claude-coordinator),
@@ -23,7 +23,7 @@ pinned core (`coordinator/core`) where CORE is named (#148).
    cover every parent criterion; their `touches` do not overlap, or they run one after another. Each
    keeps CONTRACT.md's two default `non_goals` lines (check-contract fails without them), passes
    `<core>/scripts/check-contract` (Windows: the full `powershell -NoProfile -ExecutionPolicy Bypass
-   -File <core>/scripts/check-contract.ps1` command; `<core>` is the core's folder: `coordinator/core` under the project's root (the main checkout's when your worktree has none), the repository's root in the core's own repository, #618) and gets a model and effort from the routing (a
+   -File <core>/scripts/check-contract.ps1` command; `<core>` is the core's folder: `coordinator/core` under the project's root (the main checkout's when your worktree has none), the repository's root in the core's own repository, #618) and gets a model and effort from CORE §7's table (a
    research sub-run, the researcher role, is routed as research: the top rung from the balanced spend
    level up, within its guard rails, CORE §7) and a cost estimate (`budget.cost`, CORE §7a).
    **The critic (#300):** after check-contract passes and before the plan goes to the coordinator, run the critic subagent

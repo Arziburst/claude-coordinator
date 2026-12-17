@@ -1,20 +1,20 @@
-# retro.ps1 - a thin shim over retro.sh beside it (#705): the weekly retro (procedures/RETRO.md); its rules, usage, output
+# retro.ps1 - a thin shim over retro.sh beside it (#705): the retro report for the core (procedures/RETRO.md section 8); its rules, usage, output
 # and exit codes live in retro.sh; read its header. This runs it in Git Bash (Windows; bash on PATH under pwsh on macOS /
 # Linux) in the caller's current folder. -RunLog (or the first argument) is the run log; every other parameter becomes
 # retro.sh's option of that name (-NoInsights -> --no-insights, -CheckCoreReport -> --check-core-report, -NewId -> --new-id
-# ...) in retro.sh's order, whatever the caller's: --new-id, --check-core-report <f>, --check-public / --check-proposal <f>
+# ...) in retro.sh's order, whatever the caller's: --new-id, --check-core-report <f>
 # or the run log first, then the rest. retro.sh runs session-insights.sh itself.
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/retro.ps1 <RUNS.tsv> [-Week <d>] [-Project <dir>] ...   (or pwsh -File)
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/retro.ps1 <RUNS.tsv> -CoreReport -Id <id> [-Project <dir>] ...   (or pwsh -File)
 # Its stdout comes back as UTF-8 text lines, its stderr as lines on stderr, its exit code as this script's; its stdin is
 # empty; the console encoding is restored. No bash found (WSL's bash.exe is never taken): one line and exit 2.
-param([string]$RunLog, [string]$Week, [string]$Project, [string]$Journal, [string]$Escapes, [switch]$NoInsights,
-  [switch]$Public, [string]$Id, [string]$CheckPublic, [string]$CheckProposal, [switch]$NewId,
+param([string]$RunLog, [string]$Project, [string]$Journal, [string]$Escapes, [switch]$NoInsights,
+  [string]$Id, [switch]$NewId,
   [switch]$CoreReport, [string]$Since, [string]$Features, [string]$CheckCoreReport)
 $name = 'retro'
 # retro.sh's own option per parameter, in its order ('' the run log, given as it is)
-$map = [ordered]@{ NewId = '--new-id'; CheckCoreReport = '--check-core-report'; CheckPublic = '--check-public'; CheckProposal = '--check-proposal'
-  RunLog = ''; Week = '--week'; Project = '--project'; Journal = '--journal'; Escapes = '--escapes'; NoInsights = '--no-insights'
-  Public = '--public'; Id = '--id'; CoreReport = '--core-report'; Since = '--since'; Features = '--features' }
+$map = [ordered]@{ NewId = '--new-id'; CheckCoreReport = '--check-core-report'
+  RunLog = ''; Project = '--project'; Journal = '--journal'; Escapes = '--escapes'; NoInsights = '--no-insights'
+  Id = '--id'; CoreReport = '--core-report'; Since = '--since'; Features = '--features' }
 $a = @(foreach ($k in @($map.Keys)) { if (-not $PSBoundParameters.ContainsKey($k)) { continue }; $v = $PSBoundParameters[$k]; $o = $map[$k]
   if ($v -is [Management.Automation.SwitchParameter]) { if ($v) { $o } } elseif ($o) { $o; "$v" } else { "$v" } })
 # Git Bash: Claude Code's own setting, else the one beside git, else bash on PATH (as safety-guard.ps1 finds it)

@@ -26,7 +26,6 @@ with the client.
 | `LOG.md` | the coordinator's journal |
 | `RUNS.tsv` | the run log: model, cost, tokens, result, and start, wall and active minutes per run, and one task row per finished task with its time to ready and owner wait (CORE §7) |
 | `prices.txt` | the ladder's list prices per model, read by `core/scripts/run-stats --limits` (CORE §7a) |
-| `ROUTING.md` | the model and effort per kind of task, adjusted automatically from the run log (CORE §7) |
 | `ESCAPES.tsv` | bugs found after their change was merged: date, bug, the task that introduced it (or unknown), who found it (CORE §12) |
 | `CORE-FINDINGS.md` | the core's own failures found here, sent to claude-coordinator and proven fixed after an update (core/procedures/CORE-FINDINGS.md) |
 | `CHECKLIST.md` | the one-time settings and checks that ran here, per project and per machine (`core/ONE-TIME.md`) |

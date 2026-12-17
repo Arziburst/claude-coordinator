@@ -99,7 +99,7 @@ error's key words>`) only for a finding no script produced.
 
 Before filing, in this order — every check runs through **one script**, `<core>/scripts/report-issue.sh
 file` (Windows: `report-issue.ps1 file`, the same lines and exit codes), the one path for every channel
-that files to claude-coordinator (this section, a self-test FAIL from the core, the retro's proposals,
+that files to claude-coordinator (this section, a self-test FAIL from the core,
 the Claude Code format check below; #338): `report-issue.sh file --repo Arziburst/claude-coordinator
 --title "[core-report] <Title>" --body-file <report> --signature "<signature>" --keywords "<3-6 key words
 of the problem>"` (`--dry-run` first prints what it would do and changes nothing; every gh call it makes
