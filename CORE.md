@@ -322,7 +322,7 @@ The continuous work:
    start-worker steps without the launch; a tester session: start-worker itself), run the tester there; it pushes its red tests, and they and
    their commands go into the worker's brief, to be made green unchanged. The tester's brief names its own
    limit (else a quarter of the task's cost and time): past its time share, from `date` at its start, the tester
-   stops and reports what it has; past its cost share the coordinator (or the lead), who reads the spend, stops it. The contract's `tests_first`
+   stops and reports what it has; past its cost share, the coordinator (or the lead) stops a tester session. The contract's `tests_first`
    records the decision every time: `yes`, or `no` with its reason (no `oracle` criterion needs a new
    test, and the change is not §5); check-contract refuses a contract without it (#212). Under a lead
    the lead runs the tester for each sub-contract whose `tests_first` is `yes` (roles/lead.md step 3).

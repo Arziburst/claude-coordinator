@@ -54,10 +54,10 @@ pinned core (`coordinator/core`) where CORE is named (#148).
 3. **Delegate.** Your own task gets no task-level tester (its `tests_first: no - the lead runs the tester
    per sub-contract`; start-worker refuses a lead with `tests_first: yes`, `--tester-commit` or `--tester-tests`,
    #289). Tests first where the sub-contract's `tests_first` is `yes` (the tester subagent, its brief naming its
-   limit; past its cost share you stop it, CORE §4 step 3): it returns its
+   limit, CORE §4 step 3): it returns its
    tests, you keep a copy in your notes folder for the sub-contract's verifier (roles/verifier.md step 2, #237), you
    pass them in the sub-worker's brief and the sub-worker commits them on its own branch
-   (your subagents cannot commit in a sub-worker's worktree) — on the sub-branch that
+   (your subagents work in your worktree and cannot commit in a sub-worker's) — on the sub-branch that
    needs them, never on your integration branch, so the other sub-branches keep building. Its
    start-worker call names them: `--tester-tests <the copy in your notes folder>` (or `--tester-commit <sha>` where a
    tester committed), else start-worker refuses a `tests_first: yes` worker; a later sub-round that
