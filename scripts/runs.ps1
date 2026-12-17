@@ -1,7 +1,8 @@
 # runs.ps1 - a thin shim over runs.sh beside it (#705): a run's row in the run log, the finished runs that have none and a
 # task's worker rows; their rules, usage, output and exit codes live in runs.sh; read its header. This runs it in Git Bash
 # (Windows; bash on PATH under pwsh on macOS / Linux) in the caller's current folder: the command (add, check, task) first,
-# then every parameter as its option (-Log -> --log, -EstimateTime -> --estimate-time, -In -> --in, -Findings -> --findings ...).
+# then every parameter as its option (-Log -> --log, -EstimateTime -> --estimate-time, -In -> --in, -Findings -> --findings ...;
+# the switch -LaterRound -> --later-round, no value).
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/runs.ps1 add|check|task -Log <RUNS.tsv> ...   (or pwsh -File)
 # A value `-` goes as -Estimate:- -EstimateTime:- (Windows PowerShell 5.1 -File refuses a bare `-` value).
 # Its stdout comes back as UTF-8 text lines, its stderr as lines on stderr ([Console]::Error), its exit code as this
@@ -9,11 +10,11 @@
 # No bash found (WSL's System32 bash.exe and its WindowsApps alias are never taken): one line and exit 2.
 param([Parameter(Position = 0)][string]$Command, [string]$Log, [string]$Session, [string]$Task, [string]$Role,
   [string]$Kind, [string]$Model, [string]$Effort, [string]$Estimate, [string]$EstimateTime, [string]$Result,
-  [string]$Date, [string]$In, [string]$Tokens, [string]$Root, [string]$Self, [string]$Since, [string]$Agent, [string]$Findings)
+  [string]$Date, [string]$In, [string]$Tokens, [string]$Root, [string]$Self, [string]$Since, [string]$Agent, [string]$Findings, [switch]$LaterRound)
 $name = 'runs'
-$a = @(foreach ($k in 'Command Log Session Task Role Kind Model Effort Estimate EstimateTime Result Date In Tokens Root Self Since Agent Findings' -split ' ') {
+$a = @(foreach ($k in 'Command Log Session Task Role Kind Model Effort Estimate EstimateTime Result Date In Tokens Root Self Since Agent Findings LaterRound' -split ' ') {
   if (-not $PSBoundParameters.ContainsKey($k)) { continue }; $v = "$($PSBoundParameters[$k])"; $o = '--' + ($k -creplace '(?<=[a-z])(?=[A-Z])', '-').ToLowerInvariant()
-  if ($k -eq 'Command') { $v } else { $o; $v } })
+  if ($k -eq 'Command') { $v } elseif ($k -eq 'LaterRound') { if ($LaterRound) { $o } } else { $o; $v } })
 # Git Bash: Claude Code's own setting, else the one beside git, else bash on PATH (as safety-guard.ps1 finds it)
 $cand = @(); if ($env:CLAUDE_CODE_GIT_BASH_PATH) { $cand += $env:CLAUDE_CODE_GIT_BASH_PATH }
 if ($env:OS -eq 'Windows_NT') { foreach ($g in @(Get-Command git -CommandType Application -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })) {

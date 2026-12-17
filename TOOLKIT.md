@@ -256,7 +256,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   `tests_first: no - the lead runs the tester per sub-contract`, roles/lead.md step 3, #289). `tests_first` comes from check-contract itself (`--field tests_first`, *Checks*):
   its contract block (the front matter, or a top-level `contract:`), never from the rest of the file. **The round
   and money gate (#381):** for a worker or a lead, from `<repo>/coordinator/RUNS.tsv` (or `--runs <log>` / `-Runs`, as check-contract takes it, which the earlier sessions' cleanup reads too, #525) through `scripts/runs task`:
-  rounds = the id's worker rows plus this start; round 3 or later, or the task's rows summing to at least twice
+  rounds = the id's worker rounds (its worker rows' distinct starts: a `--later-round` row adds none, #806) plus this start; round 3 or later, or the task's rows summing to at least twice
   `budget.cost`, is refused with the numbers (`refused: round <n>, task <id>, spent <sum> against estimate <cost>, API
   list price`) unless `--owner-ok <the owner's words>` / `-OwnerOk`, printed; with no contract (#616) the id is the name's
   (`#<id> <role>:`; letters, digits, `_`, `-`; matched whole) and, when it has worker rows, the round count alone gates it, the line saying the cost rule could not
@@ -1164,7 +1164,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   `task`, the duplicate refusal and run-stats read that same map, the header never rewritten, #497), its tokens,
   cost, start, wall and active read from `session-tokens <id>`, and prints it. The result is one of `approved` `done` `pass` `rework <n>`
   `escalated` `failed` `dropped` (stopped without a result) `ready`; any other word is refused (exit 2), as
-  is a missing transcript (exit 1) and a second row of the same session start and role (exit 1; an
+  is a missing transcript (exit 1) and a second row of the same session start and role (exit 1; a later round of a resumed session takes `--later-round` / `-LaterRound`, #806: its cost, tokens and active the session's less the earlier rows' of that start and role, its wall the session's; an
   assistant's rows share their start and are allowed, their cost the session's since that assistant's
   previous row; so are a coordinator's. Both rest on the session's `priced` total at `prices.txt` next to the log, not on the `cost` line, which reads low when a process ended without a stop; the next row so makes up what earlier rows missed; no `prices.txt`, or a model not in it: the `cost` line as before, and a line `runs:` says why, #624). **The coordinator's own row, one per day (#389):** `add --log
   coordinator/RUNS.tsv --session <its id> --task - --role coordinator --kind coordinator --model <m> --effort <e>
@@ -1172,8 +1172,8 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   retro reads the coordinator's own line. The file keeps its BOM and line ends. A subagent's row: `add --log … --in <parent>
   --tokens <n> --task …` (`-In <parent> -Tokens <n>`), cost `in <parent>`, the time columns empty. Task rows
   stay `run-stats --task … --append`. **One task's numbers (#381):** `scripts/runs.sh task --log
-  coordinator/RUNS.tsv --task <id>` (`… runs.ps1 task -Log … -Task <id>`), read-only, prints `<worker rows>
-  <spent>`: the worker rows of exactly that id, and the cost cells' leading numbers of the task's rows (before the
+  coordinator/RUNS.tsv --task <id>` (`… runs.ps1 task -Log … -Task <id>`), read-only, prints `<worker rounds>
+  <spent>`: the distinct starts of exactly that id's worker rows, and the cost cells' leading numbers of the task's rows (before the
   first dot), two decimals; start-worker's gate reads the log through it. **The finished runs without a row:** `scripts/runs.sh check --log
   coordinator/RUNS.tsv --root <project root> --self "$CLAUDE_CODE_SESSION_ID" [--since <YYYY-MM-DD>]`
   (Windows: `… -File scripts/runs.ps1 check -Log coordinator/RUNS.tsv -Root <project root> -Self

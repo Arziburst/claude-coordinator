@@ -31,6 +31,7 @@
 #     unchanged. A row already there with the same start and role: refused, exit non-zero, file unchanged
 #     — except roles `assistant` and `coordinator` (#389: `--role coordinator`, a row per day): its cost cell = the
 #     session's cost less the earlier rows' of the same start, task and role, four decimals.
+#     add --later-round (#806): that row allowed, its cost, tokens and active the session's less those rows' (floored at 0).
 #   add / check: a log that cannot be written (add) or read (add, check; e.g. a directory in its place, a
 #     file held open without sharing): exit 1 with a line starting `runs:`, no row on stdout, never
 #     ALL LOGGED, the log unchanged.
@@ -463,6 +464,44 @@ fresh "add: a worker's row stays the cost line, a prices file or not"; printf '%
 run add --log "$L" --session $PRS --task 62 --role worker --kind ordinary --model opus --effort high --estimate 3 --estimate-time 30 --result approved; code 0; hasnt '^runs: '
 awk -v a="$(cell "$L" cost)" 'BEGIN { exit !(a + 0 == 2.5) }' && ok || bad "a worker's cost '$(cell "$L" cost)', want the cost line's 2.5"
 rm -f "$tmp/prices.txt"
+
+# #806: --later-round, a row for a later round of a resumed session: the session's cost, tokens and active less the earlier rows'
+# of its start and role (floored at 0), the same start; without the flag the duplicate is refused as before
+LRS=e7f8a9b0-0000-4000-8000-00000000000d; LRF="$CLAUDE_CONFIG_DIR/projects/-proj/$LRS.jsonl"
+# grow <cost> <minute>...: the session gets one message of 1000 tokens at each 2026-10-11T10:<minute>, its cost line <cost>
+grow() { local c="$1" m; shift; for m in "$@"; do printf '{"type":"assistant","sessionId":"%s","message":{"id":"msg_lr%s","model":"claude-opus-5-5","usage":{"input_tokens":1000,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}},"timestamp":"2026-10-11T10:%s:00.000Z"}\n' $LRS "$m" "$m" >> "$LRF"; done
+  printf '{"session_id":"%s","cost":{"total_cost_usd":%s}}\n' $LRS "$c" > "$CLAUDE_CONFIG_DIR/coordinator/sessions/$LRS.json"; }
+LA=(--session $LRS --task 80 --role worker --kind ordinary --model opus --effort high --estimate 3 --estimate-time 30 --date 2026-10-31)
+# lrrow <want "tokens cost start wall active">: the last row's cells
+lrrow() { local g; g="$(for v in tokens cost start wall active; do cell "$L" $v; done | tr '\n' ' ')"; [ "$g" = "$1 " ] && ok || bad "the row: '$g', want '$1'"; }
+fresh "add --later-round: round 2 is the session's numbers less round 1's, round 3 less both; the start the session's (#806)"
+printf '%s\n' "$H" > "$L"; grow 1.5 00 02
+run add --log "$L" "${LA[@]}" --result "rework 1"; code 0; lrrow "2000 1.5000 2026-10-11T10:00:00Z 2 2"
+grow 4 04 05; cp "$L" "$L.before"
+run add --log "$L" "${LA[@]}" --result "rework 2"; code 1; has "^runs: a row for session start 2026-10-11T10:00:00Z and role worker is already in "; same "$L" "$L.before"
+run add --log "$L" "${LA[@]}" --result "rework 2" --later-round; code 0; lrrow "2000 2.5000 2026-10-11T10:00:00Z 5 3"
+printf '%s\n' "$out" | grep -qxF -- "$(lastline "$L")" && ok || bad "the written row is not printed"
+grow 4.25 07; run add --log "$L" "${LA[@]}" --result approved --later-round; code 0; lrrow "1000 0.2500 2026-10-11T10:00:00Z 7 2"
+[ "$(rows "$L")" = 3 ] && ok || bad "rows: $(rows "$L"), want 3"
+run task --log "$L" --task 80; code 0; has '^1 4\.25$'
+printf 'date\ttask\trole\tkind\tmodel\tcost\tstart\nx\t80\tworker\tk\tm\t1\tS1\nx\t80\tworker\tk\tm\t1\tS1\nx\t80\tworker\tk\tm\t1\t\nx\t80\tworker\tk\tm\t1\t\nx\t80\tworker\tk\tm\t1\tS2\n' > "$L.t"
+run task --log "$L.t" --task 80; code 0; has '^4 5\.00$'
+rstats() { bash "$core/scripts/run-stats.sh" "$@" | tr -d '\r'; }
+rstats "$L" | grep -q "^ordinary	opus	1	4.25	" && ok || bad "run-stats does not sum the task's rows: $(rstats "$L")"
+fresh "add --later-round: the earlier rows more than the session now - each cell floored at 0"
+printf '%s\n2026-10-30\t80\tworker\tordinary\topus\thigh\t3\t99999\t9\tdone\t2026-10-11T10:00:00Z\t7\t99\t\t30\n' "$H" > "$L"
+run add --log "$L" "${LA[@]}" --result done --later-round; code 0; lrrow "0 0.0000 2026-10-11T10:00:00Z 7 0"
+fresh "add --later-round refused, the file unchanged: no earlier row (exit 2), another task id's row (exit 2), --in, roles assistant and coordinator"
+printf '%s\n' "$H" > "$L"; cp "$L" "$L.before"
+run add --log "$L" "${LA[@]}" --result done --later-round; code 2; has '^runs: --later-round: '; same "$L" "$L.before"
+printf '%s\n2026-10-30\t80.1\tworker\tordinary\topus\thigh\t3\t1\t1\tdone\t2026-10-11T10:00:00Z\t7\t1\t\t30\n' "$H" > "$L"; cp "$L" "$L.before"
+run add --log "$L" "${LA[@]}" --result done --later-round; code 2; has '^runs: --later-round: .* task 80\.1, not 80$'; same "$L" "$L.before"
+run add --log "$L" --in 80 --tokens 5 --task 80 --role verifier --kind verifier --model opus --effort low --estimate - --estimate-time - --result pass --later-round; code 2; same "$L" "$L.before"
+for r in assistant coordinator; do run add --log "$L" --session $LRS --task 80 --role $r --kind $r --model opus --effort high --estimate - --estimate-time - --result done --later-round; code 2; same "$L" "$L.before"; done
+fresh "add --later-round: a CRLF file with a BOM keeps both; the row ends CRLF"
+printf '\xEF\xBB\xBF%s\r\n2026-10-30\t80\tworker\tordinary\topus\thigh\t3\t1000\t1\tdone\t2026-10-11T10:00:00Z\t7\t1\t\t30\r\n' "$H" > "$L"
+run add --log "$L" "${LA[@]}" --result done --later-round; code 0; lrrow "4000 3.2500 2026-10-11T10:00:00Z 7 6"
+[ "$(grep -c $'\xEF\xBB\xBF' "$L")" = 1 ] && [ "$(tail -c 2 "$L" | od -An -c | tr -d ' ')" = '\r\n' ] && [ "$(tr -cd '\n' < "$L" | wc -c | tr -d ' ')" = "$(crs "$L")" ] && ok || bad "the BOM or a CRLF was lost"
 
 echo "runs ($kind${1:+ $1}): $pass passed, $fail failed"
 [ "$fail" = 0 ]
