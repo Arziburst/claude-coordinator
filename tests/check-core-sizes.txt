@@ -13,5 +13,5 @@ roles/lead.md 2966
 roles/researcher.md 330
 roles/scout.md 199
 roles/tester.md 1202
-roles/verifier.md 2490
-roles/worker.md 1692
+roles/verifier.md 2531
+roles/worker.md 1733

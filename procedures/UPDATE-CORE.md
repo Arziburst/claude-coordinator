@@ -13,8 +13,7 @@ Run only on the owner's command ("update the core", "обнови ядро", any
    The recorded commit already holds it (`git -C <clone> merge-base --is-ancestor <source> <recorded>`) → the report says "nothing to update, the core is ahead of <source>" and nothing is applied. The core is the whole repository except `.git/`, `.github/` and `CLAUDE.md` —
    `tests/` included: the self-test reads it, so a copy without it fails its own checks. `CLAUDE.md`
    never: it tells a session it is the coordinator, and Claude Code loads it into every worker that
-   reads the core's roles (`selftest scripts` fails on it). A local copy that still has `examples/`
-   (removed upstream) drops it with the update.
+   reads the core's roles (`selftest scripts` fails on it).
 3. **Impact report to the owner, before changing anything:**
    - its first lines: `source: stable <commit>` or `source: main <commit>` (`main`: no tag upstream, or the project asks for it); a project with no *Core source* row also gets "now `stable`; the row *Core source* `main` keeps main";
    - per change: what it does and what it changes in this project's work (briefs, review, models, init);
@@ -94,7 +93,15 @@ Run only on the owner's command ("update the core", "обнови ядро", any
 4. **On the owner's yes,** first **pause** every running session of this project (CORE §1.17), so none
    works under the old rules and scripts while they change: record each one's full session id, then
    each finishes its step, commits, pushes, reports and goes idle; one that does not is stopped by its
-   short id (TOOLKIT *Pause and resume*). Then merge the upstream files into the local copy, keeping the agreed local edits,
+   short id (TOOLKIT *Pause and resume*). Then merge the upstream files into the local copy, keeping the agreed local edits.
+   **Files deleted upstream** (#827): every file `git -C <clone> diff --no-renames --name-status --diff-filter=D <old>..<new>`
+   (the recorded commit to the new one) lists (a rename shows its old path; never `.git/`, `.github/`, `CLAUDE.md`) is compared with its upstream version at
+   `<old>` (`git -C <clone> show <old>:<path> | cmp -s - <copy>/<path>`): identical → removed from the copy by its literal
+   path; different (an agreed local edit) → named to the owner and kept until the owner answers. Then the copy is
+   compared with `<new>` both ways: no file different but the agreed local edits, no file extra but the files the
+   project added as agreed local edits (`PROJECT.md` *Core*); any other extra file (an old `examples/` too) is handled
+   the same way against its last upstream version (`git -C <clone> rev-list -1 <new> -- <path>` is the commit that
+   deleted it; compare with `<that commit>^:<path>`). Then
    record the new commit in `PROJECT.md`, commit in `coordinator/`, and re-read the core. If the
    scripts changed, re-run the hook's self-test and `selftest hooks --settings` on the worker safety file and
    the coordinator's own settings files that hold the guard (SELFTEST step 2a). **Windows, the guard to bash** (#620): move the two guard commands of every file step 3 named,
