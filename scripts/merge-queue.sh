@@ -22,6 +22,13 @@
 # (cancelled is RED), `... TIMEOUT ...` (a started run past --timeout) or `... no push run` (none in 5 empty polls, as NO CHECKS: information);
 # `MAIN #<pr>: merge commit not read ...`: still empty after those polls. RED, TIMEOUT, not read or gh failing: the next line `MAIN #<pr>: next step - ...` (CORE §4 *A red check*: classify first, no self-update, no tag moved),
 # exit 4. Nothing is re-run or reverted. A PR based on another branch (stacked, #229): `MAIN #<pr>: skipped ...`. --no-wait-main, --dry-run: one line each, no wait.
+# No runner (#815), only where the default branch's .github/workflows/rerun-no-runner.yml is active (`gh api .../actions/workflows/rerun-no-runner.yml --jq .state`, read once,
+# at the first failure; not a PR's fork): when EVERY failed run (land: of the head; main: of the merge commit) is a check-core run, conclusion failure, whose latest attempt's
+# jobs not success/skipped are only no-runner macOS shards and their gate - the workflow's own marks, nrrun below - below attempt 3 it is pending: land neither re-runs it nor
+# counts it as its re-run, main prints no RED, both wait (--timeout counts), never merging (CORE §1.7); one line per picture, `waiting #<pr>: run <id> lost macOS runners at
+# attempt <n> - the automatic rerun (rerun-no-runner) takes it`. Its attempt not moved after 3 polls and 300 s since the run's updatedAt: `no automatic rerun #<pr>: run <id>
+# still at attempt <n> ...`, then as before (land re-runs once; main RED). At attempt 3 or more: land `FAILED #<pr>: run <id>: no runner at attempt <n>, past the automatic rerun's cap - a rerun
+# is a human's choice`, no re-run; main `... RED (run <id>: <jobs>; no runner at attempt <n>, past the automatic rerun's cap)`. Any other failure, a gh failure: as before.
 # The queue never resolves a conflict and never merges a commit it was not given or did
 # not make itself. --shared: a file the project lets every task append to or regenerate (PROJECT.md
 # *Shared files*); a glob, `*` crosses folders, `**/` zero or more (#529). status: each open PR's merge state, the CONFLICTING ones
@@ -87,7 +94,7 @@ T_CMPFILES="{{range .files}}{{.filename}}$NL{{end}}"
 # a check name can run more than once on one head (a pull_request run and a later workflow_dispatch run):
 # only the newest of each name counts, a run not started yet being the newest (#234)
 T_CHECKS="{{range .}}{{.name}}$TAB{{.startedAt}}$TAB{{.bucket}}$NL{{end}}"
-T_RUNS="{{range .}}{{.url}} {{.headSha}} {{.status}} {{.conclusion}}$NL{{end}}"
+T_RUNS="{{range .}}{{.url}} {{.headSha}} {{.status}} {{.conclusion}} {{.attempt}} {{.updatedAt}} {{.workflowName}}$NL{{end}}" J_RUNS=url,headSha,status,conclusion,attempt,updatedAt,workflowName
 T_LIST="{{range .}}{{.number}}$TAB{{.mergeable}}$TAB{{.mergeStateStatus}}$TAB{{.headRefName}}{{range .files}}$TAB{{.path}}{{end}}$NL{{end}}"
 # q <gh args>: gh's output; a failed gh stops the run (exit 1), called as `x="$(q ...)" || exit 1`
 q() { local out; out="$(gh "$@" 2>&1)" || { printf 'gh %s %s failed%s: %s\n' "$1" "$2" "${here:+ (folder $here)}" "$out" >&2; return 1; }; printf '%s\n' "$out"; }
@@ -141,11 +148,39 @@ leave() { echo "$2 #$1: $3"; left="${left:+$left, }#$1 ($2)"; }
 mark() { if [ -z "$def" ] || [ "$base" = "$def" ]; then last="$pr"; elif [ "$nowait" = 0 ]; then
   echo "MAIN #$pr: skipped - based on $base, not the default branch $def (stacked, #229): main's run is read after the merge into $def"; fi; }
 gfail() { ml="MAIN #$last: $1 failed ($(printf '%s' "$2" | tr '\r\n' '  ' | cut -c1-200)) - main's run not read: gh run list --commit <its merge commit> --event push"; mrc=4; }
+# No runner (#815, the header). nrwf: the automatic rerun is active on the default branch - one gh call per run of this script, at the first failure
+NRWF="" nrkey="" nrpolls=0
+nrwf() { [ -n "$NRWF" ] || { NRWF=absent; [ "$(gh api "repos/{owner}/{repo}/actions/workflows/rerun-no-runner.yml" --jq .state 2>/dev/null | tr -d '\r\n')" = active ] && NRWF=active; }; [ "$NRWF" = active ]; }
+# nrrun <run id> <attempt>: wait | cap | moving (a job of another attempt or not completed) | no. The marks are .github/workflows/rerun-no-runner.yml's, its
+# reference: a job not success/skipped is either a no-runner shard - named `shard-macos (`, cancelled, no steps, an empty runner_name, 840 s or more from started_at
+# to completed_at - or the gate `check (macos-latest)`; any other job, no shard of that kind, an unread or partial job list (total_count): no
+NRJQ='def secs: ((.completed_at // "" | fromdateiso8601? // 0) - (.started_at // "" | fromdateiso8601? // 0)); if (.jobs | type) == "array" and (.jobs | length) > 0 and .total_count == (.jobs | length) then .jobs[] | [.run_attempt, .status, (.conclusion // ""), ((.steps // []) | length), (if (.runner_name // "") == "" then "yes" else "no" end), secs, (.name // "")] | @tsv else "partial" end'
+nrrun() { local x ja js jc jn jr s nm k=0; x="$(gh api "repos/{owner}/{repo}/actions/runs/$1/jobs?per_page=100&filter=latest" --jq "$NRJQ" 2>/dev/null | tr -d '\r')" && [ -n "$x" ] && [ "$x" != partial ] || { echo no; return; }
+  while IFS="$TAB" read -r ja js jc jn jr s nm; do [ "$js" = completed ] && [ "$ja" = "$2" ] || { echo moving; return; }; case "$s" in ''|*[!0-9]*) s=0 ;; esac
+    case "$jc:$nm" in success:*|skipped:*) ;; "cancelled:shard-macos ("*) [ "$jn" = 0 ] && [ "$jr" = yes ] && [ "$s" -ge 840 ] || { echo no; return; }; k=$((k + 1)) ;;
+      *":check (macos-latest)") ;; *) echo no; return ;; esac; done <<< "$x"
+  if [ $k = 0 ]; then echo no; elif [ "$2" -ge 3 ]; then echo cap; else echo wait; fi; }
+# isoage <yyyy-mm-ddThh:mm:ss...>: seconds since then (UTC; no `date -d`, BSD's date lacks it); unreadable: 999999
+isoage() { local re='^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})' y m d e; [[ "$1" =~ $re ]] || { echo 999999; return; }
+  y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]})); [ $m -gt 2 ] || y=$((y - 1)); e=$((y / 400)); y=$((y - e * 400))
+  echo $(( $(date -u +%s) - (e * 146097 + y * 365 + y / 4 - y / 100 + (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1 - 719468) * 86400 - 10#${BASH_REMATCH[4]} * 3600 - 10#${BASH_REMATCH[5]} * 60 - 10#${BASH_REMATCH[6]} )); }
+# nrjudge <T_RUNS lines> <pr>: nr wait | cap | "" (as before), over every failed run (not success, skipped, neutral); nrids, nra (the highest attempt); a line once a picture
+nrjudge() { local u st c a up wf v k="" n=0 cap="" age=999999 e; nr="" nrids="" nra=0
+  while read -r u _ st c a up wf; do [ -n "$u" ] && [ "$st" = completed ] || continue; case "$c" in success|skipped|neutral) continue ;; esac
+    nrwf && [ "$wf" = check-core ] && [ "$c" = failure ] || return 0; case "$a" in ''|*[!0-9]*) return 0 ;; esac
+    u="${u##*/}"; v="$(nrrun "$u" "$a")"; case "$v" in no) return 0 ;; cap) cap=1 ;; moving) k=moving ;; esac
+    n=$((n + 1)) nrids="${nrids:+$nrids, }$u"; [ "$a" -le "$nra" ] || nra=$a; [ "$k" = moving ] || k="$k $u:$a"; e="$(isoage "$up")"; [ "$e" -ge "$age" ] || age=$e
+  done <<< "$1"
+  [ $n -gt 0 ] || return 0; [ -z "$cap" ] || { nr=cap; return 0; }
+  [ "$k" != moving ] || { nrkey="" nr=wait; return 0; }   # a new attempt is starting: pending, the grace starts again
+  [ "$k" = "$nrkey" ] || { nrkey="$k" nrpolls=0; echo "waiting #$2: run $nrids lost macOS runners at attempt $nra - the automatic rerun (rerun-no-runner) takes it"; }
+  nrpolls=$((nrpolls + 1)); if [ $nrpolls -le 3 ] || [ "$age" -lt 300 ]; then nr=wait
+  elif [ $nrpolls = 4 ]; then echo "no automatic rerun #$2: run $nrids still at attempt $nra after 3 polls, $age s since it ended - as without it"; fi; }
 # wait_main <pr>: ml, the MAIN line of main's push runs on <pr>'s merge commit; mrc 4 on RED, TIMEOUT, not read or gh failing
 wait_main() { local sha="" x r m j c u red="" empty=0 t0=""
   while :; do
     if [ -z "$sha" ]; then x="$(gh pr view "$1" --json mergeCommit --template '{{if .mergeCommit}}{{.mergeCommit.oid}}{{end}}' 2>&1)" || { gfail "gh pr view $1" "$x"; return; }; sha="$(printf '%s' "$x" | tr -d '\r\n ')"; fi
-    r=""; if [ -n "$sha" ]; then x="$(gh run list --commit "$sha" --event push --limit 50 --json url,headSha,status,conclusion --template "$T_RUNS" 2>&1)" || { gfail "gh run list" "$x"; return; }
+    r=""; if [ -n "$sha" ]; then x="$(gh run list --commit "$sha" --event push --limit 50 --json "$J_RUNS" --template "$T_RUNS" 2>&1)" || { gfail "gh run list" "$x"; return; }
       r="$(printf '%s\n' "$x" | tr -d '\r' | awk -v s="$sha" '$2 == s')"; fi
     m="MAIN #$1: ${sha:0:7}"
     if [ -z "$r" ]; then empty=$((empty + 1)); [ $empty -lt 5 ] || { if [ -n "$sha" ]; then ml="$m no push run"; else mrc=4
@@ -153,12 +188,14 @@ wait_main() { local sha="" x r m j c u red="" empty=0 t0=""
     elif printf '%s\n' "$r" | awk '$3 != "completed" { f = 1 } END { exit !f }'; then t0="${t0:-$(date +%s)}"
       [ $(( $(date +%s) - t0 )) -lt $((timeout * 60)) ] || { mrc=4
         ml="$m TIMEOUT - run $(printf '%s\n' "$r" | awk '$3 != "completed" { n = split($1, p, "/"); printf "%s%s", s, p[n]; s = ", " }') not over after $timeout min"; return; }
+    elif nrjudge "$r" "$1"; [ "$nr" = wait ]; then t0="${t0:-$(date +%s)}"   # no runner (#815): pending, never RED; t0 set once
+      [ $(( $(date +%s) - t0 )) -lt $((timeout * 60)) ] || { mrc=4; ml="$m TIMEOUT - run $nrids lost macOS runners, the automatic rerun not over after $timeout min"; return; }
     else
-      while read -r u _ _ c; do case "$c" in success|skipped|neutral) continue ;; esac; u="${u##*/}"
+      while read -r u _ _ c _; do case "$c" in success|skipped|neutral) continue ;; esac; u="${u##*/}"
         x="$(gh run view "$u" --json jobs --template "{{range .jobs}}{{.conclusion}}$TAB{{.name}}$NL{{end}}" 2>&1)" || { gfail "gh run view $u" "$x"; return; }
         j="$(printf '%s\n' "$x" | tr -d '\r' | awk -F"$TAB" 'NF >= 2 && $1 !~ /^(success|skipped|neutral)$/ { printf "%s%s", s, $2; s = ", " }')"
         red="${red:+$red; }run $u: ${j:-$c}"
-      done <<< "$r"
+      done <<< "$r"; [ "$nr" != cap ] || red="$red; no runner at attempt $nra, past the automatic rerun's cap"
       if [ -n "$red" ]; then ml="$m RED ($red)"; mrc=4; else ml="$m green ($(printf '%s\n' "$r" | grep -c .) runs)"; fi; return
     fi
     sleep "$poll"
@@ -192,7 +229,7 @@ for item in "${prs[@]}"; do
     elif [ "$brc" != 0 ]; then leave "$pr" BOUNDS "check-bounds exit $brc: $(printf '%s\n' "$bo" | head -n 1)"; continue; fi
   fi
   files="$(q pr view "$pr" --json files --template "$T_FILES")" || exit 1
-  runs="$(q run list --branch "$branch" --limit 50 --json url,headSha,status,conclusion --template "$T_RUNS")" || exit 1
+  runs="$(q run list --branch "$branch" --limit 50 --json "$J_RUNS" --template "$T_RUNS")" || exit 1
   # runs of this branch on an older head: superseded, they only hold the runners. A run's id is the end of
   # its url: gh's template prints the numeric databaseId as a float (3.88e+10)
   while read -r id sha st _; do
@@ -233,8 +270,12 @@ for item in "${prs[@]}"; do
       empty=$((empty + 1)); [ $empty -ge 5 ] && { result="NO CHECKS|no check ran on ${head:0:7}"; break; }
     elif printf '%s\n' "$b" | grep -qx pending; then seen=1
     elif printf '%s\n' "$b" | grep -qxE 'fail|cancel'; then
-      if [ $retried = 0 ]; then
-        r="$(q run list --commit "$head" --limit 50 --json url,headSha,status,conclusion --template "$T_RUNS")" || exit 1
+      nr=""; if [ "$fork" != true ] && nrwf; then   # no runner (#815, the header): pending never touches b and never reaches green (CORE 1.7)
+        x="$(gh run list --commit "$head" --limit 50 --json "$J_RUNS" --template "$T_RUNS" 2>/dev/null)" && nrjudge "$(printf '%s\n' "$x" | tr -d '\r')" "$pr"; fi
+      if [ "$nr" = wait ]; then :
+      elif [ "$nr" = cap ]; then result="FAILED|run $nrids: no runner at attempt $nra, past the automatic rerun's cap - a rerun is a human's choice; classify it from its log (CORE §4 step 4), never merge over it"; break
+      elif [ $retried = 0 ]; then
+        r="$(q run list --commit "$head" --limit 50 --json "$J_RUNS" --template "$T_RUNS")" || exit 1
         ids="$(printf '%s\n' "$r" | awk '$4 ~ /^(failure|cancelled|timed_out|startup_failure)$/ { n = split($1, p, "/"); print p[n] }')"
         [ -n "$ids" ] || { result="FAILED|a check failed on ${head:0:7} and no run of it can be re-run - classify it from its log (CORE §4 step 4), never merge over it"; break; }
         if [ "$dry" = 1 ]; then for id in $ids; do echo "[dry-run] gh run rerun $id --failed"; done

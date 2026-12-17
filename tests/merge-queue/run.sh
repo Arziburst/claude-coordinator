@@ -46,10 +46,18 @@ command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
 #   push-runs      (#781) the merged sha's push runs, one poll a line (the last repeats): words `<id>=<status>/<conclusion>[@<another sha>]`, `none`: no run;
 #                  no file: one green run. jobs-<id>: `<conclusion>\t<job name>` lines. The merged sha of PR <n>: `ee<n, 5 digits>000...`
 #   null-merge     (#781) that many mergeCommit reads see a null mergeCommit: the template `{{if .mergeCommit}}{{.mergeCommit.oid}}{{end}}` prints an empty line, any other fails as gh does
+#   (#815) a run word may end `:<attempt>[~<workflow name>]` (push-runs, runs-poll-<sha>): the run's line then holds `<attempt> <updatedAt> <name, default check-core>`, updatedAt
+#                  from `updated` (none: now); runs-poll-<sha>: land's `run list --commit` answer, the line of the current `pr checks` poll (the last repeats)
+#   wf             the automatic rerun's state (`active`; none: gh fails as on a 404)      jobs-api-<id>  the jobs api's answer as the .sh's --jq prints it (TSV),
+#                  a leading `A` the run's attempt; jobs-api-<id>.json: JSON, run through jq with the .sh's own --jq (none: gh fails)
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 D="$STUB_D"; a="$*"
+words() { for w in $1; do s="$2" x=""; case "$w" in *@*) s="${w#*@}"; w="${w%@*}" ;; esac; r="${w#*=}"
+  case "$r" in *:*) t="${r#*:}"; r="${r%%:*}"; m=check-core; case "$t" in *~*) m="${t#*~}"; t="${t%%~*}" ;; esac; echo "$t" > "$D/attempt-${w%%=*}"
+    x=" $t $(cat "$D/updated" 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ) $m" ;; esac
+  printf 'https://github.com/o/r/actions/runs/%s %s %s %s%s\n' "${w%%=*}" "$s" "${r%/*}" "${r#*/}" "$x"; done; }
 printf '%s\n' "$a" | tr '\n\t' '  ' >> "$D/log"; echo >> "$D/log"
 case "$1 $2" in
   "pr view")
@@ -89,12 +97,16 @@ case "$1 $2" in
         n=$(cat "$D/push-runs.n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$D/push-runs.n"; l=900=completed/success
         [ ! -f "$D/push-runs" ] || { l="$(sed -n "${n}p" "$D/push-runs")"; [ -n "$l" ] || l="$(tail -n 1 "$D/push-runs")"; }
         [ "$l" = none ] && exit 0
-        for w in $l; do s="$4"; case "$w" in *@*) s="${w#*@}"; w="${w%@*}" ;; esac; r="${w#*=}"
-          printf 'https://github.com/o/r/actions/runs/%s %s %s %s\n' "${w%%=*}" "$s" "${r%/*}" "${r#*/}"; done ;;
-      *) case "$3" in --commit) cat "$D/runs-commit-$4" 2>/dev/null ;; --branch) cat "$D/runs-branch-$4" 2>/dev/null ;; esac ;;
+        words "$l" "$4" ;;
+      *) case "$3" in --commit) if [ -f "$D/runs-poll-$4" ]; then n=$(cat "$D/checks-$4.n" 2>/dev/null || echo 1); l="$(sed -n "${n}p" "$D/runs-poll-$4")"
+           [ -n "$l" ] || l="$(tail -n 1 "$D/runs-poll-$4")"; words "$l" "$4"; else cat "$D/runs-commit-$4" 2>/dev/null; fi ;; --branch) cat "$D/runs-branch-$4" 2>/dev/null ;; esac ;;
     esac ;;
   "run view") cat "$D/jobs-$3" 2>/dev/null ;;
   "run rerun"|"run cancel") ;;
+  api\ */actions/workflows/*) [ -f "$D/wf" ] && cat "$D/wf" || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; } ;;
+  api\ */actions/runs/*/jobs*) i="${2#*/actions/runs/}"; i="${i%%/*}"; q=""; p=""; for x in "$@"; do [ "$p" = --jq ] && q="$x"; p="$x"; done
+    if [ -f "$D/jobs-api-$i.json" ]; then jq -r "$q" "$D/jobs-api-$i.json"; exit; fi
+    [ -f "$D/jobs-api-$i" ] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }; sed "s/^A$(printf '\t')/$(cat "$D/attempt-$i")$(printf '\t')/" "$D/jobs-api-$i" ;;
   api\ *)
     p="${2##*/compare/}"; x="${p%%...*}"; y="${p#*...}"
     case "$a" in *behind_by*) cat "$D/behind-$y" 2>/dev/null || echo 0 ;; *) cat "$D/cmp-$x-$y" 2>/dev/null ;; esac ;;
@@ -455,6 +467,56 @@ run land 11 --poll 0; code 4; reads 5; polls 0; hasnt "no push run"
 unread="$(printf '%s\n' "$out" | grep -E '^MAIN #11: .*merge commit (was )?not read')"; [ -n "$unread" ] && ok || bad "expected a MAIN line saying the merge commit was not read"
 nextstep "$unread"
 
+# no runner (#815, the .sh's header): a failed check-core run whose latest attempt lost macOS runners only, with the automatic rerun active, is pending below attempt 3
+NRJ="$(printf 'A\tcompleted\tsuccess\t5\tno\t300\tshard-ubuntu (ubuntu-1)\nA\tcompleted\tcancelled\t0\tyes\t900\tshard-macos (macos-2)\nA\tcompleted\tfailure\t3\tno\t12\tcheck (macos-latest)')"
+PIC='fail pass cancel' W1=901=completed/failure:1 W2=901=completed/failure:2 WL='lost macOS runners at attempt' WT='the automatic rerun (rerun-no-runner) takes it'
+nrc() { pr 16 b161616 16-a; echo active > "$STUB_D/wf"; printf '%s\n' "${3:-$NRJ}" > "$STUB_D/jobs-api-901"; printf '%s\n' "$1" | tr , '\n' > "$STUB_D/checks-b161616"; printf '%s\n' "$2" | tr , '\n' > "$STUB_D/runs-poll-b161616"; }
+hasline() { printf '%s\n' "$out" | grep -qxF -- "$1" && ok || bad "expected exactly the line: $1"; }
+before() { [ "$(awk -v m="$1" -v c="$2" 'index($0, m) == 1 { f = 1; exit } index($0, c) == 1 { n++ } END { print (f ? n + 0 : "none") }' "$STUB_D/log")" = "$3" ] && ok || { bad "expected $3 '$2' calls before the first '$1'"; sed 's/^/    log: /' "$STUB_D/log"; }; }
+fresh "no runner at attempt 1: waited for five polls, no re-run, no merge while it fails; the next attempt green: merged"
+nrc "$PIC,$PIC,$PIC,$PIC,$PIC,pending,pass" "$W1,$W1,$W1,$W1,$W1,901=in_progress/:2,901=completed/success:2"; run land 16 --poll 0
+code 0; hasline "waiting #16: run 901 $WL 1 - $WT"; count 1 '^waiting #16'; notcalled "run rerun"; hasnt FAILED; hasnt "re-ran"; has "MERGED #16"; before "pr merge" "pr checks" 7
+called "api repos/{owner}/{repo}/actions/workflows/rerun-no-runner.yml --jq .state"; called "api repos/{owner}/{repo}/actions/runs/901/jobs?per_page=100&filter=latest --jq"; [ "$(grep -c 'rerun-no-runner.yml' "$STUB_D/log")" = 1 ] && ok || bad "the workflow read more than once"
+fresh "no runner at attempt 2: waited for, merged on attempt 3"; nrc "$PIC,$PIC,$PIC,$PIC,pass" "$W2,$W2,$W2,$W2,901=completed/success:3"; run land 16 --poll 0
+code 0; hasline "waiting #16: run 901 $WL 2 - $WT"; notcalled "run rerun"; has "MERGED #16"; before "pr merge" "pr checks" 5
+fresh "no runner at attempt 3: FAILED naming the cap, no re-run, no merge"; nrc "$PIC" "901=completed/failure:3"; run land 16 --poll 0
+code 3; hasline "FAILED #16: run 901: no runner at attempt 3, past the automatic rerun's cap - a rerun is a human's choice; classify it from its log (CORE §4 step 4), never merge over it"; notcalled "run rerun"; notcalled "pr merge"; hasnt "waiting #16"
+fresh "pending is never green (CORE 1.7): pass + cancel + fail for six polls, then a push - no merge, no re-run"; nrc "$PIC,$PIC,$PIC,$PIC,$PIC,$PIC,MOVE e161616" "$W1"; run land 16 --poll 0
+code 3; has "HEAD MOVED #16"; notcalled "pr merge"; notcalled "run rerun"; before "pr merge" "pr checks" none; [ "$(grep -c '^pr checks' "$STUB_D/log")" = 7 ] && ok || bad "expected 7 polls"
+# each mark alone, and every other kind of failure: today's behaviour - the one re-run, then merged
+nrx() { fresh "$1: as without the workflow - re-run once"; nrc "$PIC,pending,pass" "${3:-$W1},901=in_progress/:2,901=completed/success:2" "$2"; [ -z "${4:-}" ] || eval "$4"; run land 16 --poll 0
+  code 0; has "re-ran #16's failed runs once: 901${5:-}"; called "run rerun 901 --failed"; hasnt "waiting #16"; has "MERGED #16"; }
+sh1() { printf '%s\n' "$NRJ" | sed "s/	0	yes	900	shard-macos (macos-2)/	$1/"; }
+nrx "a shard with steps" "$(sh1 '4	yes	900	shard-macos (macos-2)')"; nrx "a shard with a runner" "$(sh1 '0	no	900	shard-macos (macos-2)')"
+nrx "a shard cancelled under 840 s" "$(sh1 '0	yes	839	shard-macos (macos-2)')"; fresh "a shard cancelled at exactly 840 s: no runner, waited for"
+nrc "$PIC,$PIC,pass" "$W1,$W1,901=completed/success:2" "$(sh1 '0	yes	840	shard-macos (macos-2)')"; run land 16 --poll 0; code 0; hasline "waiting #16: run 901 $WL 1 - $WT"; notcalled "run rerun"; has "MERGED #16"; nrx "a job named otherwise" "$(sh1 '0	yes	900	shard-mac (macos-2)')"
+nrx "a non-macOS job cancelled" "$(printf '%s\nA\tcompleted\tcancelled\t0\tyes\t900\tshard-windows (windows-1)' "$NRJ")"; nrx "another failing job" "$(printf '%s\nA\tcompleted\tfailure\t6\tno\t400\tshard-ubuntu (ubuntu-2)' "$NRJ")"
+nrx "a shard failed on a runner" "$(sh1 '0	yes	900	shard-macos (macos-2)' | sed 's/cancelled	0	yes/failure	4	no/')"
+nrx "the workflow absent" "$NRJ" "" 'rm "$STUB_D/wf"'; notcalled "/jobs"; nrx "the workflow disabled" "$NRJ" "" 'echo disabled_manually > "$STUB_D/wf"'; notcalled "/jobs"
+nrx "the jobs unread (gh fails)" "$NRJ" "" 'rm "$STUB_D/jobs-api-901"'; nrx "a run of another workflow" "$NRJ" "901=completed/failure:1~ci"; notcalled "/jobs"
+nrx "a cancelled run" "$NRJ" "901=completed/cancelled:1"; nrx "a fork's PR" "$NRJ" "" 'echo "OPEN false b161616 16-a main true" > "$STUB_D/pr-16"'; notcalled "rerun-no-runner.yml"
+nrx "two failed runs, one a real failure" "$NRJ" "$W1 902=completed/failure:1" 'printf "A\tcompleted\tfailure\t6\tno\t400\tlint\n" > "$STUB_D/jobs-api-902"' " 902"
+fresh "two failed runs, both no runner: waited for"; nrc "$PIC,$PIC,pass" "$W1 902=completed/failure:1,$W1 902=completed/failure:1,901=completed/success:2 902=completed/success:2"; printf '%s\n' "$NRJ" > "$STUB_D/jobs-api-902"
+run land 16 --poll 0; code 0; hasline "waiting #16: run 901, 902 $WL 1 - $WT"; notcalled "run rerun"; has "MERGED #16"
+fresh "the grace: no new attempt after 3 polls and 300 s - re-run once; a no-runner picture at attempt 2 then waits again; merged"; nrc "$PIC,$PIC,$PIC,$PIC,pending,$PIC,$PIC,pass" "$W1,$W1,$W1,$W1,901=in_progress/:2,$W2,$W2,901=completed/success:3"
+echo 2026-01-01T00:00:00Z > "$STUB_D/updated"; run land 16 --poll 0; code 0; hasline "waiting #16: run 901 $WL 1 - $WT"; has "no automatic rerun #16: run 901 still at attempt 1 after 3 polls"
+has "re-ran #16's failed runs once: 901"; before "run rerun" "pr checks" 4; [ "$(grep -c '^run rerun' "$STUB_D/log")" = 1 ] && ok || bad "expected one re-run"; hasline "waiting #16: run 901 $WL 2 - $WT"; has "MERGED #16"
+if command -v jq >/dev/null 2>&1; then   # the .sh's own --jq on the jobs API's JSON (run 49912283161's shape); a partial list (total_count): as before
+  nj() { printf '{"total_count":%s,"jobs":[{"name":"shard-ubuntu (ubuntu-1)","run_attempt":1,"status":"completed","conclusion":"success","steps":[{"n":1}],"runner_name":"r1","started_at":"2026-12-17T10:00:00Z","completed_at":"2026-12-17T10:05:00Z"},{"name":"shard-macos (macos-2)","run_attempt":1,"status":"completed","conclusion":"cancelled","steps":[],"runner_name":%s,"started_at":"2026-12-17T10:00:00Z","completed_at":"2026-12-17T10:15:01Z"},{"name":"check (macos-latest)","run_attempt":1,"status":"completed","conclusion":"failure","steps":[{"n":1}],"runner_name":"r2","started_at":"2026-12-17T10:15:05Z","completed_at":"2026-12-17T10:15:20Z"}]}\n' "$1" "$2" > "$STUB_D/jobs-api-901.json"; }
+  fresh "the jobs JSON through jq: waited for"; nrc "$PIC,$PIC,pass" "$W1,$W1,901=completed/success:2"; nj 3 null; run land 16 --poll 0; code 0; hasline "waiting #16: run 901 $WL 1 - $WT"; notcalled "run rerun"; has "MERGED #16"
+  nrx "the jobs JSON through jq, an empty runner_name" "$NRJ" "" 'nj 3 "\"r9\""'; nrx "the jobs JSON through jq, partial" "$NRJ" "" 'nj 4 null'
+else echo "merge-queue: no jq - the #815 JSON cases not run"; fi
+# main's run (#781) with the automatic rerun: no RED below the cap, waited for under --timeout; at the cap RED with the note; a real failure RED as before
+nrm() { fresh "$1"; mp 11 $H11 11-fix; echo active > "$STUB_D/wf"; printf '%s\n' "$NRJ" > "$STUB_D/jobs-api-920"; printf 'cancelled\tshard-macos (macos-2)\nfailure\tcheck (macos-latest)\n' > "$STUB_D/jobs-920"; printf '%s\n' "$2" | tr , '\n' > "$STUB_D/push-runs"; }
+M1='920=completed/failure:1 922=completed/success:1' MR='MAIN #11: ee00011 RED (run 920: shard-macos (macos-2), check (macos-latest)'
+nrm "main: no runner at attempt 1, no RED, waited for; the next attempt green" "$M1,$M1,$M1,920=in_progress/:2 922=completed/success:1,920=completed/success:2 922=completed/success:1"
+run land 11 --poll 0; code 0; has "MAIN #11: ee00011 green (2 runs)"; hasnt RED; hasline "waiting #11: run 920 $WL 1 - $WT"; polls 5; notcalled "run rerun"; notcalled "run view"
+nrm "main: no runner at attempt 3, RED with the cap note, exit 4" "920=completed/failure:3"; run land 11 --poll 0; code 4; hasline "$MR; no runner at attempt 3, past the automatic rerun's cap)"; nextstep "$MR; no runner at attempt 3, past the automatic rerun's cap)"; polls 1
+nrm "main: the grace over, RED as without the workflow" "$M1"; echo 2026-01-01T00:00:00Z > "$STUB_D/updated"; run land 11 --poll 0; code 4; hasline "$MR)"; polls 4; has "no automatic rerun #11: run 920 still at attempt 1"
+nrm "main: waiting past --timeout: TIMEOUT, exit 4" "$M1"; run land 11 --poll 0 --timeout 0; code 4; nextstep "MAIN #11: ee00011 TIMEOUT - run 920 lost macOS runners, the automatic rerun not over after 0 min"; hasnt RED
+nrm "main: a real failure, the workflow present: RED as before" "920=completed/failure:1"; printf 'A\tcompleted\tfailure\t5\tno\t300\tlint\n' > "$STUB_D/jobs-api-920"; printf 'failure\tlint\n' > "$STUB_D/jobs-920"
+run land 11 --poll 0; code 4; hasline "MAIN #11: ee00011 RED (run 920: lint)"; hasnt waiting; polls 1
+
 # the bounds (#381, the header): a real repository beside the stub - the PR's head is a real commit, the contract a file
 qg() { git -C "$tmp/q" -c user.email=t@t -c user.name=t "$@"; }
 git init -q --bare "$tmp/q.git"; git init -q -b main "$tmp/q"; qg config core.autocrlf false
@@ -470,7 +532,6 @@ qbranch 15-over 5; H15=$QH; qbranch 16-fine 2; H16=$QH; qbranch 17-none 2; H17=$
   { echo "FAIL: the fixture repository's branches do not add the lines the cases count"; exit 1; }
 for id in 15 16; do printf -- '---\nid: %s\ntitle: t\nbounds:\n  - src/* 3\nwall: only a test\n---\n' "$id" > "$tmp/q/coordinator/briefs/$id-contract.md"; done
 qpr() { pr "$1" "$2" "$3"; echo pass > "$STUB_D/checks-$2"; }
-hasline() { printf '%s\n' "$out" | grep -qxF -- "$1" && ok || bad "expected exactly the line: $1"; }
 oneline() { [ "$(printf '%s\n' "$out" | grep -c -- "$1")" = 1 ] && ok || bad "expected exactly one line matching: $1"; }
 qback="$(pwd)"; cd "$tmp/q" || exit 1
 # a copy of the scripts under a project whose row makes src/* important (#419): the cases below that stop on src/* stop through that row; it goes before the #419 cases
