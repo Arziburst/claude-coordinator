@@ -945,6 +945,15 @@ block	work/.claude/worktrees/15-reg	case $x in\n  a|b)\n    cd @PROJECT@\n    gi
 block	work/.claude/worktrees/15-reg	case $x in a) echo hi ;; c|d) cd @PROJECT@ && git clean -fdx ;; esac
 block	work	cd .claude/worktrees/15-reg; (cd @PROJECT@; case $x in a) git clean -fdx;; esac)
 allow	work	case $x in a|b) echo hi;; esac; git status
+allow	work/.claude/worktrees/15-reg	case $x in a|b) git clean -fdx ;; esac
+# ... the same in $( ), where a pattern's ) does not end the substitution, and for (a|b) and @(a|b) patterns
+block	work/.claude/worktrees/15-reg	y=$(cd @PROJECT@; case $x in a|b) git clean -fdx ;; esac)
+block	work/.claude/worktrees/15-reg	case $x in (a|b) cd @PROJECT@ ;; esac; git clean -fdx
+block	work/.claude/worktrees/15-reg	case $x in @(a|b)) cd @PROJECT@ ;; esac; git clean -fdx
+block	work	(cd .claude/worktrees/15-reg; case $x in a|b) git status ;; esac); git clean -fdx
+allow	work	(cd .claude/worktrees/15-reg; case $x in a|b) git clean -fdx ;; esac)
+block	work	x=$(cat <<< "$y"\ngit push origin main)
+block	work/.claude/worktrees/15-reg	case $x\nin a|b) cd @PROJECT@ ;; esac; git clean -fdx
 # a here-string (<<<) has no body (#786): the next line is a command of its own
 block	work	cat <<< "$x"\ngit push origin main
 block	work	cat <<<"$x"\ngit push origin main

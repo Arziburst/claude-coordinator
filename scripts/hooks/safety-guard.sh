@@ -608,19 +608,27 @@ function cmdidx(toks, nt,    j, t, ao) {
 }
 # a command word without its folder and .exe: /usr/bin/git, git.exe, C:\x\git.exe -> git
 function base(t,    b) { b = tolower(t); sub(/^=/, "", b); sub("^.*[/\\\\]", "", b); sub(/\.exe$/, "", b); return b }
-function closep(s, j,    n, dep, c, q, hd, k) {
-  n = length(s); dep = 1; q = ""; hd = ""
+function closep(s, j,    n, dep, c, q, hd, k, u) {
+  n = length(s); dep = 1; q = ""; hd = ""; u = ""   # u: the text outside quotes, a quoted part as Q
   for (; j <= n; j++) {
-    k = q != "" ? runto(s, j, q, "") : runto(s, j, "\047", "[\"()<\n]"); if (k > 0) { j += k - 1; continue }
+    k = q != "" ? runto(s, j, q, "") : runto(s, j, "\047", "[\"()<\n]"); if (k > 0) { if (q == "") u = u substr(s, j, k); j += k - 1; continue }
     c = substr(s, j, 1)
     if (q != "") { if (c == q) q = ""; continue }
+    if (c == ")" && dep == 1 && incase(u)) { u = u c; continue }
+    u = u ((c == "\047" || c == "\"") ? "Q" : c)
+    if (substr(s, j, 3) == "<<<") { j += 2; continue }
     if (c == "\n" && hd != "") { j = hdend(s, j + 1, hd, HDDASH); hd = ""; continue }
     if (c == "\047" || c == "\"") { q = c; continue }
-    if (c == "<" && substr(s, j + 1, 1) == "<" && substr(s, j + 2, 1) != "<") { hd = hdword(s, j + 2); j = HDJ; continue }
+    if (c == "<" && substr(s, j + 1, 1) == "<") { hd = hdword(s, j + 2); j = HDJ; continue }
     if (c == "(") dep++
     else if (c == ")") { dep--; if (dep == 0) return j }
   }
   return n + 1
+}
+# incase(u): more case ... in than esac in u, so a ) after it ends a pattern and closes no $( (#786)
+function incase(u,    v) {
+  v = u
+  return gsub(/(^|[ \t\n;|&(){}])case[ \t]+(\$\([^()]*\)|[^ \t\n;)])+[ \t\n]+in([ \t\n]|$)/, " ", u) > gsub(/(^|[ \t\n;|&(){}])esac([ \t\n;|&)<>]|$)/, " ", v)
 }
 # the number of ordinary characters from i: up to the string ch or the regex re (a 256-character window)
 function runto(s, i, ch, re,    w, k, j) {
@@ -875,11 +883,12 @@ function hdsubst(s, depth, qm, bx,    n, i, c, d, k) {
     else if (c == "`") { k = closet(s, i + 1); child(substr(s, i + 1, k - i - 1), depth + 1, qm, bx, bx); i = k }
   }
 }
-function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, hdd, hdq, hdsh, hbx, body, bd, bm, bk, pp, e, qw, ib, lv, K, G, LS, PS, IP, cl) {
+function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, hdd, hdq, hdsh, hbx, body, bd, bm, bk, pp, e, qw, ib, lv, K, G, LS, PS, IP, cl, C, xg) {
   if (depth > 8) return
   n = length(s); q = ""; tok = ""; st = 0; nt = 0; hd = ""; bd = 0; bm = ""; pp = 0
   # per open group (K its bracket, G its start in OUT): LS, PS the starts of the list and of the pipeline part, IP: after a |; cl: a group just closed
-  lv = 0; LS[0] = PS[0] = length(OUT); IP[0] = cl = 0
+  # C: the open case commands, the innermost first: p in its patterns (| is no pipeline there, ) closes no group), b in a branch; xg: the open @( of a pattern
+  lv = 0; LS[0] = PS[0] = length(OUT); IP[0] = cl = xg = 0; C[0] = ""
   for (i = 1; i <= n; i++) {
     # in a brace word (ib) a backslash stays an escape for bexp, so a quoted one (a single-quoted a\ before a comma) goes in doubled
     ib = bx && (bd > 0 || index(tok, "\002"))
@@ -909,7 +918,10 @@ function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, h
     if (c == "`") { k = closet(s, i + 1); child(substr(s, i + 1, k - i - 1), depth + 1, qm, bx, bx); tok = tok "$SUBST"; st = 1; i = k; continue }
     if (c == " " || c == "\t" || c == "\r") { if (tok != "") toks[++nt] = tok; tok = ""; st = 0; bd = 0; bm = ""; continue }
     if (c == "#" && tok == "" && !st) { while (i < n && substr(s, i + 1, 1) != "\n") i++; continue }
-    if (c == "<" && d == "<" && substr(s, i + 2, 1) != "<") {
+    if (c == "<" && d == "<" && substr(s, i + 2, 1) == "<") {   # a here-string: a redirection, no body
+      if (tok != "") toks[++nt] = tok; tok = "<<<"; st = 1; bd = 0; bm = ""; i += 2; continue
+    }
+    if (c == "<" && d == "<") {
       if (tok != "") toks[++nt] = tok; tok = ""; st = 0; bd = 0; bm = ""
       hdsh = isshell(toks, nt); hbx = hdsh && base(toks[SHJ]) !~ /^(pwsh|powershell)$/; hd = hdword(s, i + 2); hdd = HDDASH; hdq = HDQ; i = HDJ; continue
     }
@@ -932,9 +944,19 @@ function scan(s, depth, qm, bx,    n, i, c, d, p, q, tok, st, toks, nt, k, hd, h
     if (c == "}" && bd > 0) { bd--; tok = tok c; continue }
     if (c == "\n" || c == ";" || c == "|" || c == "&" || c == "(" || c == ")" || c == "{" || c == "}") {
       if (tok != "") toks[++nt] = tok; tok = ""; st = 0; bd = 0; bm = ""; e = (nt == 0)
+      if (bx && nt) {
+        k = cmdidx(toks, nt)
+        if (k <= nt && toks[k] == "esac") C[lv] = substr(C[lv], 2)
+        else if (k <= nt && toks[k] == "case") { C[lv] = "p" C[lv]; xg = 0 }
+      }
       seg(toks, nt, depth, qm, pp, bx, qw); nt = 0; qw = 0
       pp = (c == "|" && d != "|" && p != "|") || (e && pp)
-      if (bx && (c == "(" || c == "{")) { if (p != "\\") { lv++; K[lv] = c; G[lv] = LS[lv] = PS[lv] = length(OUT); IP[lv] = 0 } }
+      if (bx && C[lv] ~ /^p/) {
+        if (c == "(" && p ~ /[?*+@!]/) xg++
+        else if (c == ")" && p != "\\") { if (xg) xg--; else { C[lv] = "b" substr(C[lv], 2); LS[lv] = PS[lv] = length(OUT); IP[lv] = 0 } }
+      }
+      else if (bx && C[lv] != "" && p == ";" && (c == ";" || c == "&")) C[lv] = "p" substr(C[lv], 2)   # ;; ;& ;;&
+      else if (bx && (c == "(" || c == "{")) { if (p != "\\") { lv++; C[lv] = ""; K[lv] = c; G[lv] = LS[lv] = PS[lv] = length(OUT); IP[lv] = 0 } }
       else if (bx && !(c == "\n" && e && !cl) && !((c == ")" || c == "}") && (!lv || p == "\\" || K[lv] != (c == ")" ? "(" : "{")))) {
         if (IP[lv] || (c == "|" && pp)) fold(PS[lv])
         if (c == "&" && d != "&" && p != "&" && p != "|") fold(LS[lv])
