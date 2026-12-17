@@ -100,7 +100,7 @@ apply*, follow-ups — come only after all of them.
 | Round | # | Header | Question | Options |
 |---|---|---|---|---|
 | 1 | 1a | Strictness | How strict should the coordinator be? (CORE §3) | *swarm* — every queued task runs, many workers, the coordinator merges · *standard* — I propose a block, you approve; I merge, you merge CI, releases and risky changes · *strict* — only tasks you name, one worker, people merge |
-| 1 | 1b | Spend | Which way should models and effort lean? No level removes a check. (CORE §7) | *balanced* — Opus by default; Fable for the hardest tasks and research · *lean* — the cheaper choice; Fable only to escalate a failed review · *thorough* — the stronger choice; Fable also verifies risky work |
+| 1 | 1b | Spend | Which way should models and effort lean? No level removes a check. Never Haiku for a check. (CORE §7) | *balanced* — the table's choice; Fable for the hardest tasks and research; checks on Opus where the forecast fits the limits, else Sonnet, a high-risk task on Opus, Fable within the rails · *lean* — the cheaper choice; a worker gets Fable only to escalate a failed review; checks on the ladder's strong rung (Sonnet on a small plan), a high-risk task on the best rung the top-rung rails allow · *thorough* — the stronger choice; checks on Opus at least, a high-risk task on Fable within the rails, Opus when one fails |
 | 1 | 12 | Work mode | How will you give work? | *by task* — you name a task, it is done and reported, you name the next · *batch* — your command runs the batch recipe over the board |
 | 1 | 10 | Name | This coordinator's session name? Workers report to it; it must say which project and contain the English word `Coordinator`. | *`<Project> Coordinator`* · *my own name with `Coordinator`* |
 | 2 | 5 | State repo | Where does the coordinator's private state repository live? | *my account, private* · *the team's organization, private* · *local only — lost with the disk* |
@@ -126,8 +126,9 @@ The numbered list below says what each answer sets, where it is recorded and wha
    **1b The spend level** (CORE §7), its own question — any of the nine pairs is valid: *balanced*
    (recommended) · *lean* when limits are tight or the plan is small · *thorough* when mistakes cost more
    than tokens. It leans model and effort choices and sets when the top rung (Fable) is used — lean: only
-   to escalate after a failed review; balanced: also the hardest tasks and research; thorough: also
-   verifying risky work — never removes a check.
+   to escalate after a failed review and for a high-risk task's checks; balanced: also the hardest tasks and research; thorough: also
+   a `hard` task that failed its review once on Opus and a `hardest` risk-tier worker — and the checking roles' model, as
+   the answers quote CORE §7's bullet; it never removes a check.
 2. **What we build:** the product, for whom, the current milestone and what "done" means for it —
    proposed from the README, the board, a plan document.
 3. **Who is who:** solo or team; who owns the scope; who accepts work, how and where (the owner, QA, a

@@ -57,6 +57,7 @@ it) would make that work look deleted.
      list --commit <sha>`): take its result and do **not** run the same checks again, unless your
      brief explicitly asks for your own run (on your own stack, say): that request wins. A run on
      another commit is a `claim`: run the check on the reviewed commit, or wait for CI on it (by its run id, TOOLKIT *CI*).
+     A finished job's log while its run goes on: `gh api repos/<o>/<r>/actions/jobs/<id>/logs` (`--allow-escape-sequences` whenever the log holds escape sequences, piped too); `gh run view --job <id> --log` refuses until the run ends: where `gh api` is denied (TOOLKIT *Safety*), wait for its end and use that.
    - An oracle you cannot run is a known gap, never a pass: judge from the code and the test itself
      whether it would pass and whether the test really checks the criterion.
    - Where the brief says you may not run it (a shared device, a lock, a cost): read the raw output
