@@ -440,7 +440,7 @@ echo "$A \$1.77" > "$L"; sf 1 1.77; echo "$A working w-a" > "$STUB_D/list-1"; ec
 run --list "$L" --interval 1; code 0; has "^OVER $A w-a "'\$?1\.770* of \$?1\.770*$'; hasnt "^(GONE|STOPPED)"; calls -eq 1
 ofresh "OVER: below the limit nothing; the cost passes it on a later poll: OVER"
 echo "$A \$1.77" > "$L"; sf 1 1.7699; echo "$A working w-a" > "$STUB_D/list-1"; cp "$SD/${SP0}1.json" "$STUB_D.below"; sf 1 2.5
-cp "$SD/${SP0}1.json" "$STUB_D.next"; cp "$STUB_D.below" "$SD/${SP0}1.json"; printf 'cp "%s" "%s"\n' "$STUB_D.next" "$SD/${SP0}1.json" > "$STUB_D/after-1"
+cp "$SD/${SP0}1.json" "$STUB_D.next"; cp "$STUB_D.below" "$SD/${SP0}1.json"; printf 'cp "%s" "%s"\n' "$STUB_D.next" "$SD/${SP0}1.json" > "$STUB_D/after-2"
 run --list "$L" --interval 1; code 0; has "^OVER $A w-a "'\$?2\.50* of \$?1\.770*$'; hasnt "^GONE"; calls -eq 2
 ofresh "OVER: a line without a limit is today's output, byte for byte, beside one with a limit"
 printf '%s\n%s\n' $A $B > "$L"; sf 1 9; sf 2 9; printf '%s working w-a\n%s done w-b\n' $A $B > "$STUB_D/list-1"
