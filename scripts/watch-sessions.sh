@@ -9,8 +9,9 @@
 # name; blank lines and comments ignored - a comment is a line whose first non-blank `#` is followed by a
 # blank or the line's end (`#12 worker: Fix` is a name); a UTF-8 BOM at its start is not part of the
 # first line. A line may end with its own quiet limit, ` @<n>` minutes (` @<n>s`: seconds), in place of
-# the global one (e.g. a lead waiting for its workers: `<id> @120`); the entry is the line without that
-# end (a name may hold blanks). An entry matches a session by the whole id or the whole name, never a
+# the global one (e.g. a lead waiting for its workers: `<id> @120`), and then its cost limit, ` $<limit>` (dollars at
+# API list price, decimals allowed: `<id> $1.77`, `<id> @120 $3`; #831); the entry is the line without those
+# ends (a name may hold blanks). An entry matches a session by the whole id or the whole name, never a
 # part of it; a name several sessions have: the one at work, else a quiet one, else a stopped one. The
 # file is read again on every poll (it is edited while the watcher runs).
 # States, as measured: the listing gives `state`, and `status` (busy / idle) only while the session's
@@ -23,9 +24,13 @@
 # the watcher from the first poll that saw it quiet and started again after a poll that saw it at work.
 # State working, its transcript (<config>/projects/<cwd, all but A-Za-z0-9 as ->/<sessionId>.jsonl) unchanged for its limit
 # (--long-minutes, default 45; --long-seconds, for tests; or the line's own) = LONG, once per stretch; no transcript, no LONG.
+# At work (working or busy) with a cost limit on its line: its cost - session-tokens.sh --cost-only <sessionId>, the status
+# line's file <config>/coordinator/sessions/<sessionId>.json - at or above the limit = OVER, once per session and limit (a
+# raised limit arms it again); the coordinator stops the worker or raises the limit. No status file (the status line declined,
+# INIT question 9): no OVER, one WARN line on stderr per session in a run. No limit on the line: nothing of this.
 # Output (stdout): the findings of one poll, one line each, then the end -
 #   STOPPED <id> <name> | GONE <entry> (claude does not list it) | QUIET <id> <name> <minutes> | LONG <id> <name> <minutes>
-#   | BLOCKED <id> <name>
+#   | BLOCKED <id> <name> | OVER <id> <name> $<cost> of $<limit>
 #   EMPTY: the list file is missing or holds no session at the start (nothing to watch: it does not run), or it went
 #   empty and stayed so --empty-minutes (default 30; --empty-seconds for tests), read every poll, claude not called (#471)
 # One per list (#528): with entries, a watcher (not --once) writes its token to <temp>/watch-sessions-own/<the list's
@@ -37,7 +42,8 @@
 # nothing else - and the poll failed. --once: one poll, then the end (tests, a manual check).
 # Exit codes: 0 a finding, EMPTY, or --once with nothing found (nothing printed); 1 ERROR; 2 usage error.
 # Its files, in the temp folder: watch-sessions-long/<sessionId> (LONG's last time), watch-sessions-blocked/<sessionId>
-# (BLOCKED printed for this stretch; removed when the session is seen at work) and one folder per call (mktemp -d) holding claude's stdout and stderr - read
+# (BLOCKED printed for this stretch; removed when the session is seen at work), watch-sessions-over/<sessionId> (the limit OVER
+# last printed) and one folder per call (mktemp -d) holding claude's stdout and stderr - read
 # from files, not a pipe, so a process left under a killed claude cannot hang the watcher - removed as
 # soon as it is read and on every way out. It never stops, messages or changes a session (the
 # implementation on every OS; watch-sessions.ps1 is a thin shim over it).
@@ -61,7 +67,7 @@ while [ $# -gt 0 ]; do
     --empty-seconds) num "$@"; esec="$2"; shift 2 ;;
     --agents-timeout) num "$@"; atimeout="$2"; shift 2 ;;
     --once) once=1; shift ;;
-    -h|--help) sed -n '2,43s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    -h|--help) sed -n '2,49s/^# \{0,1\}//p' "$0"; exit 2 ;;
     *) echo "unknown argument: $1; $usage" >&2; exit 2 ;;
   esac
 done
@@ -80,12 +86,23 @@ entries() {
   LC_ALL=C awk 'NR == 1 && substr($0, 1, 3) == "\357\273\277" { $0 = substr($0, 4) }
     { sub(/\r$/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
     $0 == "" || /^#([ \t]|$)/ { next }
-    { l = ""
+    { l = ""; c = ""
+      if (match($0, /[ \t]+[$]([0-9]+[.]?[0-9]*|[.][0-9]+)$/)) { c = substr($0, RSTART); $0 = substr($0, 1, RSTART - 1); sub(/^[ \t]+[$]/, "", c) }
       if (match($0, /[ \t]+@[0-9]+s?$/)) {
         t = substr($0, RSTART); $0 = substr($0, 1, RSTART - 1); sub(/^[ \t]+@/, "", t)
         if (t ~ /s$/) l = substr(t, 1, length(t) - 1) + 0; else l = t * 60 }
-      print l "\t" $0 }' "$list"
+      print l "\t" c "\t" $0 }' "$list"
 }
+# over: OVER (#831, the header) for the session at work in id, nm, w whose line's cost limit (clim) its cost reaches - the
+# status file's, through session-tokens --cost-only (the one place cost is read); once per session and limit (a file
+# holding the limit OVER last printed); no cost: one WARN on stderr per session in this run
+warned=""
+over() { local s="${w##*[/:]}" c k="${TMPDIR:-/tmp}/watch-sessions-over/${w##*[/:]}"
+  c="$(bash "$here/session-tokens.sh" --cost-only "$s" 2>/dev/null | tr -d '\r' | sed -n 's/^cost.[$]//p')"
+  if [ -z "$c" ]; then case " $warned " in *" $s "*) ;; *) warned="$warned $s"
+    echo "WARN: no cost for $id $nm (no status file $s.json - OVER needs the status line), its \$$clim not watched" >&2 ;; esac; return 0; fi
+  LC_ALL=C awk -v c="$c" -v l="$clim" 'BEGIN { exit !(c + 0 >= l + 0) }' && [ "$(cat "$k" 2>/dev/null)" != "$clim" ] || return 0
+  found="${found}OVER $id $nm \$$c of \$$clim$nl"; { mkdir -p "${k%/*}" && echo "$clim" > "$k"; } 2>/dev/null; }
 # The one place the watcher writes: a fresh temp folder per call, for claude's stdout and stderr (a pipe
 # would stay open while anything under a killed claude still holds it, and the watcher would hang on it);
 # read once the call ends or is killed, and removed at once - on every way out too (the trap)
@@ -172,14 +189,14 @@ while :; do
   sess="$(sessions "$json")"
   now=$SECONDS found="" quiet=""
   while IFS= read -r x; do
-    lim="${x%%$tab*}"; e="${x#*$tab}"; [ -n "$lim" ] || lim=$limit
+    lim="${x%%$tab*}"; e="${x#*$tab}"; clim="${e%%$tab*}"; e="${e#*$tab}"; [ -n "$lim" ] || lim=$limit
     m="$(pick "$sess" "$e")"
     if [ -z "$m" ]; then found="${found}GONE $e$nl"; continue; fi
     id="${m%%$tab*}"; r="${m#*$tab}"; cl="${r%%$tab*}"; nm="${r#*$tab}"; w="${nm##*$tab}"; nm="${nm%$tab*}"
     b="${TMPDIR:-/tmp}/watch-sessions-blocked/${w##*[/:]}"
     [ "$cl" = block ] && { cl=quiet; [ -f "$b" ] || { found="${found}BLOCKED $id $nm$nl"; { mkdir -p "${b%/*}" && : > "$b"; } 2>/dev/null; }; }
     case "$cl" in
-      work) rm -f "$b" 2>/dev/null; [ "${w#:}" = "$w" ] || continue
+      work) rm -f "$b" 2>/dev/null; [ -z "$clim" ] || over; [ "${w#:}" = "$w" ] || continue
          f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$w.jsonl"; d="${TMPDIR:-/tmp}/watch-sessions-long"; k="$d/${w##*/}"
          t="$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null)"; [ -n "$t" ] || continue
          a=$(($(date +%s) - t)); o="${x%%$tab*}"

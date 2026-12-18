@@ -1,14 +1,14 @@
 # session-tokens.ps1 - a thin shim over session-tokens.sh beside it (#705): what a Claude Code session used; the rules,
 # usage, output and exit codes live in session-tokens.sh; read its header. This runs it in Git Bash (Windows; bash on PATH
 # under pwsh on macOS / Linux) in the caller's current folder: -Session (or the first argument) as its argument, -Since,
-# -Prune and -Prices as --since, --prune and --prices.
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/session-tokens.ps1 <id> | -Since <UTC> | -Prune [-Prices <f>]
+# -Prune, -Prices and -CostOnly as --since, --prune, --prices and --cost-only (#831).
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/session-tokens.ps1 <id> | -Since <UTC> | -Prune [-Prices <f>] | -CostOnly <id>
 # Its stdout comes back as UTF-8 text lines, its stderr as lines on stderr, its exit code as this script's; its stdin is
 # empty; the console encoding is restored. No bash found (WSL's bash.exe is never taken): one line and exit 2.
-param([string]$Session, [string]$Since, [switch]$Prune, [string]$Prices)
+param([string]$Session, [string]$Since, [switch]$Prune, [string]$Prices, [switch]$CostOnly)
 $name = 'session-tokens'
-$a = @(foreach ($k in 'Prices Session Since Prune' -split ' ') { if (-not $PSBoundParameters.ContainsKey($k)) { continue }; $v = $PSBoundParameters[$k]
-  if ($k -eq 'Prune') { if ($v) { '--prune' } } elseif ($k -eq 'Session') { "$v" } else { '--' + $k.ToLowerInvariant(); "$v" } })
+$a = @(foreach ($k in 'Prices CostOnly Session Since Prune' -split ' ') { if (-not $PSBoundParameters.ContainsKey($k)) { continue }; $v = $PSBoundParameters[$k]
+  if ($k -eq 'Prune') { if ($v) { '--prune' } } elseif ($k -eq 'CostOnly') { if ($v) { '--cost-only' } } elseif ($k -eq 'Session') { "$v" } else { '--' + $k.ToLowerInvariant(); "$v" } })
 # Git Bash: Claude Code's own setting, else the one beside git, else bash on PATH (as safety-guard.ps1 finds it)
 $cand = @(); if ($env:CLAUDE_CODE_GIT_BASH_PATH) { $cand += $env:CLAUDE_CODE_GIT_BASH_PATH }
 if ($env:OS -eq 'Windows_NT') { foreach ($g in @(Get-Command git -CommandType Application -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })) {

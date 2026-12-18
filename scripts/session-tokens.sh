@@ -45,16 +45,37 @@
 #            adds /$<list-price cost> and the line ends unpriced=<requests of a model not in the file: counted, no cost>
 # The status file's token fields are the LAST request's usage, not the session's, so they are ignored.
 # Exit 1 when nothing is found or a prefix is ambiguous, 2 on a usage error. Reads the JSON as text.
+# --cost-only <session id | id prefix>: the cost line alone, from the status file only (no transcript read: a running
+#   session's line as the full run prints it; watch-sessions' OVER, #831); exit 1 when there is no status file or no cost in it.
 set -eu
-pr=""; a=(); while [ $# -gt 0 ]; do case "$1" in --prices) [ $# -ge 2 ] || exit 2; pr="$2"; shift ;; *) a+=("$1") ;; esac; shift; done
+pr="" co=""; a=(); while [ $# -gt 0 ]; do case "$1" in --prices) [ $# -ge 2 ] || exit 2; pr="$2"; shift ;; --cost-only) co=1 ;; *) a+=("$1") ;; esac; shift; done
 set -- ${a[@]+"${a[@]}"}; [ -z "$pr" ] || [ -r "$pr" ] || { echo "cannot read the prices file $pr" >&2; exit 2; }
-[ $# -ge 1 ] && [ $# -le 2 ] || { sed -n '2,47s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -ge 1 ] && [ $# -le 2 ] || { sed -n '2,49s/^# \{0,1\}//p' "$0"; exit 2; }
 arg="$1"
 # an empty or blank id would match every session as a prefix (#209)
 [ -n "$(printf '%s' "$arg" | tr -d ' \t')" ] || {
   echo "empty session id: give a session id, a prefix, an agentId or a transcript (CLAUDE_CODE_SESSION_ID may be unset in this tool)" >&2; exit 2; }
 cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"   # Claude Code's own override of ~/.claude
 dir="$cfg/coordinator/sessions"
+# scost <status file>: its total_cost_usd to the fourth place (LC_ALL=C: under a decimal-comma locale the BSD awk reads
+# 0.0071 as 0; + 1e-12: a midpoint rounds half up, as the record's cost does); nothing when it has none
+scost() { LC_ALL=C awk '{ s = s $0 }
+    END { if (match(s, /"total_cost_usd"[ \t]*:[ \t]*[0-9.eE+-]+/)) {
+            t = substr(s, RSTART, RLENGTH); sub(/^[^:]*:[ \t]*/, "", t); printf "%.4f\n", t + 1e-12 } }' "$1"; }
+if [ -n "$co" ]; then   # the header: the status file only, by the full id or a unique prefix
+  [ $# -eq 1 ] || exit 2
+  s="$dir/$arg.json"
+  if [ ! -f "$s" ] && [ -d "$dir" ]; then
+    found="$(find "$dir" -maxdepth 1 -type f -name "$arg*.json" 2>/dev/null || true)"
+    if [ "$(printf '%s' "$found" | grep -c .)" -gt 1 ]; then
+      echo "ambiguous id $arg:" >&2; printf '%s\n' "$found" | sed 's|.*/||; s|\.json$||' | LC_ALL=C sort >&2; exit 1
+    fi
+    [ -z "$found" ] || s="$found"
+  fi
+  [ -f "$s" ] || { echo "no status file for $arg (the status line draws it)" >&2; exit 1; }
+  c="$(scost "$s")"; [ -n "$c" ] || { echo "no total_cost_usd in the status file of $arg" >&2; exit 1; }
+  printf 'cost\t$%s\n' "$c"; exit 0
+fi
 # rects(line): the record's own timestamp, outside "message": the first on the line when it comes
 # before "message" (Claude Code 2.1.296 writes it there), else the last; a tool input inside the
 # message may carry others. "" when the line has none. Shared by count and span.
@@ -251,10 +272,7 @@ fi
 # the record's cost when it has one, else the status file's
 cost="$(printf '%s\n' "$rec" | sed -n 's/^cost.[$]//p')"
 if [ -f "$status" ] && [ -z "$cost" ]; then
-  # LC_ALL=C: under a decimal-comma locale the BSD awk reads 0.0071 as 0; + 1e-12 as above
-  cost="$(LC_ALL=C awk '{ s = s $0 }
-    END { if (match(s, /"total_cost_usd"[ \t]*:[ \t]*[0-9.eE+-]+/)) {
-            t = substr(s, RSTART, RLENGTH); sub(/^[^:]*:[ \t]*/, "", t); printf "%.4f\n", t + 1e-12 } }' "$status")"
+  cost="$(scost "$status")"
   [ -z "$cost" ] || printf 'cost\t$%s\n' "$cost"
 fi
 if [ -n "$main" ] && [ -f "$main" ]; then

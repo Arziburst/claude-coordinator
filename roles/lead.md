@@ -94,6 +94,7 @@ pinned core (`coordinator/core`) where CORE is named (#148).
    → one SendMessage asking for its report or its state; `LONG` (working, its transcript unmoved past the limit) → look at what it runs against
    its brief's limit, a legitimately long command gets ` @<n>` on its line, the line stops nothing; `ERROR` → once more, then the coordinator.
    `BLOCKED` (#574) → read its transcript's end: a question gets a SendMessage; a pending shell form a background session can never get approved → stop and resume it (resume-session) with the instruction to do it another way (Read, Grep, its role's git reads); any other prompt → the owner, through the coordinator; never answer or approve the prompt (CORE §1.9).
+   `OVER` (#831: a worker's cost reached its line's ` $<limit>`) → forward it to the coordinator at once; never raise a limit yourself.
    A worker's message still wakes you as before; a wait on your branch moving (`git ls-remote origin
    <its branch>`) may run beside it. Gone `done` anyway: the worker's report falls back to the coordinator
    (roles/worker.md step 5), which resumes you by your full id with that report (TOOLKIT *Pause and

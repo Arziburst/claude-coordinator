@@ -40,7 +40,9 @@
 # (names change on a restart). It heads the brief; the script's last line says how to watch the new
 # session: a `watch:` line with its short id (a dry run, or a launch that printed no id: its name), the
 # watch list and the watcher; an assistant, from which no report is awaited, gets the line that subscribes
-# to its idle notice instead (CORE section 4, Control; #365). A tester, a worker or a lead: right before it a `board:` line, the issue's number from the name, else <n>; printed only (#466).
+# to its idle notice instead (CORE section 4, Control; #365). The line's ` $<limit>` (#831, watch-sessions' OVER): the round's
+# remainder as the round gate computes it (budget.cost less the task's spend) when above 0, else a quarter of budget.cost; budget.cost
+# with a sub-contract or no run log; a tester a quarter of it (#788); no contract or no budget.cost: none. A tester, a worker or a lead: right before it a `board:` line, the issue's number from the name, else <n>; printed only (#466).
 # A worker or a lead: before the launch it prints the conflict foresight (CORE §4a) - merge-queue status
 # with the brief's `touches` - as `foresight:` lines; informational, never a stop.
 # The contract must pass check-contract before it goes out (CORE §4, #267): --contract <file>, or for a
@@ -377,6 +379,12 @@ else
     echo "round gate: $rline - passed on the owner's words: $owok"
   else echo "round gate: $rline$okt"; fi
 fi
+# the watch line's cost limit (#831, the header): the round's remainder, else a quarter; budget.cost where none was computed; a tester's quarter
+wlim="" wc=""
+case "$rno" in "a tester"|"a sub-contract"|"no run log"|"") [ -z "$cfile" ] || [ -n "$rnc" ] ||
+  wc="${rest:-$(bash "$sd/check-contract.sh" --field budget.cost "$cfile" 2>/dev/null | tr -d '\r' || true)}" ;; esac
+[ -z "$wc" ] || wlim="$(awk -v c="${wc#\$}" -v s="${rsp:-0}" -v k="$rno" 'BEGIN { if (c !~ /^[0-9]*[.]?[0-9]+$/ || c + 0 <= 0) exit
+  v = (k == "a tester") ? c / 4 : (k != "") ? c : c - s; if (v <= 0) v = c / 4; printf "%.2f", v }')"
 # the lead's go gate (#558, the header): a lead's sub-task starts only after the coordinator's go
 gsub="" gw="" gt="" n0="${name%% *}"; case "$n0" in "#"*.*) gsub="named $n0" ;; esac
 [ -n "$gsub" ] || case "$report" in "#"*" lead:"*) gsub="reporting to $report" ;; esac
@@ -722,4 +730,4 @@ else
     bn="$(printf '%s' "$name" | sed -n 's/^#\([0-9][0-9]*\).*/\1/p')"
     echo "board: move issue #${bn:-<n>} to In Progress on the board, by the project's words (PROJECT.md) where it has none" ;;
   esac
-  echo "watch: keep one scripts/watch-sessions running on coordinator/watch.txt (a lead: its notes folder's watch.txt; CORE section 4, Control) and add this one line to the list: ${bgid:-$name}${lead:+ @120}"; fi
+  echo "watch: keep one scripts/watch-sessions running on coordinator/watch.txt (a lead: its notes folder's watch.txt; CORE section 4, Control) and add this one line to the list: ${bgid:-$name}${lead:+ @120}${wlim:+ \$$wlim}"; fi

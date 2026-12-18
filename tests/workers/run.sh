@@ -1196,6 +1196,21 @@ check 0 "gate, no contract: a lead's sub-task, as before" -- start --name "#504.
 expect_in "round gate: no contract, no gate"; rgone "gate, no contract: a lead's sub-task"
 check 0 "gate, no contract: another role, as before" -- start --name "#502 verifier: G" "${NC[@]}" --branch 502-g
 expect_in "round gate: a verifier, no gate"; rgone "gate, no contract: another role"
+# the watch: line's cost limit (#831): ` $<limit>` at its end (dollars; trailing zeros allowed) by the round gate's numbers; dry runs print the name
+wend() { local l; l="$(printf '%s\n' "$LAST" | tr -d '\r' | grep '^watch:')"; printf '%s\n' "$l" | grep -Eq -- "list: $2\$" || { echo "FAIL (watch limit: $1): the watch: line does not end with /list: $2/: $l"; fail=1; }; }
+check 0 "watch limit: a second round, the remainder" -- start --name "#501 worker: G" "${RG[@]}" --branch 501-g --brief-file "$tmp/brief.md" --contract "$tmp/rg501.md" --dry-run
+wend "the remainder 14 - 5.50" '#501 worker: G \$8\.50*'
+rgc 501 5 > "$tmp/rg501o.md"
+check 0 "watch limit: a round after an overshoot, a quarter" -- start --name "#501 worker: G" "${RG[@]}" --branch 501-g --brief-file "$tmp/brief.md" --contract "$tmp/rg501o.md" --dry-run
+wend "spent 5.50 of 5: a quarter of 5" '#501 worker: G \$1\.250*'
+check 0 "watch limit: a sub-contract, budget.cost" -- start --name "#504.1 worker: G" "${RG[@]}" --go "go" --branch 504-1-g --brief-file "$tmp/brief.md" --contract "$tmp/rg504.md" --dry-run
+wend "a sub-contract" '#504\.1 worker: G \$14(\.0+)?'
+check 0 "watch limit: no run log, budget.cost" -- start --name "#501 worker: G" --repo "$rgr" --model opus --safety "$tmp/safety.json" --report-to x --branch 501-g --brief-file "$tmp/brief.md" --contract "$tmp/rg501.md" --dry-run
+wend "no run log" '#501 worker: G \$14(\.0+)?'
+check 0 "watch limit: a tester, a quarter" -- start --name "#501 tester: G" "${RG[@]}" --branch 501-g --brief-file "$tmp/brief.md" --contract "$tmp/rg501.md" --dry-run
+wend "a tester" '#501 tester: G \$3\.50*'
+check 0 "watch limit: no contract, no limit" -- start --name "#501 worker: G" "${NC[@]}" --branch 501-g
+wend "no contract" '#501 worker: G'
 
 # --- the lead's go gate (#558): a lead's sub-task (named `#<n>.<m>`, or reporting to a `#<n> lead:`) starts only on the coordinator's go ---
 gl="$tmp/repo/.claude/worktrees/558-lead"; git -C "$tmp/repo" worktree add -q --no-track -b 558-lead "$gl" main
