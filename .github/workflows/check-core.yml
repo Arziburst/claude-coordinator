@@ -26,7 +26,7 @@ name: check-core
 #need resume     ^scripts/resume-session\. ^scripts/agents-list\. ^scripts/session-tokens\. ^tests/resume-session/  # resume-session against a stub claude (a copy's journal line reads session-tokens)
 #need agentslist ^scripts/(agents-list|start-worker|cleanup-worker|merge-queue|runs|selftest|watch-sessions|resume-session)\. ^tests/agents-list/  # agents-list on fixture listings and a stub claude, and that each reader calls it (#706)
 #need reportissue ^scripts/report-issue\. ^tests/report-issue/  # report-issue against a stub gh
-#need watch      ^scripts/watch-sessions\. ^scripts/agents-list\. ^tests/watch-sessions/  # watch-sessions against a stub claude
+#need watch      ^scripts/watch-sessions\. ^scripts/agents-list\. ^scripts/session-tokens\. ^tests/watch-sessions/  # watch-sessions against a stub claude
 #need ccformats  ^scripts/cc-formats\. ^tests/cc-formats/ ^scripts/selftest\.  # cc-formats against a stub claude (and selftest env's line)
 #need runs       ^scripts/runs\. ^scripts/agents-list\. ^scripts/session-tokens\. ^tests/runs/  # runs against fixture transcripts and a stub claude (it reads them through session-tokens)
 #need reset      !pr  # reset-coordinator on scratch projects in a temp folder, against a stub gh and a stub claude
