@@ -44,7 +44,7 @@
 #    one command and no other, `RI_PART=<k>/<n> bash tests/report-issue/run.sh sh`. The #need citimes line holds ^tests/workers/ ^tests/report-issue/ (the lists read them).
 # #774: the #need shims line holds ^settings\.example ^scripts/hooks/ ^tests/selftest/hooks/ (check-shims reads them), and still ^tests/check-shims/ and its script list.
 # #777: in tests/workers/run.sh and tests/report-issue/run.sh a helper defined after the first `# --- ` line is called only in its own section (a WK_PART or RI_PART run skips the others).
-# #813: under Git Bash on Windows the split section's OS-independent checks print one `SKIP (split)` line and run on ubuntu and macos only; the checks on the real cases.txt (SG.all, the SG pass of the n loop: CRLF there) still run.
+# #813: under Git Bash on Windows the split section's OS-independent checks print one `SKIP (split)` line and run on ubuntu and macos only; the checks on the real cases.txt (SG.all, the SG pass of the n loop) still run; they are not CRLF coverage: both readers of cases.txt strip CR (the awk here, tests/safety-guard/run.sh:18), only $1 is tested, and it has no blank lines.
 set -u
 [ $# -gt 0 ] || { sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 2; }; kind="$1"; shift; PS=("$@")
 case "$kind" in sh) ;; parts) [ "${PS[*]:-}" = sh ] || { echo "parts needs: sh" >&2; exit 2; } ;; *) echo "unknown kind: $kind" >&2; exit 2 ;; esac
@@ -218,7 +218,7 @@ fi
 if [ "$kind" = sh ]; then   # #405: the split guard set, through a fixture hook that logs its case's word and blocks block-*; `wrong` fails its verdict, in one part only
   d="$tmp/split"; mkdir -p "$d/t"; sg="$core/tests/safety-guard/run.sh"; h="$(m "$d/hook.sh")"; wf="$core/.github/workflows/check-core.yml"
   printf '%s\n' '#!/usr/bin/env bash' 'in="$(cat)"; printf "%s\n" "$in" | sed "s/.*\"command\":\"echo \([a-z-]*\)\".*/\1/" >> "$SG_FIX_LOG"; case "$in" in *block-*) exit 2 ;; esac; exit 0' > "$d/hook.sh"
-  win=0; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) win=1; echo "SKIP (split): Windows - the OS-independent split checks run on ubuntu and macos (#813)" ;; esac; lok=1   # #813: Windows keeps only the checks on the real cases.txt (SG.all, the SG pass of the n loop)
+  win=0; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) win=1; echo "SKIP (split): Windows - the OS-independent split checks run on ubuntu and macos (#813)" ;; esac; lok=1   # #813: Windows keeps only the checks on the real cases.txt (SG.all, the SG pass of the n loop); not CRLF coverage, see the header
   if [ "$win" = 0 ]; then
   printf 'block\twork\techo block-a\nallow\twork\techo a\n# a comment\tx\n\nallow\twork\techo a\nallow\twork\techo b\t-\t-\t-\tx\nblock\ttimed:work\techo block-t\nallow\ttimed:work\techo t\nallow\twork\techo c\nblock\twork\techo block-d\nblock\twork\techo wrong\nallow\twork\techo e\n' > "$d/cases.txt"
   printf '%s\n' a a b block-a block-d block-t c e t wrong | sort > "$d/want"; sum=0; okp=0

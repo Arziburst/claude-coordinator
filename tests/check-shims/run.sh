@@ -159,9 +159,10 @@ for x in la4 lb4; do printf '%s\n2026-10-01\t12\tworker\tordinary\topus\thigh\t1
 same "runs add -LaterRound" 0 runs add -Log "$T/la4.tsv" -Session s1 -Task 12 -Role worker -Kind ordinary -Model opus -Effort high -Estimate:- -EstimateTime:- \
   -Result done -Date 2026-10-02 -LaterRound -- add --log "$T/lb4.tsv" --session s1 --task 12 --role worker --kind ordinary --model opus --effort high \
   --estimate - --estimate-time - --result done --date 2026-10-02 --later-round
-# session-tokens (a config folder of fixture transcripts): a session, -Session, an unknown one, -Since, -Prune
+# session-tokens (a config folder of fixture transcripts): a session, -Session, -CostOnly, an unknown one, -Since, -Prune
 same "session-tokens, a session" 0 session-tokens s1 -- s1
 same "session-tokens -Session" 0 session-tokens -Session s1 -- s1
+same "session-tokens -CostOnly" 0 session-tokens -CostOnly s1 -- --cost-only s1
 same "session-tokens, an unknown session" 1 session-tokens nosuchsession -- nosuchsession
 same "session-tokens -Since" 0 session-tokens -Since 2026-10-05T17:00:00Z -- --since 2026-10-05T17:00:00Z
 mkdir -p "$tmp/pcfg"; export CLAUDE_CONFIG_DIR="$T/pcfg"; same "session-tokens -Prune" 0 session-tokens -Prune -- --prune; unset CLAUDE_CONFIG_DIR
