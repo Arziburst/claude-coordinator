@@ -86,7 +86,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   launched from the root load that file too (measured: a project's number over the account's), and a number in the
   worker safety file wins over it, so the step writes there the number workers ran with before. Session-insights'
   `context` line counts over the window `--window` gives, default 1000000. The one exception (#836): a partner
-  coordinator runs with 500000 in its own user settings, set at its birth (PARTNER *Birth* step 5); the main keeps the full window.
+  coordinator runs with 500000 per model in the project's git-ignored `.claude/settings.local.json` on its machine, set at its birth (PARTNER *Birth* step 5); the main keeps the full window.
   **The checkpoint before a compaction (#342):** beside the coordinator's `SessionStart` entry, and only
   there (never a worker's or an assistant's settings), a `PreCompact` entry runs
   `scripts/hooks/before-compact.sh` (Windows `before-compact.ps1`) with a timeout above the listing's
