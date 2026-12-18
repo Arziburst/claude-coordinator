@@ -424,5 +424,49 @@ printf '%s\n%s\n%s\n%s\nd4e5f6a7\ne5f6a7b8\n' $A $B $C 0a1b2c3d > "$L"
 printf '%s blocked busy w-a\n%s done idle w-b\n%s working w-c\nd4e5f6a7 stopped w-d\n0a1b2c3d blocked waiting w-0\n' $A $B $C > "$STUB_D/list-1"
 run --list "$L" --once --quiet-seconds 600; code 0
 [ "$out" = "$(printf 'BLOCKED 0a1b2c3d w-0\nSTOPPED d4e5f6a7 w-d\nGONE e5f6a7b8')" ] && ok || bad "expected exactly BLOCKED 0a1b2c3d, STOPPED d4e5f6a7, GONE e5f6a7b8"
+# --- OVER (#831): a line may end with ` $<limit>` (dollars, decimals; after a ` @<n>` too); the cost is the status file's total_cost_usd
+# (<config>/coordinator/sessions/<sessionId>.json) read through session-tokens' cost-only mode. Access points (named by the tester):
+# `session-tokens.sh --cost-only <sessionId>` prints the full run's `cost` line alone; `OVER <id> <name> <cost> of <limit>`, a `$` before either
+# number allowed, trailing zeros too; no status file: a stderr line holding WARN and the session's id, once per session in a run
+unset CLAUDE_CONFIG_DIR; SP0=5e550000-0000-4000-8000-00000000000
+ofresh() { bfresh "$1"; export HOME="$STUB_D.home" USERPROFILE="$STUB_D.home"; SD="$HOME/.claude/coordinator/sessions"; mkdir -p "$SD"; }
+sf() { printf '{"session_id":"%s%s","total_cost_usd":%s}\n' $SP0 "$1" "$2" > "$SD/$SP0$1.json"; }   # sf <row of the listing, 1-9> <cost>
+erun() { ( cd "$STUB_D.cwd" && ws "$@" 2> "$STUB_D.err" ) > "$STUB_D.out" & local p=$! t=0   # run, with stderr apart in $err
+  while kill -0 $p 2>/dev/null && [ $t -lt 600 ]; do sleep 0.1; t=$((t + 1)); done
+  if kill -0 $p 2>/dev/null; then kill $p 2>/dev/null; wait $p 2>/dev/null; rc=124; else wait $p; rc=$?; fi
+  out="$(tr -d '\r' < "$STUB_D.out")"; err="$(tr -d '\r' < "$STUB_D.err")"; }
+ofresh "OVER: at the limit (decimals), the watcher ends on that poll, exit 0"
+echo "$A \$1.77" > "$L"; sf 1 1.77; echo "$A working w-a" > "$STUB_D/list-1"; echo "$A done w-a" > "$STUB_D/list-2"
+run --list "$L" --interval 1; code 0; has "^OVER $A w-a "'\$?1\.770* of \$?1\.770*$'; hasnt "^(GONE|STOPPED)"; calls -eq 1
+ofresh "OVER: below the limit nothing; the cost passes it on a later poll: OVER"
+echo "$A \$1.77" > "$L"; sf 1 1.7699; echo "$A working w-a" > "$STUB_D/list-1"; cp "$SD/${SP0}1.json" "$STUB_D.below"; sf 1 2.5
+cp "$SD/${SP0}1.json" "$STUB_D.next"; cp "$STUB_D.below" "$SD/${SP0}1.json"; printf 'cp "%s" "%s"\n' "$STUB_D.next" "$SD/${SP0}1.json" > "$STUB_D/after-1"
+run --list "$L" --interval 1; code 0; has "^OVER $A w-a "'\$?2\.50* of \$?1\.770*$'; hasnt "^GONE"; calls -eq 2
+ofresh "OVER: a line without a limit is today's output, byte for byte, beside one with a limit"
+printf '%s\n%s\n' $A $B > "$L"; sf 1 9; sf 2 9; printf '%s working w-a\n%s done w-b\n' $A $B > "$STUB_D/list-1"
+run --list "$L" --once; code 0; [ "$out" = "STOPPED $B w-b" ] && ok || bad "expected exactly: STOPPED $B w-b"
+printf '%s\n%s $1\n' $A $B > "$L"; printf '%s working w-a\n%s working w-b\n' $A $B > "$STUB_D/list-1"; rm -f "$STUB_D/n"
+run --list "$L" --once; code 0; has "^OVER $B w-b "'\$?9(\.0+)? of \$?1(\.0+)?$'; hasnt "^OVER $A"; [ "$(printf '%s\n' "$out" | grep -c .)" = 1 ] && ok || bad "expected one line"
+ofresh "OVER: once per session and limit across restarts; a raised limit re-arms it"
+echo "$A \$2" > "$L"; sf 1 3; echo "$A working w-a" > "$STUB_D/list-1"; echo "$A done w-a" > "$STUB_D/list-3"; echo "$A working w-a" > "$STUB_D/list-4"
+run --list "$L" --once; code 0; has "^OVER $A w-a "'\$?3(\.0+)? of \$?2(\.0+)?$'
+run --list "$L" --interval 1; code 0; hasnt "^OVER"; has "^STOPPED $A w-a\$"; calls -eq 3
+echo "$A \$2.5" > "$L"; run --list "$L" --once; code 0; has "^OVER $A w-a "'\$?3(\.0+)? of \$?2\.50*$'
+ofresh "OVER: \` @<n> \$<l>\` - the own quiet limit still holds, the cost limit too; no GONE"
+printf '%s @2s $5\n%s @600s $1.5\n' $A $B > "$L"; sf 1 9; sf 2 1; printf '%s idle w-a\n%s working w-b\n' $A $B > "$STUB_D/list-1"
+run --list "$L" --interval 1 --quiet-seconds 600; code 0; has "^QUIET $A w-a [0-9]+\$"; hasnt "^(OVER|GONE)"
+printf '%s @600s $1\n' $B > "$L"; sf 2 2; run --list "$L" --once; code 0; has "^OVER $B w-b "'\$?2(\.0+)? of \$?1(\.0+)?$'; hasnt "^GONE"
+ofresh "OVER: a name holding blanks with a limit matches; GONE prints the entry without it"
+printf '#12 worker: Fix the thing $2\n#13 worker: Gone away $2\n' > "$L"; sf 1 3; echo "$A working #12 worker: Fix the thing" > "$STUB_D/list-1"
+run --list "$L" --once; code 0; has "^OVER $A #12 worker: Fix the thing "'\$?3(\.0+)? of \$?2(\.0+)?$'; has "^GONE #13 worker: Gone away\$"
+ofresh "OVER: no status file - no OVER, one stderr WARN per session over three polls, stdout as before"
+printf '%s $1\n%s $1\n' $A $B > "$L"; printf '%s working w-a\n%s working w-b\n' $A $B > "$STUB_D/list-1"; printf '%s done w-a\n%s done w-b\n' $A $B > "$STUB_D/list-3"
+erun --list "$L" --interval 1; code 0; has "^STOPPED $A w-a\$"; has "^STOPPED $B w-b\$"; hasnt "OVER|WARN"; calls -eq 3
+[ "$(printf '%s\n' "$err" | grep -c WARN)" = 2 ] && printf '%s\n' "$err" | grep WARN | grep -q "$A" && printf '%s\n' "$err" | grep WARN | grep -q "$B" && ok || bad "expected two WARN lines on stderr, one naming $A, one $B; stderr: $err"
+ofresh "session-tokens --cost-only: the full run's cost line alone, with a status file and with a running session's transcript"
+sf 1 1.23456; st() { bash "$core/scripts/session-tokens.sh" "$@" 2>&1 | tr -d '\r'; }
+out="$(st ${SP0}1 | grep '^cost')"; [ -n "$out" ] && [ "$(st --cost-only ${SP0}1)" = "$out" ] && ok || bad "--cost-only: $(st --cost-only ${SP0}1)"
+mkdir -p "$HOME/.claude/projects/-x"; printf '%s\n' '{"type":"assistant","timestamp":"2026-12-18T00:00:00Z","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":1,"output_tokens":1}}}' > "$HOME/.claude/projects/-x/${SP0}1.jsonl"
+out="$(st ${SP0}1 | grep '^cost')"; [ -n "$out" ] && [ "$(st --cost-only ${SP0}1)" = "$out" ] && ok || bad "--cost-only with a transcript: $(st --cost-only ${SP0}1)"
 echo "watch-sessions ($kind${1:+ $1}): $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
