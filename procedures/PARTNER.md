@@ -125,6 +125,11 @@ would miss the partner's own rounds; rows written there collide at the next merg
    main hands it those checks and knows what CI lacks. The partner also makes `partners/<label>/RUNS.tsv` with
    the header line of `state`'s `RUNS.tsv`: start-worker refuses a `--state` folder holding neither `RUNS.tsv`
    nor `briefs/`, and a `--runs` file that does not exist.
+5. **The partner's compaction window (#836):** `"autoCompactWindow": 500000` for each model it runs, in its own user
+   settings (`modelSettings.<model>`, in force from its next start: TOOLKIT *Usage and limits*), on the owner's word
+   typed in its session (a settings change, never relayed: *Whose word*). Why: the main
+   keeps the state, the journal and the owner's decisions, so a partner loses little to an earlier compaction; Claude
+   Code's `auto` compacted the macOS partner at ~368k, a window nobody chose. The main keeps the full window (TOOLKIT *After a compaction*).
 
 ## Moving an existing copy onto this procedure
 1. The owner's *Partners* lines come first (*Declaring one*).
