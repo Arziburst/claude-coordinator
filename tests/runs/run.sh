@@ -507,5 +507,26 @@ printf '\xEF\xBB\xBF%s\r\n2026-10-30\t80\tworker\tordinary\topus\thigh\t3\t1000\
 run add --log "$L" "${LA[@]}" --result done --later-round; code 0; lrrow "4000 3.2500 2026-10-11T10:00:00Z 7 6"
 [ "$(grep -c $'\xEF\xBB\xBF' "$L")" = 1 ] && [ "$(tail -c 2 "$L" | od -An -c | tr -d ' ')" = '\r\n' ] && [ "$(tr -cd '\n' < "$L" | wc -c | tr -d ' ')" = "$(crs "$L")" ] && ok || bad "the BOM or a CRLF was lost"
 
+# #863: a subagent resumed for another round appends to its own agent-<id>.jsonl. A later `add --in --agent` row holds the
+# transcript's tokens, own cost and active less the earlier rows of its start whose cost is `in ...`; the start and the wall
+# stay the transcript's; nothing new since those rows: refused, exit 2, a `runs:` line naming their start, the file unchanged
+AG3=abc863; AGF="$CLAUDE_CONFIG_DIR/projects/p490/parent490/subagents/agent-$AG3.jsonl"; S3=2026-10-13T10:00:00Z
+# around <HH:MM>...: the agent's transcript gets one message of 1000 tokens (0.1000 at the prices below) at each 2026-10-13T<HH:MM>
+around() { local m; for m in "$@"; do printf '{"type":"assistant","message":{"id":"msg_r%s","model":"claude-opus-5-5","usage":{"input_tokens":1000,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}},"timestamp":"2026-10-13T%s:00.000Z"}\n' "$m" "$m" >> "$AGF"; done; }
+# agrow <file> <want "tokens cost start wall active own_cost">: the file's last row
+agrow() { local g; g="$(lastline "$1" | awk -F'\t' '{ print $8, $9, $11, $12, $13, $16 }')"; [ "$g" = "$2" ] && ok || bad "the row: '$g', want '$2'"; }
+fresh "add --in --agent, an agent resumed for rounds 2 and 3: each row the new records' tokens, own cost and active; the start and the wall the transcript's (#863)"
+printf '%s\n' "$H" > "$L"; printf 'claude-opus-5-5 100 0 0 0\n' > "$tmp/prices.txt"; RA=(--in coordinator --tokens 1 --agent $AG3 "${V[@]}")
+around 10:00 10:02; run add --log "$L" "${RA[@]}"; code 0; agrow "$L" "2000 in coordinator $S3 2 2 0.2000"
+around 10:30 10:31; run add --log "$L" "${RA[@]}"; code 0; agrow "$L" "2000 in coordinator $S3 31 1 0.2000"
+printf '%s\n' "$out" | grep -qxF -- "$(lastline "$L")" && ok || bad "the written row is not printed"
+around 11:00; run add --log "$L" "${RA[@]}"; code 0; agrow "$L" "1000 in coordinator $S3 60 0 0.1000"
+name="add --in --agent: the three rows together are one row over the whole transcript (tokens, active, own cost)"
+printf '%s\n' "$H" > "$L.one"; run add --log "$L.one" "${RA[@]}"; code 0; agrow "$L.one" "5000 in coordinator $S3 60 3 0.5000"
+g="$(tr -d '\r' < "$L" | awk -F'\t' 'NR > 1 { k += $8; a += $13; o += $16 } END { printf "%d %d %d %.4f", NR - 1, k, a, o }')"
+[ "$g" = "3 5000 3 0.5000" ] && ok || bad "the rows' count and sums: '$g', want '3 5000 3 0.5000'"
+name="add --in --agent, no record since its rows: refused, exit 2, a line naming their start, the file unchanged"
+cp "$L" "$L.before"; run add --log "$L" "${RA[@]}"; code 2; has "^runs: .*$S3"; same "$L" "$L.before"; rm -f "$tmp/prices.txt"
+
 echo "runs ($kind${1:+ $1}): $pass passed, $fail failed"
 [ "$fail" = 0 ]
