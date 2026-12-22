@@ -105,6 +105,7 @@
 # the words. The coordinator's own starts and an assistant: no gate, no line. Limit: the lead could write either itself.
 # The contract's copy (#387): a worker or a lead whose contract (--contract or in the brief) has `bounds:`, where <state>/briefs/ exists (--state, default <repo>/coordinator): just before the launch it is copied to
 # <state>/briefs/<branch, / as ->-contract.md for the merge queue, over an older copy, one line naming it (a dry run says so and writes nothing). Never committed; a copy that fails stops the start.
+# An existing copy holding a bound glob the new contract lacks (a merge round's own bounds, #864) is kept, nothing written: one line names it, the globs and CONTRACT.md, and the start goes on.
 # No <state>/briefs/: the copy goes to <config>/coordinator/briefs/contract-<branch>-<time>-<pid>.md. The launch text's line "The contract as a file ... check-bounds" names the copy (#745).
 # Reference script — run it with --dry-run first on a new machine (TOOLKIT.md).
 set -euo pipefail
@@ -475,9 +476,9 @@ else
   first="YOUR WORKING COPY is $wt, a worktree of $root. Work in it by absolute path (git -C $wt ..., files under $wt); do not use EnterWorktree; never change files outside it."
 fi
 if [ -n "$asst" ]; then first="$first
-Questions to: the session named \"$report\" (SendMessage) - only what your folder, the run log and the journal do not hold."
+Questions to: the session named \"$report\" (SendMessage) - only what your folder, the run log and the journal do not hold; if SendMessage is deferred, load it first with ToolSearch (select:SendMessage)."
 else first="$first
-Report to: the session named \"$report\" (SendMessage) - your report and your questions."; fi
+Report to: the session named \"$report\" (SendMessage) - your report and your questions; if SendMessage is deferred, load it first with ToolSearch (select:SendMessage)."; fi
 # the role from the name (#<task> <role>: <title>): a session is not a subagent, so its role file's body
 # heads the brief (TOOLKIT Roles) - from this core's roles/, unless the brief already carries it
 role="$(printf '%s' "$name" | sed -n 's/^\(#[^ ]* \)\{0,1\}\([a-z]*\):.*/\2/p')"
@@ -617,7 +618,11 @@ if [ -n "$notes" ]; then
 fi
 # the contract's copy, named above (#387, #745, the header)
 if [ -n "$cto" ]; then
-  if [ "$dry" = 1 ]; then echo "[dry-run] $cdo $cto"
+  # #864: the globs of the copy's bounds (every `bounds:` block) that the new contract lacks: a round's own bounds never replace the whole PR's (CONTRACT.md, #840)
+  clack=""; [ ! -f "$cto" ] || clack="$(awk '{ sub(/\r$/, "") } FNR == 1 { on = 0 } /^[ \t]*[a-z_]+:/ { on = /^[ \t]*bounds:/; next }
+    on && $1 == "-" && $3 ~ /^[0-9]+$/ { g = $2; gsub(/^["\047]|["\047]$/, "", g); if (FNR == NR) have[g] = 1; else if (!(g in have) && !said[g]++) printf " %s", g }' "$cfile" "$cto")"
+  if [ -n "$clack" ]; then echo "$([ "$dry" != 1 ] || echo '[dry-run] ')contract copy kept for the merge queue: $cto - the new contract lacks its bound globs$clack, and a later contract states the whole PR's bounds (CONTRACT.md): nothing written; the queue and check-bounds read the kept copy"
+  elif [ "$dry" = 1 ]; then echo "[dry-run] $cdo $cto"
   else
     # read first: --contract may be the copy itself, in any spelling (the x keeps the last line breaks through $(...))
     cbytes="$(cat "$cfile" && printf x)" && mkdir -p "$(dirname "$cto")" && printf '%s' "${cbytes%x}" > "$cto" ||
@@ -699,11 +704,13 @@ else
   # (its stderr through a file too: a process it leaves running must not hold the pipe start-worker.ps1 reads, #770)
   bgo="$(mktemp "${TMPDIR:-/tmp}/start-worker-bg.XXXXXX")"
   lrc=0; ( cd "$from" && claude --bg --name "$name" --model "$model" ${eff[@]+"${eff[@]}"} --permission-mode "$mode" --settings "$safety" "$msg" ) > "$bgo" 2> "$bgo.err" || lrc=$?
+  # #864: claude refused the folder as not trusted (TOOLKIT *Directory and trust*): one more line after launch failed names the owner's step; trust is never automated (CORE §1.9)
+  ntr=""; ! cat "$bgo" "$bgo.err" | grep -qi 'not trusted' || ntr=$'\n'"the folder $from is not trusted: the owner opens claude there once (cd \"$from\" && claude), accepts the trust prompt and exits it; then start again"
   cat "$bgo"; cat "$bgo.err" >&2; bgid="$(tr -d '\r' < "$bgo" | sed -n 's/.*backgrounded[^0-9A-Za-z]*\([0-9A-Za-z][0-9A-Za-z-]*\).*/\1/p' | head -n 1)"; rm -f "$bgo" "$bgo.err"
   [ "$lrc" = 0 ] ||
     { [ -z "$lfile" ] || rm -f "$lfile"
-      if [ -n "$asst" ]; then echo "launch failed: claude --bg did not start the session. Created: $made - start again" >&2; exit 1; fi
-      echo "launch failed: claude --bg did not start the session. Created: $made - clean it with cleanup-worker (--worktree $wt), or start again with the same branch" >&2; exit 1; }
+      if [ -n "$asst" ]; then echo "launch failed: claude --bg did not start the session. Created: $made - start again$ntr" >&2; exit 1; fi
+      echo "launch failed: claude --bg did not start the session. Created: $made - clean it with cleanup-worker (--worktree $wt), or start again with the same branch$ntr" >&2; exit 1; }
   # wait (up to 20 s) until the new session is listed, so the next step does not race it
   i=0
   # the listing as agents-list.sh reads it (#706): the name unescaped in its fifth column; named() its sessions of this name
