@@ -1226,6 +1226,11 @@ check 0 "parts: --owner-ok passes 613, the line as before" -- start --name "#613
 rgx "parts: 613 --owner-ok" "round gate: round 10, task 613, spent 36.00 against estimate 14, API list price - passed on the owner's words: the owner said go on"; expect_in "[dry-run]"; rgone "parts: 613 --owner-ok"
 check 1 "parts: no contract, 613 refused as before, no clause" -- start --name "#613 worker: G" "${NC[@]}" --branch 613-g
 rgx "parts: no contract" "refused: round 10, task 613, spent 36.00, no contract so no estimate: the cost rule could not apply, the round count only, $RGP"; rgrefused "parts: no contract"
+# #847: an id is a part only when the text before its last dash ends in a digit (613-C, 613-2, gps-7-C); a prefixed id (gps-7, ARXVR-12) is no part: the clause
+{ sed -n 1p "$rg/coordinator/RUNS.tsv"; RGN=1; for i in gps-7 ARXVR-12 613-C 613-2 gps-7-C; do rgl worker $i 1.00; rgl worker $i 1.00; done; } > "$tmp/rg847.tsv"
+for i in gps-7:clause ARXVR-12:clause 613-C: 613-2: gps-7-C:; do h="${i#*:}"; i="${i%:*}"; rgc "$i" 14 > "$tmp/rg847.md"
+  check 1 "parts (#847): $i's third round is refused" -- start --name "#$i worker: G" "${RG[@]}" --runs "$tmp/rg847.tsv" --branch "$i-g" --brief-file "$tmp/brief.md" --contract "$tmp/rg847.md" --dry-run
+  rgx "parts (#847): $i, ${h:-no clause}" "refused: round 3, task $i, spent 2.00 against estimate 14, $RGP${h:+ (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)}"; rgrefused "parts (#847): $i"; done
 # the watch: line's cost limit (#831): ` $<limit>` at its end (dollars; trailing zeros allowed) by the round gate's numbers; dry runs print the name
 wend() { local l; l="$(printf '%s\n' "$LAST" | tr -d '\r' | grep '^watch:')"; printf '%s\n' "$l" | grep -Eq -- "list: $2\$" || { echo "FAIL (watch limit: $1): the watch: line does not end with /list: $2/: $l"; fail=1; }; }
 check 0 "watch limit: a second round, the remainder" -- start --name "#501 worker: G" "${RG[@]}" --branch 501-g --brief-file "$tmp/brief.md" --contract "$tmp/rg501.md" --dry-run
