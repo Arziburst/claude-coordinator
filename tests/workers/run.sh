@@ -1001,7 +1001,7 @@ git -C "$tmp/repo" worktree remove --force "$nwt/314-lead" 2>/dev/null; git -C "
 # that line or the one right after it, in both launch shapes; a worker's and a tester's first two lines
 # stay as they were and name no notes folder
 first2() { printf '%s\n' "$(cat "$STUB_LOG.arg" 2>/dev/null)" | tr -d '\r' | sed -n '1,2p'; }
-# #737: Claude Code's worktree isolation refuses Write, Edit and a heredoc into the notes folder, so the
+# #737: Claude Code's worktree isolation refuses Write, Edit and NotebookEdit into the notes folder, and may refuse a heredoc whose text holds a git command (#854), so the
 # notes line (the one naming <branch>.lead) says how it is written, in both launch shapes: the words cp,
 # printf, Write and heredoc, each a whole word in that case, outside the folder's path
 notes_how() {   # notes_how <branch> <launch shape>
