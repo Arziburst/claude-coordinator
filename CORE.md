@@ -405,7 +405,7 @@ The continuous work:
    round, or a task whose rows sum to at least twice `budget.cost`, with the numbers, unless `--owner-ok <the
    owner's words>`; the coordinator journals the words. Before passing it for round 3 the coordinator tells the owner
    whether every member a finding listed is closed (§6, #822). A round given by a message to a live session passes no
-   gate, so a third round is always a fresh worker on the pushed branch. A session still running has no row
+   gate, so a third round is always a fresh worker on the pushed branch. A task delivered in parts gives each part its own contract, `id: <n>-<part>` (a letter or a number: `613-C`, `426-1`), a branch starting `<n>-<part>-` and run rows of that id, while a later round of the same contract keeps its id, which the gate counts; a dot id `<n>.<k>` stays a lead's sub-contract (#793). A session still running has no row
    yet, so its spend is not in the sum. A contract on an important component carries `bounds:` and `wall:`
    (CONTRACT.md); a PR over its bounds stops at the merge queue, past it only with `--over-bounds-ok <pr>:<the
    owner's words>`, printed and journaled by the coordinator. The coordinator could pass either flag on its
