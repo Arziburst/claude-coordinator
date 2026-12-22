@@ -381,6 +381,10 @@ fresh "task: columns by the header; another task, a cell without a number and a 
 { printf 'date\trole\ttask\tcost\tmodel\n'; trow tester 50 1.25; trow worker 50 '$2.50 prices'; trow verifier 50 'in a1b2'; trow worker 50 -; trow worker 500 9; trow worker 50.1 0.5; trow task 50 -; } > "$L"; cp "$L" "$L.before"
 run task --log "$L" --task 50; code 0; has '^2 4\.25$'; same "$L" "$L.before"
 run task --log "$L" --task 50.1; code 0; has '^1 4\.25$'
+fresh "task: a part's own id <n>-<part> (#793) counts its own rows; the task's id keeps its own"
+{ printf 'date\trole\ttask\tcost\tmodel\n'; trow worker 613 4.00; trow worker 613 4.00; trow tester 613-C 1.25; } > "$L"
+run task --log "$L" --task 613-C; code 0; has '^0 1\.25$'
+run task --log "$L" --task 613; code 0; has '^2 8\.00$'
 fresh "task: no header, a BOM and CRLF read as plain; no row at all"
 { printf '\357\273\277'; printf '2026-11-01\t50\tworker\tordinary\topus\thigh\t14\t100\t1.5\tdone\r\n'; } > "$L"
 run task --log "$L" --task 50; code 0; has '^1 1\.50$'
