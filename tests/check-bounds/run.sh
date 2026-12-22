@@ -144,6 +144,21 @@ lines tests/s.txt 2; printf 'pr 1\npr 2\nmain 1\nmain 2\nmain 3\nnew 1\nnew 2\n'
 mk m0 'tests/** 0'; mk m1 'tests/** 1'
 R="$M1^!"; t "a merge that adds no line of its own: main's lines are not counted" m0 0 'tests/** 0/0' 'check-bounds: OK'
 R="$M2^!"; t "a merge keeping both sides and adding 2 lines counts exactly 2" m1 1 'tests/** 2/1' 'check-bounds: OVER tests/** 2/1'
+# #857: run inside a nested git (the state repository: <project>/coordinator with its own .git) that would refuse, the enclosing repository is
+# read, once; a relative contract path is read from the caller's folder. Pinned, green before it: a worktree, and the refusals (#615).
+# nt <case> <folder> <contract path> <exit> [<line>...]: as t, run in that folder; without lines: that exit and never an OK
+nt() { local what="$1" d="$2" c="$3" want="$4" out rc w; shift 4; n=$((n + 1))
+  out="$(cd "$d" && bash "$core/scripts/check-bounds.sh" "$c" "$R" 2>&1)"; rc=$?; out="$(printf '%s\n' "$out" | tr -d '\r')"; w="$(printf '%s\n' "$@")"
+  [ "$rc" = "$want" ] && { [ $# = 0 ] && ! printf '%s\n' "$out" | grep -q 'check-bounds: OK' || [ "$out" = "$w" ]; } ||
+    { echo "FAIL ($what): want exit $want and:"; printf '%s\n' "${w:-(no OK)}" | sed 's/^/    /'; echo "  got exit $rc and:"; printf '%s\n' "$out" | sed 's/^/    /'; fail=1; }; }
+ns="$tmp/repo/coordinator"; git init -q -b main "$ns"; mkdir -p "$ns/briefs"; R='main...work'; g worktree add -q "$tmp/wt" work 2>/dev/null
+mkh n1 'touches: [src/three.txt]'; cp "$tmp/c/n1.md" "$tmp/c/tnone.md" "$ns/briefs/"
+nt "#857: a nested git's subfolder, the range not in it" "$ns/briefs" n1.md 0 'src/* 5/6' 'check-bounds: OK'
+git -C "$ns" -c user.email=t@t -c user.name=t commit -q --allow-empty -m state; git -C "$ns" branch -q work
+nt "#857: a nested git that has the range's names, the touches not in it" "$ns" briefs/n1.md 0 'src/* 5/6' 'check-bounds: OK'
+nt "#857: a nested git, the enclosing repository not the contract's either: refused" "$ns" briefs/tnone.md 2
+nt "#857: a worktree's subfolder, a relative path" "$tmp/wt/src" ../../c/n1.md 0 'src/* 5/6' 'check-bounds: OK'
+nt "#615: outside any repository" "$tmp/c" n1.md 2
 
 echo "check-bounds ($kind): $n cases, $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail
