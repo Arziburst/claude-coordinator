@@ -621,7 +621,7 @@ if [ -n "$cto" ]; then
   # #864: the globs of the copy's bounds (every `bounds:` block) that the new contract lacks: a round's own bounds never replace the whole PR's (CONTRACT.md, #840)
   clack=""; [ ! -f "$cto" ] || clack="$(awk '{ sub(/\r$/, "") } FNR == 1 { on = 0 } /^[ \t]*[a-z_]+:/ { on = /^[ \t]*bounds:/; next }
     on && $1 == "-" && $3 ~ /^[0-9]+$/ { g = $2; gsub(/^["\047]|["\047]$/, "", g); if (FNR == NR) have[g] = 1; else if (!(g in have) && !said[g]++) printf " %s", g }' "$cfile" "$cto")"
-  if [ -n "$clack" ]; then echo "$([ "$dry" != 1 ] || echo '[dry-run] ')contract copy kept for the merge queue: $cto - the new contract lacks its bound globs$clack, and a later contract states the whole PR's bounds (CONTRACT.md): nothing written; the queue and check-bounds read the kept copy"
+  if [ -n "$clack" ]; then echo "$([ "$dry" != 1 ] || echo '[dry-run] ')contract copy kept for the merge queue: $cto - the new contract lacks its bound globs$clack, and a later contract states the whole PR's bounds (CONTRACT.md): nothing written; the queue and check-bounds read the kept copy; to replace it on purpose, edit or remove the copy first"
   elif [ "$dry" = 1 ]; then echo "[dry-run] $cdo $cto"
   else
     # read first: --contract may be the copy itself, in any spelling (the x keeps the last line breaks through $(...))
@@ -705,7 +705,7 @@ else
   bgo="$(mktemp "${TMPDIR:-/tmp}/start-worker-bg.XXXXXX")"
   lrc=0; ( cd "$from" && claude --bg --name "$name" --model "$model" ${eff[@]+"${eff[@]}"} --permission-mode "$mode" --settings "$safety" "$msg" ) > "$bgo" 2> "$bgo.err" || lrc=$?
   # #864: claude refused the folder as not trusted (TOOLKIT *Directory and trust*): one more line after launch failed names the owner's step; trust is never automated (CORE §1.9)
-  ntr=""; ! cat "$bgo" "$bgo.err" | grep -qi 'not trusted' || ntr=$'\n'"the folder $from is not trusted: the owner opens claude there once (cd \"$from\" && claude), accepts the trust prompt and exits it; then start again"
+  ntr=""; ! grep -qi 'not trusted' "$bgo" "$bgo.err" || ntr=$'\n'"the folder $from is not trusted: the owner opens claude there once (cd \"$from\" && claude), accepts the trust prompt and exits it; then start again"
   cat "$bgo"; cat "$bgo.err" >&2; bgid="$(tr -d '\r' < "$bgo" | sed -n 's/.*backgrounded[^0-9A-Za-z]*\([0-9A-Za-z][0-9A-Za-z-]*\).*/\1/p' | head -n 1)"; rm -f "$bgo" "$bgo.err"
   [ "$lrc" = 0 ] ||
     { [ -z "$lfile" ] || rm -f "$lfile"

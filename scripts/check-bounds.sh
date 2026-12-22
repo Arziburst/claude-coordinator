@@ -55,8 +55,10 @@ tch="$(printf '%s\n' "$b" | sed -n 's#^//t ##p')"; repo="$(printf '%s\n' "$b" | 
 bad="$(printf '%s\n' "$b" | sed -n 's/^ //p' | head -n 1)"
 [ -z "$bad" ] || { echo "check-bounds: a malformed bound (- <glob> <max added lines>): $bad"; exit 2; }
 [ -n "$b" ] || { echo "check-bounds: no bounds"; exit 0; }
-# #857: up, before a refusal for the folder: once, the same check in the repository enclosing this one's top level, the contract's path made absolute first
-up() { local t e; [ -z "${CHECK_BOUNDS_UP:-}" ] && t="$(git rev-parse --show-toplevel 2>/dev/null)" && e="$(git -C "$t/.." rev-parse --show-toplevel 2>/dev/null)" && [ -n "$e" ] || return 0
+# #857: up, before a refusal for the folder: once, the same check in the repository enclosing this one's top level, the contract's path made absolute first;
+# only for a nested git that is another repository: a worktree of the enclosing one (the same git folder) keeps its own refusal
+up() { local t e; [ -z "${CHECK_BOUNDS_UP:-}" ] && t="$(git rev-parse --show-toplevel 2>/dev/null)" && e="$(git -C "$t/.." rev-parse --show-toplevel 2>/dev/null)" && [ -n "$e" ] &&
+    [ "$(cd "$t" && cd "$(git rev-parse --git-common-dir)" && pwd -P)" != "$(cd "$e" && cd "$(git rev-parse --git-common-dir)" && pwd -P)" ] || return 0
   case "$c" in /*|[A-Za-z]:[\\/]*) ;; *) c="$PWD/$c" ;; esac; t="$(cd "$(dirname "$0")" && pwd)/${0##*/}"; cd "$e" && CHECK_BOUNDS_UP=1 exec bash "$t" "$c" "$range"; }
 noread() { up; echo "check-bounds: cannot read $range in the repository $(git rev-parse --show-toplevel 2>/dev/null || echo '(none)'): $(printf '%s' "$1" | head -n 1); run it from the project's root"; exit 2; }
 if [ -z "$m" ]; then dr="$range"; nums="$(git -c core.quotePath=false diff --numstat --no-renames "$range" 2>&1)" || noread "$nums"
