@@ -1001,14 +1001,27 @@ git -C "$tmp/repo" worktree remove --force "$nwt/314-lead" 2>/dev/null; git -C "
 # that line or the one right after it, in both launch shapes; a worker's and a tester's first two lines
 # stay as they were and name no notes folder
 first2() { printf '%s\n' "$(cat "$STUB_LOG.arg" 2>/dev/null)" | tr -d '\r' | sed -n '1,2p'; }
+# #737: Claude Code's worktree isolation refuses Write, Edit and a heredoc into the notes folder, so the
+# notes line (the one naming <branch>.lead) says how it is written, in both launch shapes: the words cp,
+# printf, Write and heredoc, each a whole word in that case, outside the folder's path
+notes_how() {   # notes_how <branch> <launch shape>
+  local l t miss=""
+  l="$(cat "$STUB_LOG.arg" 2>/dev/null | tr -d '\r' | grep -i notes | grep -F "$1.lead" | head -n 1)"
+  for t in cp printf Write heredoc; do
+    printf '%s\n' "$l" | sed "s#[^ ]*$1\\.lead[^ ]*##g" | grep -qw -- "$t" || miss="$miss $t"
+  done
+  [ -z "$miss" ] || { echo "FAIL (#737, $2): the notes line does not say how the notes folder is written, missing:$miss"; printf '%s\n' "$l" | sed 's/^/    /'; fail=1; }
+}
 rm -f "$STUB_LOG.arg"
 check 0 "start: a lead - the first line names the notes folder" -- start "${L[@]}" --name "#315 lead: Notes" --branch 315-lead --brief-file "$tmp/brief.md"
 first2 | grep -qF "315-lead.lead" ||
   { echo "FAIL: the lead's first-action line and the line after it do not name the notes folder 315-lead.lead"; first2 | sed 's/^/    /'; fail=1; }
+notes_how 315-lead "launched from the repository root"
 rm -f "$STUB_LOG.arg"
 check 0 "start: a lead launched from another folder - the first line names the notes folder" -- start "${L[@]}" --name "#316 lead: Notes" --branch 316-lead --brief-file "$tmp/brief.md" --launch-from "$tmp/launch"
 first2 | grep -qF "316-lead.lead" ||
   { echo "FAIL: the lead's working-copy line and the line after it do not name the notes folder 316-lead.lead"; first2 | sed 's/^/    /'; fail=1; }
+notes_how 316-lead "launched from another folder"
 for v in "#317 worker: N|317-w"; do
   vn="${v%%|*}" vb="${v#*|}"; rm -f "$STUB_LOG.arg"
   check 0 "start: $vn - the first two lines as before" -- start "${L[@]}" --name "$vn" --branch "$vb" --brief-file "$tmp/brief.md"
