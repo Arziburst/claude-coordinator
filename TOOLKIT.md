@@ -1129,7 +1129,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   (5 minutes at 1.25 times the input price, the rest at `prices.txt`'s write price); the number that counts is its parent's, which holds it exactly. **`runs add --in <parent> --tokens <n> --agent <agentId>`** (#490)
   writes that reading into the row: tokens, start, wall, active, `own_cost` at `prices.txt` next to the log and `machine`
   (`macos`, `linux`, `windows`); the cost cell stays `in <parent>`, `own_cost` is never summed; a transcript it cannot read leaves
-  the row as without `--agent`, with a note. `--findings "<the verifier's Fix now line>"` writes `fix_now`. These columns follow
+  the row as without `--agent`, with a note. **The later round of an agent (#863):** a subagent resumed by SendMessage appends to the same `agent-<id>.jsonl` (measured 2026-12-22: 21 → 26 lines), so its next `--agent` row subtracts as `--later-round` does: tokens, `own_cost` and active less the earlier rows of that transcript start whose cost is `in …` (floored at 0), start and wall the transcript's; no record since them: refused (exit 2, a line `runs:` naming their start, the file unchanged). Earlier `--tokens 0` rows carry no start, so the first `--agent` row after them counts the whole transcript. `--findings "<the verifier's Fix now line>"` writes `fix_now`. These columns follow
   the header, else CORE §7's 15, and only when set, so older rows and readers by the header stay as they are. The task notification's
   `subagent_tokens` is the subagent's last context size, not its spend (#232). **Time per run** (CORE §7a): for one session or subagent
   the last line is `time` and, after a tab, `wall=<m>m active=<m>m start=<UTC> end=<UTC>`, from the timestamps of every
@@ -1171,7 +1171,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   previous row; so are a coordinator's. Both rest on the session's `priced` total at `prices.txt` next to the log, not on the `cost` line, which reads low when a process ended without a stop; the next row so makes up what earlier rows missed; no `prices.txt`, or a model not in it: the `cost` line as before, and a line `runs:` says why, #624). **The coordinator's own row, one per day (#389):** `add --log
   coordinator/RUNS.tsv --session <its id> --task - --role coordinator --kind coordinator --model <m> --effort <e>
   --estimate - --estimate-time - --result done` (`-Task:- -Role coordinator ...`): the task column `-`, as the
-  retro reads the coordinator's own line. The file keeps its BOM and line ends. A subagent's row: `add --log … --in <parent>
+  retro reads the coordinator's own line (none with a cost in the period: its `cost:coordinator` is `—` and one `retro:` stderr line says the totals leave that cost out, #863). The file keeps its BOM and line ends. A subagent's row: `add --log … --in <parent>
   --tokens <n> --task …` (`-In <parent> -Tokens <n>`), cost `in <parent>`, the time columns empty. Task rows
   stay `run-stats --task … --append`. **One task's numbers (#381):** `scripts/runs.sh task --log
   coordinator/RUNS.tsv --task <id>` (`… runs.ps1 task -Log … -Task <id>`), read-only, prints `<worker rounds>
