@@ -249,7 +249,7 @@ gname="roles/ alone"; gwarn g-roles-dir.md touches role
 gname="a core role file in touches, role in the title"; gwarn g-core-title.md title role
 # the core is the one check-contract runs from (its ../roles/), not the working directory: copies of the scripts
 for d in nocore onlyworker; do
-  mkdir -p "$d/scripts"; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" "$d/scripts/"
+  mkdir -p "$d/scripts"; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" "$core/scripts/check-bounds.sh" "$d/scripts/"
 done
 mkdir onlyworker/roles; cp "$core/roles/worker.md" onlyworker/roles/
 ccore="$(pwd)/nocore"; [ -n "$win" ] && ccore="$(cygpath -m "$ccore")"
@@ -312,7 +312,7 @@ imk i-none1.md 'sort.sh, src/x.sh' ''; iname="no important file"; inone i-none1.
 imk i-none2.md 'scripts/hooks.sh, scripts/hooksy/x.sh, tests/run.sh, docs/tests/a/run.sh, tests/a/runner.sh, .github/workflows.yml' ''; iname="near misses"; inone i-none2.md
 # the project's row: PROJECT.md two folders above the script's own (the header), from copies of the scripts
 for d in proj fillp wordp nonep; do
-  mkdir -p "$d/coordinator/core/scripts"; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" "$d/coordinator/core/scripts/"
+  mkdir -p "$d/coordinator/core/scripts"; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" "$core/scripts/check-bounds.sh" "$d/coordinator/core/scripts/"
 done
 printf '| Setting | Value | Source | Since | Options |\n|---|---|---|---|---|\n| Work mode | by task | owner | 2026-11-02 | - |\n| **Important components** (CONTRACT.md) | `src/pay/* lib/core/* src/i18n/**/*.test.*` | owner | 2026-11-02 | added to the default list |\n' > proj/coordinator/PROJECT.md
 printf '| Setting | Value | Source | Since | Options |\n|---|---|---|---|---|\n| **Important components** (CONTRACT.md) | `<fill>` | `<fill>` | `<date>` | added to the default list |\n' > fillp/coordinator/PROJECT.md
@@ -367,7 +367,7 @@ rname="tests_first: yes and no bound, --runs"; crun i-tf1.md --runs runs.tsv; re
 cfield i-tf1.md; [ "$FRC" = 1 ] && case "$FO" in *"i-tf1.md: ERROR $tfm"*) true ;; *) false ;; esac ||
   { echo "FAIL: $fopt tests_first i-tf1.md: expected exit 1 and the ERROR, got exit $FRC:"; printf '%s\n' "$FO" | sed 's/^/    /'; fail=1; }
 # high-risk areas (#713): the backtick globs of the *Risk tiers* row *High-risk areas*, one WARN with *Extra rules there*
-mkdir -p risk/coordinator/core/scripts; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" risk/coordinator/core/scripts/
+mkdir -p risk/coordinator/core/scripts; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" "$core/scripts/check-bounds.sh" risk/coordinator/core/scripts/
 hrow='money `src/pay/*.sql`, the guard `scripts/hooks/`, `lib/**/login.*`'; hex='Opus at `high` effort, negative tests'
 hproj() { { printf '## Risk tiers\n| Question | This project | Default to offer |\n|---|---|---|\n| High-risk areas | %s | `docs/` |\n' "$1"; [ $# -lt 2 ] || printf '| Extra rules there |%s| owner told |\n' "$2"; } > risk/coordinator/PROJECT.md; }
 hfail() { echo "FAIL: high-risk $hname: $1 (exit $CRC):"; printf '%s\n' "$CO" | sed 's/^/    /'; fail=1; }

@@ -88,6 +88,7 @@ Free text: context, known traps, parallel work nearby, launch and test limits, t
   check-contract refuses such a contract without them. `bounds:` is lines `- <glob> <max added lines>`, each a
   whole number; a file no bound matches is not limited, and a bound's glob need not be the important one.
   A bound's glob may be quoted (`- "*.toc" 2`, YAML needs it for a leading `*`): check-bounds drops the quotes (#586).
+  The glob alone, never the whole bound: check-contract refuses a malformed bound line in every contract, important component or not, in one ERROR naming the line, and for one quoted whole (`- "*.toc 2"`) its right form (#849). Both scripts read a contract through one reader (`check-bounds --parse`): a fence line ("```yaml", "```") around the front matter, at line 1 only, is not part of it, and no last key holds the closing `---`.
   A glob (bounds, touches, the important list) holds the whole path; `*` crosses folders; `**/` is zero or more folders (#529).
   A report-only contract (it changes no file) writes `touches: [none]`: a word with no `/` or `.` is matched as the literal word, so `none` needs no bounds or wall while an important `Dockerfile` does (#517, #672).
   A folder written with a `/` inside it is matched with or without its trailing slash (`scripts/hooks` as `scripts/hooks/`); a row value starting with `none` adds no glob (#672).
@@ -113,7 +114,7 @@ Free text: context, known traps, parallel work nearby, launch and test limits, t
   journal hold that.
 - **A bound on tests** (#390): a contract with `tests_first: yes` names the size of the tests the task adds, test
   data counted: its `bounds:` hold a line whose glob takes them in, chosen as above. check-contract refuses a `yes`
-  with no well-formed `bounds:` line, important component or not; `wall:` stays a rule of the important components,
+  with no well-formed `bounds:` line, important component or not (a malformed line is its own ERROR, above); `wall:` stays a rule of the important components,
   and `tests_first: no ...` needs no bound for this. A case closing a real route of a safety or money check is never
   cut for a bound; a bound too small there goes to asking. **What it does not stop:** the refusal holds only that a
   bound exists, not that it is wise or that its glob covers the tests, and a binary file counts as 0; the verifier
