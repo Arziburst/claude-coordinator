@@ -2,19 +2,21 @@
 # (#342); its list file, states, output lines, files and exit codes live in watch-sessions.sh; read its header. This runs
 # it in Git Bash (Windows; bash on PATH under pwsh on macOS / Linux) in the caller's current folder: -List and -Interval
 # (or the first two arguments) and every other parameter as watch-sessions.sh's option of the same words (-QuietMinutes ->
-# --quiet-minutes, -EmptySeconds -> --empty-seconds, -AgentsTimeout -> --agents-timeout, -Once -> --once ...).
+# --quiet-minutes, -EmptySeconds -> --empty-seconds, -AgentsTimeout -> --agents-timeout, -Once -> --once ...). Several lists
+# (#861): one -List value, `|` between the files (-List "a.txt|b.txt" -> --list a.txt --list b.txt): PowerShell refuses -List
+# twice, and under -File a comma list arrives as one string (a path may hold a comma); inside PowerShell an array (-List a,b) too.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/watch-sessions.ps1 -List <file> [-Interval <s>] [-Once] ...
 # Each line comes back as the .sh prints it (UTF-8 text lines, not held until its end), its stderr as lines on stderr, its
 # exit code as this script's; its stdin is empty; the console encoding is restored. A background caller runs the .sh itself
 # (`bash <core>/scripts/watch-sessions.sh`, TOOLKIT): stopping this shim leaves bash to end on its own. No bash found (WSL's
 # bash.exe is never taken): one line and exit 2.
-param([string]$List, [string]$Interval, [string]$QuietMinutes, [string]$QuietSeconds, [string]$LongMinutes, [string]$LongSeconds,
+param([string[]]$List,[string]$Interval, [string]$QuietMinutes, [string]$QuietSeconds, [string]$LongMinutes, [string]$LongSeconds,
   [string]$EmptyMinutes, [string]$EmptySeconds, [string]$AgentsTimeout, [switch]$Once)
 $name = 'watch-sessions'
 # watch-sessions.sh's own option per parameter: its name in the kebab form (QuietMinutes -> --quiet-minutes)
 $a = @(foreach ($k in 'List Interval QuietMinutes QuietSeconds LongMinutes LongSeconds EmptyMinutes EmptySeconds AgentsTimeout Once' -split ' ') {
   if (-not $PSBoundParameters.ContainsKey($k)) { continue }; $v = $PSBoundParameters[$k]; $o = '--' + ($k -creplace '(?<=[a-z])([A-Z])', '-$1').ToLowerInvariant()
-  if ($v -is [Management.Automation.SwitchParameter]) { if ($v) { $o } } else { $o; "$v" } })
+  if ($v -is [Management.Automation.SwitchParameter]) { if ($v) { $o } } elseif ($k -eq 'List') { foreach ($x in $v -split '\|') { $o; "$x" } } else { $o; "$v" } })
 # Git Bash: Claude Code's own setting, else the one beside git, else bash on PATH (as safety-guard.ps1 finds it)
 $cand = @(); if ($env:CLAUDE_CODE_GIT_BASH_PATH) { $cand += $env:CLAUDE_CODE_GIT_BASH_PATH }
 if ($env:OS -eq 'Windows_NT') { foreach ($g in @(Get-Command git -CommandType Application -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })) {

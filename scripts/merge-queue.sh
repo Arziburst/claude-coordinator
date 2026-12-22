@@ -29,6 +29,9 @@
 # attempt <n> - the automatic rerun (rerun-no-runner) takes it`. Its attempt not moved after 3 polls and 300 s since the run's updatedAt: `no automatic rerun #<pr>: run <id>
 # still at attempt <n> ...`, then as before (land re-runs once; main RED). At attempt 3 or more: land `FAILED #<pr>: run <id>: no runner at attempt <n>, past the automatic rerun's cap - a rerun
 # is a human's choice`, no re-run; main `... RED (run <id>: <jobs>; no runner at attempt <n>, past the automatic rerun's cap)`. Any other failure, a gh failure: as before.
+# A failed read of the checks (#846): `gh pr checks` giving no row with a non-zero exit, its output not `no checks reported on the '<branch>' branch` (a head with no check: NO CHECKS after 5 empty polls),
+# is read again with `gh pr view <pr> --json statusCheckRollup`, mapped to the same buckets (T_ROLL, A_ROLL below; no row: an empty poll). That failing too, 5 polls in a row (a read between them starts the count again;
+# --dry-run: the first): `FAILED #<pr>: gh could not read its checks (<gh's first line>) - read them, never merge over it`. After the merge, a failed `gh pr list --base <branch>`: the branch is kept, the line naming gh's first line.
 # The queue never resolves a conflict and never merges a commit it was not given or did
 # not make itself. --shared: a file the project lets every task append to or regenerate (PROJECT.md
 # *Shared files*); a glob, `*` crosses folders, `**/` zero or more (#529). status: each open PR's merge state, the CONFLICTING ones
@@ -93,7 +96,13 @@ T_FILES="{{range .files}}{{.path}}$NL{{end}}"
 T_CMPFILES="{{range .files}}{{.filename}}$NL{{end}}"
 # a check name can run more than once on one head (a pull_request run and a later workflow_dispatch run):
 # only the newest of each name counts, a run not started yet being the newest (#234)
-T_CHECKS="{{range .}}{{.name}}$TAB{{.startedAt}}$TAB{{.bucket}}$NL{{end}}"
+T_CHECKS="{{range .}}{{.name}}$TAB{{.startedAt}}$TAB{{.bucket}}$NL{{end}}" A_NEW='NF >= 3 { t = $2; if (t == "" || t ~ /^0001-/) t = "9999"; if (!($1 in T) || t >= T[$1]) { T[$1] = t; B[$1] = $3 } } END { for (k in B) print B[k] }'
+# a failed read of the checks (#846, the header) reads the rollup: T_ROLL's rows `<name | context> <startedAt> <status> <conclusion> <state>`, A_ROLL their bucket as
+# `gh pr checks` gives it - a StatusContext's state, else a CheckRun's conclusion once COMPLETED, else its status; empty or unknown: pending, never pass (CORE §1.7)
+T_ROLL="{{range .statusCheckRollup}}{{or .name .context}}$TAB{{.startedAt}}$TAB{{with .status}}{{.}}{{end}}$TAB{{with .conclusion}}{{.}}{{end}}$TAB{{with .state}}{{.}}{{end}}$NL{{end}}"
+A_ROLL='NF >= 5 { s = $5 != "" ? $5 : ($3 == "COMPLETED" ? $4 : $3); b = "pending"; if (s == "SUCCESS") b = "pass"; else if (s ~ /^(SKIPPED|NEUTRAL)$/) b = "skipping"
+  else if (s ~ /^(FAILURE|ERROR|TIMED_OUT|ACTION_REQUIRED|STARTUP_FAILURE)$/) b = "fail"; else if (s == "CANCELLED") b = "cancel"; print $1 "\t" $2 "\t" b }'
+l1() { printf '%s\n' "$1" | tr -d '\r' | grep -m 1 . | cut -c1-200; }   # gh's first line
 T_RUNS="{{range .}}{{.url}} {{.headSha}} {{.status}} {{.conclusion}} {{.attempt}} {{.updatedAt}} {{.workflowName}}$NL{{end}}" J_RUNS=url,headSha,status,conclusion,attempt,updatedAt,workflowName
 T_LIST="{{range .}}{{.number}}$TAB{{.mergeable}}$TAB{{.mergeStateStatus}}$TAB{{.headRefName}}{{range .files}}$TAB{{.path}}{{end}}$NL{{end}}"
 # q <gh args>: gh's output; a failed gh stops the run (exit 1), called as `x="$(q ...)" || exit 1`
@@ -261,12 +270,17 @@ for item in "${prs[@]}"; do
   fi
   # the checks of the current head: all pass or skipped -> green; a failure re-runs the failed runs once;
   # after the re-run a failure counts again once a check went pending (or after three polls)
-  start=$(date +%s) retried=0 seen=0 rpoll=0 empty=0 result=""
+  start=$(date +%s) retried=0 seen=0 rpoll=0 empty=0 rfail=0 result=""
   while :; do
     v="$(pr_view "$pr")" || exit 1; read -r _ _ now _ _ <<< "$v"
     [ "$now" = "$head" ] || { result="HEAD MOVED|${head:0:7} -> ${now:0:7} while it waited - verify the new commit, then queue $pr@${now:0:7}"; break; }
-    b="$(gh pr checks "$pr" --json name,startedAt,bucket --template "$T_CHECKS" 2>/dev/null | awk -F"$TAB" 'NF >= 3 { t = $2; if (t == "" || t ~ /^0001-/) t = "9999"; if (!($1 in T) || t >= T[$1]) { T[$1] = t; B[$1] = $3 } } END { for (k in B) print B[k] }')"
-    if [ -z "$b" ]; then
+    x="$(gh pr checks "$pr" --json name,startedAt,bucket --template "$T_CHECKS" 2>&1)"; xrc=$?; b="$(printf '%s\n' "$x" | awk -F"$TAB" "$A_NEW")" rbad=0
+    # a failed read (#846): no row, a non-zero exit and not gh's own answer for a head with no check (a red or a pending check exits non-zero too, with rows) -> the rollup
+    if [ -z "$b" ] && [ $xrc != 0 ] && ! printf '%s\n' "$x" | grep -q "^no checks reported on the '"; then
+      x="$(gh pr view "$pr" --json statusCheckRollup --template "$T_ROLL" 2>&1)" && b="$(printf '%s\n' "$x" | tr -d '\r' | awk -F"$TAB" "$A_ROLL" | awk -F"$TAB" "$A_NEW")" || rbad=1; fi
+    if [ $rbad = 1 ]; then rfail=$((rfail + 1))   # the rollup failed too: five such polls in a row end it (a dry run: the first), never NO CHECKS
+      [ $rfail -lt 5 ] && [ "$dry" = 0 ] || { result="FAILED|gh could not read its checks ($(l1 "$x")) - read them, never merge over it"; break; }
+    elif rfail=0; [ -z "$b" ]; then
       empty=$((empty + 1)); [ $empty -ge 5 ] && { result="NO CHECKS|no check ran on ${head:0:7}"; break; }
     elif printf '%s\n' "$b" | grep -qx pending; then seen=1
     elif printf '%s\n' "$b" | grep -qxE 'fail|cancel'; then
@@ -299,9 +313,10 @@ for item in "${prs[@]}"; do
     { leave "$pr" "MERGE FAILED" "$(printf '%s' "$out" | tr '\n' ' ')"; continue; }
   merged=$((merged + 1)); echo "MERGED #$pr: ${head:0:7}"
   # a branch other open PRs are based on stays: GitHub closes a PR whose base is deleted (#229)
-  deps="$(gh pr list --state open --base "$branch" --json number --template "{{range .}}#{{.number}} {{end}}" 2>/dev/null)"
+  deps="$(gh pr list --state open --base "$branch" --json number --template "{{range .}}#{{.number}} {{end}}" 2>&1)"; drc=$?
   # a fork's PR: its branch is not on origin, and that name there may be someone else's branch (#392)
   if [ "$fork" = true ]; then echo "left the fork's branch $branch: #$pr is a fork's PR, nothing deleted on origin"
+  elif [ $drc != 0 ]; then echo "kept the remote branch $branch: gh could not list the open PRs based on it ($(l1 "$deps")) - read them (gh pr list --base $branch), delete it only when none is (#846)"
   elif [ -n "$deps" ]; then echo "kept the remote branch $branch: ${deps% } use it as their base"
   else gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$branch" >/dev/null 2>&1 && echo "deleted the remote branch $branch"; fi
   # the open PRs that change a file this one changed (shared ones too): their workers merge main now
