@@ -159,6 +159,13 @@ nt "#857: a nested git that has the range's names, the touches not in it" "$ns" 
 nt "#857: a nested git, the enclosing repository not the contract's either: refused" "$ns" briefs/tnone.md 2
 nt "#857: a worktree's subfolder, a relative path" "$tmp/wt/src" ../../c/n1.md 0 'src/* 5/6' 'check-bounds: OK'
 nt "#615: outside any repository" "$tmp/c" n1.md 2
+# #857, round 2: a worktree of the project inside its main checkout (<project>/.claude/worktrees/<x>) is the same repository, not a git nested in another one:
+# its own refusal (#615) stands, never an OK read once more in the main checkout on the main checkout's HEAD. w615 (from work) has no tests/main.txt, the main checkout (on both) tracks it
+wi="$tmp/repo/.claude/worktrees/w615"; g worktree add -q -b w615 "$wi" work 2>/dev/null; mkh n2 'touches: [tests/main.txt]'; R='main...HEAD'; n=$((n + 1))
+[ -f "$tmp/repo/tests/main.txt" ] && [ -f "$wi/src/three.txt" ] && [ ! -e "$wi/tests" ] || { echo "FAIL: the fixture's main checkout lacks tests/main.txt, or its worktree w615 is not on work's files"; exit 1; }
+o="$(cd "$wi" && bash "$core/scripts/check-bounds.sh" "$tmp/c/n2.md" "$R" 2>&1)"; rc=$?; o="$(printf '%s\n' "$o" | tr -d '\r')"
+{ [ "$rc" = 2 ] && [ "$(printf '%s\n' "$o" | grep -c .)" = 1 ] && printf '%s\n' "$o" | grep -F "check-bounds: none of the contract's touches" | grep -F 'tests/main.txt' | grep -qF '/worktrees/w615'; } ||
+  { echo "FAIL (#857: a refusing worktree inside the main checkout stays refused): want exit 2 and one line holding: check-bounds: none of the contract's touches, tests/main.txt, /worktrees/w615"; echo "  got exit $rc and:"; printf '%s\n' "$o" | sed 's/^/    /'; fail=1; }
 
 echo "check-bounds ($kind): $n cases, $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail

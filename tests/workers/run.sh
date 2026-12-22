@@ -49,7 +49,9 @@ S="$STUB_LOG.sessions"
 if [ "${1:-}" = --bg ]; then printf 'cwd %s\n' "$(pwd -P)" >> "$STUB_LOG"; printf '%s\n' "$3" >> "$STUB_LOG.names"
   # the session's first message (the last argument) as received, alone; $STUB_BG_RC: the launch fails (#291), its error text $STUB_BG_ERR (#864)
   printf '%s' "${!#}" > "$STUB_LOG.arg"
-  [ "${STUB_BG_RC:-0}" = 0 ] || { echo "${STUB_BG_ERR:-stub claude: launch failed}" >&2; exit "$STUB_BG_RC"; }
+  # $STUB_BG_OUT: a line of the failed launch on stdout; $STUB_BG_NOISE: that many more lines on stderr, after the error text (#864, round 2)
+  [ "${STUB_BG_RC:-0}" = 0 ] || { [ -z "${STUB_BG_OUT:-}" ] || echo "$STUB_BG_OUT"; echo "${STUB_BG_ERR:-stub claude: launch failed}" >&2
+    [ -z "${STUB_BG_NOISE:-}" ] || awk -v n="$STUB_BG_NOISE" 'BEGIN { for (i = 0; i < n; i++) print "stub claude noise: a line of the failed launch that says nothing of the folder ......" }' >&2; exit "$STUB_BG_RC"; }
   # the launch's line with the short id, one per start (stub_id below gives the last one)
   printf 'backgrounded · b9%06d · %s\n' "$(wc -l < "$STUB_LOG.names" | tr -d ' ')" "$3"
 fi
@@ -946,6 +948,13 @@ tl="$(printf '%s\n' "$LAST" | tr -d '\r' | tr '\\' '/' | sed '1,/^launch failed:
 for x in owner claude "trust prompt" "$(basename "$tmp")/repo"; do case "$tl" in *"$x"*) ;; *) ok=0 ;; esac; done
 [ $ok = 1 ] || { echo "FAIL (#864, a folder not trusted): want a failed launch and, after its launch failed line with Created, one line holding owner, claude, 'trust prompt' and the folder; got exit $LRC and:"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
 git -C "$tmp/repo" worktree remove --force "$tmp/repo/.claude/worktrees/91-trust" 2>/dev/null
+# #864, round 2: the refusal's text on the launch's stdout while its stderr is not empty (4000 lines, more than a pipe holds: a reader that stops at the first match must not lose it): the same one line after launch failed
+n=$((n + 1)); LAST="$(STUB_BG_RC=1 STUB_BG_OUT="Error: Workspace not trusted" STUB_BG_ERR="stub claude: exited" STUB_BG_NOISE=4000 start "${big0[@]}" --branch 91-trust-out --brief-file "$tmp/brief.md" 2>&1)"; LRC=$?
+LAST="$(printf '%s\n' "$LAST" | grep -v '^stub claude noise: ')"; printf '%s\n' "$LAST" | grep -qxF 'Error: Workspace not trusted' || { echo "FAIL: the stub's failed launch did not print its \$STUB_BG_OUT line"; fail=1; }
+tl="$(printf '%s\n' "$LAST" | tr -d '\r' | tr '\\' '/' | sed '1,/^launch failed: .*Created: .*91-trust-out/d')"; ok=1; [ "$LRC" != 0 ] && [ "$(printf '%s\n' "$tl" | grep -c .)" = 1 ] || ok=0
+for x in owner claude "trust prompt" "$(basename "$tmp")/repo"; do case "$tl" in *"$x"*) ;; *) ok=0 ;; esac; done
+[ $ok = 1 ] || { echo "FAIL (#864, a folder not trusted, the text on stdout beside a long stderr): want a failed launch and, after its launch failed line with Created, one line holding owner, claude, 'trust prompt' and the folder; got exit $LRC and (the stub's noise lines dropped):"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
+git -C "$tmp/repo" worktree remove --force "$tmp/repo/.claude/worktrees/91-trust-out" 2>/dev/null
 
 # --- a lead's notes beside its worktree (#310): start-worker makes <worktree>.lead/ (same parent, the
 # worktree's folder name plus .lead) for a lead only, keeps an existing one, and names its absolute path
@@ -1284,6 +1293,16 @@ sed -e 's|^  - src/\* 9|  - CHANGELOG.md 3|' -e 's|^  - sort.sh 10|  - PatchNote
 for xb in 864-k 864-m; do xa=(--brief-file "$tmp/brief-cbm.md"); [ "$xb" = 864-k ] || xa=(--brief-file "$tmp/brief.md" --contract "$tmp/cbm.md"); cp "$tmp/cb.md" "$cbd/$xb-contract.md"; rm -f "$STUB_LOG.arg"
   check 0 "#864 copy: fewer globs than the copy's, ${xa[2]:---brief-file}" -- start --name "#601 worker: $xb" --repo "$cb" "${CB[@]}" "${xa[@]}" --branch "$xb"; cbone "$xb-contract.md"; says "#864 copy $xb: the copy's line" "$xb-contract.md" 'src/*' sort.sh CONTRACT.md
   cmp -s "$tmp/cb.md" "$cbd/$xb-contract.md" && grep -qxF "#601 worker: $xb" "$STUB_LOG.names" && grep -F check-bounds "$STUB_LOG.arg" | grep -qF "$xb-contract.md" || { echo "FAIL (#864 copy $xb): the copy with more globs was overwritten, claude was not started, or the launch text does not name the copy"; fail=1; }; done
+# #864, round 2: the kept line also names the next step for a deliberate replacement - the words `remove` and `edit` (whole words, any letter case: the copy is edited or removed first)
+n=$((n + 1)); kl="$(printf '%s\n' "$LAST" | tr -d '\r' | grep -F 'contract copy kept' | grep -F 864-m-contract.md)"
+printf '%s\n' "$kl" | grep -iw remove | grep -qiw edit || { echo "FAIL (#864 copy: the kept line names the next step): the 'contract copy kept' line lacks the word remove or the word edit (a deliberate replacement: edit or remove the copy first):"; printf '%s\n' "${kl:-(no such line)}" | sed 's/^/    /'; fail=1; }
+# #864, round 2: "lacks any", not "lacks all" (the real 746 shape kept two globs, lost four): a contract keeping one of the copy's globs (sort.sh) and lacking another (src/*)
+# keeps the copy too; its one line names the glob missing, not the one kept
+sed 's|^  - src/\* 9|  - CHANGELOG.md 3|' "$tmp/cb.md" > "$tmp/cbp.md"; cp "$tmp/cb.md" "$cbd/864-p-contract.md"
+grep -qxF '  - sort.sh 10' "$tmp/cbp.md" && grep -qxF '  - CHANGELOG.md 3' "$tmp/cbp.md" && ! grep -qF 'src/* 9' "$tmp/cbp.md" || { echo "FAIL: the fixture contract cbp.md does not keep sort.sh and lack src/*"; fail=1; }
+check 0 "#864 copy: one of the copy's globs kept, another lacking" -- start --name "#601 worker: 864-p" "${CBW[@]}" --branch 864-p --contract "$tmp/cbp.md"; cbone 864-p-contract.md; says "#864 copy 864-p: the copy's line" 'contract copy kept' 864-p-contract.md 'src/*' CONTRACT.md
+cmp -s "$tmp/cb.md" "$cbd/864-p-contract.md" && grep -qxF "#601 worker: 864-p" "$STUB_LOG.names" && ! printf '%s\n' "$LAST" | grep -F 'contract copy kept' | grep -qF 'sort.sh' ||
+  { echo "FAIL (#864 copy 864-p): a contract keeping one glob of the copy and lacking another overwrote it, claude was not started, or the kept line names the glob the contract keeps (sort.sh)"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
 cp "$tmp/cb.md" "$cbd/864-r-contract.md"; check 0 "#864 copy: a later round with every glob is written" -- start --name "#601 worker: 864-r" "${CBW[@]}" --branch 864-r --contract "$tmp/cbr.md"; says "#864 copy: written" "contract copied for the merge queue: " 864-r-contract.md
 tr -d '\r' < "$cbd/864-r-contract.md" | cmp -s - "$tmp/cbr.md" || { echo "FAIL (#864 copy): a later round's contract with every glob was not written over the copy"; fail=1; }
 # #745: the launch text's line that says check-bounds names a contract file (absolute, `contract` in its name) that exists and check-bounds accepts: the queue's copy where <state>/briefs/ is, else one start-worker writes
