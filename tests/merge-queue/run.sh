@@ -543,6 +543,11 @@ for x in 'ci|@1|IN_PROGRESS||' 'ci|@1|COMPLETED||' 'ci|@1|COMPLETED|STALE|' 'ctx
 rl "the rollup's newest run of a name counts (#234)" FAIL 'ci|@1|COMPLETED|FAILURE|,ci|@5|COMPLETED|SUCCESS|'; code 0; has "MERGED #16"; hasnt "re-ran"
 fresh "a failed pr list --base: the branch is kept, the line holds gh's first stderr line"; mp 11 $H11 11-fix; touch "$STUB_D/fail-list"; run land 11 --poll 0
 code 0; has "MERGED #11"; notcalled "api -X DELETE"; hasnt "deleted the remote branch"; count 1 '^kept the remote branch 11-fix: .*GraphQL: API rate limit already exceeded (list)'; hasnt "retry later"
+# the worker's cases (#846): the rollup read with no row is an empty poll, as `pr checks` with none; a dry run says a failed read at its first poll, never as pending
+fresh "pr checks fails, the rollup read and empty: NO CHECKS after five polls, never FAILED"; pr 16 b161616 16-a; echo FAIL > "$STUB_D/checks-b161616"; : > "$STUB_D/rollup-b161616"; run land 16 --poll 0
+code 3; hasline "NO CHECKS #16: no check ran on b161616"; hasnt FAILED; notcalled "pr merge"; [ "$(grep -c "^$RV" "$STUB_D/log")" = 5 ] && ok || bad "expected 5 reads of the rollup"
+rl "a dry run, both reads failing: said at the first poll, not as pending" FAIL "" --dry-run
+code 3; hasline "FAILED #16: gh could not read its checks (GraphQL: API rate limit already exceeded (rollup)) - read them, never merge over it"; hasnt pending; [ "$(grep -c '^pr checks' "$STUB_D/log")" = 1 ] && ok || bad "expected 1 poll"
 
 # the bounds (#381, the header): a real repository beside the stub - the PR's head is a real commit, the contract a file
 qg() { git -C "$tmp/q" -c user.email=t@t -c user.name=t "$@"; }
