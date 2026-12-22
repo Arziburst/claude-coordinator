@@ -13,7 +13,7 @@
 #   add --in ... --agent <agentId>: where its transcript reads, tokens, start, wall, active from it, own_cost at the list prices
 #                   of prices.txt next to the log (never summed: the cost cell stays `in <parent>`), machine macos|linux|windows;
 #                   else the row without them and a note. New last columns own_cost machine fix_now: by the header, else after
-#                   CORE 7's 15, trailing empty ones not written. A resumed agent's later round (#863: its start has rows whose cost is
+#                   CORE 7's 15, trailing empty ones not written. A resumed agent's later round (#863: its start, task and role have rows whose cost is
 #                   `in ...`): tokens, own_cost and active less those rows' (floored at 0), start and wall the transcript's; nothing new: exit 2, the file unchanged.
 #   scripts/runs.sh check --log <RUNS.tsv> --root <project root> [--self <session id>] [--since <YYYY-MM-DD>]
 #   scripts/runs.sh task --log <RUNS.tsv> --task <id>   read-only (#381, start-worker's gate): one line `<worker rounds> <spent>`,
@@ -171,16 +171,16 @@ if [ "$cmd" = add ]; then
         case "$(uname -s)" in Darwin) machine=macos ;; Linux) machine=linux ;; *) machine=windows ;; esac
         own="$(printf '%s\n' "$st" | LC_ALL=C awk '$1 == "context" { for (i = 2; i <= NF; i++) { if ($i ~ /^unpriced=/) u = substr($i, 10) + 0; else if (n = index($i, "/$")) { s += substr($i, n + 2); h = 1 } } }
           END { if (h && !u) printf "%.4f\n", s + 1e-12 }')"
-        # #863: a resumed agent's later round - less the earlier rows of this start whose cost is `in ...`; own_cost by the header, else the cell after the columns
+        # #863: a resumed agent's later round - less the earlier rows of this start, task and role (another agent can share the second) whose cost is `in ...`; own_cost by the header, else the cell after the columns
         c="$(cols "$log")"; ns="$(colno "$c" start)"; no="$(colno "$c" own_cost)"; [ "$no" != 0 ] || no="$(( $(printf '%s\n' "$c" | wc -w) + 1 ))"
         er="$( [ "$ns" -gt 0 ] && rowsof "$log" | LC_ALL=C awk -F'\t' -v s="$ns" -v c="$(colno "$c" cost)" -v k="$(colno "$c" tokens)" -v a="$(colno "$c" active)" \
-          -v o="$no" -v S="$start" -v K="$tokens" -v A="$active" -v O="$own" '
+          -v o="$no" -v t="$(colno "$c" task)" -v r="$(colno "$c" role)" -v S="$start" -v T="$task" -v R="$role" -v K="$tokens" -v A="$active" -v O="$own" '
           function lead(v) { if (!match(v, /^\$?[0-9]+(\.[0-9]+)?/)) return 0; v = substr(v, RSTART, RLENGTH); sub(/^\$/, "", v); return v + 0 }
           function left(x, p) { x -= p; return x < 0 ? 0 : x }
-          c && $s == S && $c ~ /^in / { n++; pk += lead(k ? $k : ""); pa += lead(a ? $a : ""); po += lead($o) }
+          c && t && r && $s == S && $t == T && $r == R && $c ~ /^in / { n++; pk += lead(k ? $k : ""); pa += lead(a ? $a : ""); po += lead($o) }
           END { if (n) printf "%d %d %s %s\n", n, left(K, pk), left(A, pa), (O == "" ? "-" : sprintf("%.4f", left(O, po) + 1e-12)) }')"
         if [ -n "$er" ]; then set -- $er
-          [ "$2" != 0 ] || die 2 "--agent: no record in the transcript of subagent $agent since the $1 earlier rows of start $start in $log"
+          [ "$2" != 0 ] || die 2 "--agent: no record in the transcript of subagent $agent since the $1 earlier rows of start $start, task $task and role $role in $log"
           tokens="$2"; active="$3"; [ "$4" = - ] || own="$4"; fi
       else echo "runs: cannot read the transcript of subagent $agent; its row stays in $in" >&2; fi
     fi
