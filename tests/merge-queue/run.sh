@@ -24,6 +24,9 @@
 # its runs: `gh run list --commit <sha> --event push ...` (those words in that order) with the .sh's T_RUNS template; a failed run's jobs: `gh run view <id> --json jobs --template "{{range .jobs}}{{.conclusion}}<TAB>{{.name}}<NL>{{end}}"`.
 # Lines: `MAIN #<pr>: <sha7> green (<n> runs)` | `... RED (run <id>: <job>, <job>; run <id>: <job>)` | `... TIMEOUT ... <id> ...` | `... no push run`; after RED or TIMEOUT the very next line, the next step, holds `classify`, `self-update` and `tag`.
 # --no-wait-main: one line holding `--no-wait-main`. A stacked PR: `MAIN #<pr>: ...skipped...`. --dry-run: one line `[dry-run] ... --event push ...`.
+# Access points (#846), land: a failed read of the checks (no row, a non-zero exit, stderr not gh's `no checks reported on the '<branch>' branch`) falls back to `gh pr view <pr> --json statusCheckRollup ...`, whose template prints
+# one line per entry, 5 TAB fields `<name | context><TAB><startedAt><TAB><status><TAB><conclusion><TAB><state>`, mapped in the script. Both failing 5 polls in a row: `FAILED #<pr>: gh could not read its checks (<the fallback's first stderr line>) - read them, never merge over it`.
+# A failed `gh pr list --base`: no DELETE, one line starting `kept the remote branch <branch>: ` that holds gh's first stderr line.
 set -u
 [ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
 kind=sh; shift
@@ -42,6 +45,8 @@ command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
 #                  the PR's head to <sha> and answers pending
 #   runs-commit-<sha>, runs-branch-<branch>  `<id> <sha> <status> <conclusion>` lines
 #   merge-<n>.fail a merge refused with this text                      fail-view  every `pr view` fails
+#   (#846) no checks-<sha>: gh's own answer for a head with no check (exit 1, its stderr); a poll line `FAIL`: `pr checks` fails (two stderr lines, no row); rows with a fail exit 1, with a pending 8, as gh does;
+#                  rollup-<sha>  the `pr view --json statusCheckRollup` answer, the lines as the template prints them (none: that read fails too, another text)      fail-list  `pr list --base` fails
 #   prlist         `<n>\t<mergeable>\t<mergeStateStatus>\t<branch>\t<file>...` lines
 #   push-runs      (#781) the merged sha's push runs, one poll a line (the last repeats): words `<id>=<status>/<conclusion>[@<another sha>]`, `none`: no run;
 #                  no file: one green run. jobs-<id>: `<conclusion>\t<job name>` lines. The merged sha of PR <n>: `ee<n, 5 digits>000...`
@@ -59,10 +64,12 @@ words() { for w in $1; do s="$2" x=""; case "$w" in *@*) s="${w#*@}"; w="${w%@*}
     x=" $t $(cat "$D/updated" 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ) $m" ;; esac
   printf 'https://github.com/o/r/actions/runs/%s %s %s %s%s\n' "${w%%=*}" "$s" "${r%/*}" "${r#*/}" "$x"; done; }
 printf '%s\n' "$a" | tr '\n\t' '  ' >> "$D/log"; echo >> "$D/log"
+rate() { printf 'GraphQL: API rate limit already exceeded (%s)\nretry later\n' "$1" >&2; exit 1; }
 case "$1 $2" in
   "pr view")
     [ -f "$D/fail-view" ] && { echo "GraphQL: Could not resolve to a PullRequest" >&2; exit 1; }
-    case " $a " in *" files "*) cat "$D/files-$3" 2>/dev/null ;;
+    case " $a " in *" statusCheckRollup "*) read -r _ _ h _ < "$D/pr-$3"; [ -f "$D/rollup-$h" ] || rate rollup; cat "$D/rollup-$h" ;;
+      *" files "*) cat "$D/files-$3" 2>/dev/null ;;
       *" mergeCommit "*) k=0; [ ! -f "$D/null-merge" ] || k=$(cat "$D/null-merge.n" 2>/dev/null || cat "$D/null-merge")
         if [ "$k" -gt 0 ]; then echo $((k - 1)) > "$D/null-merge.n"   # a null mergeCommit, answered as the real gh does
           case "$a" in *'{{if .mergeCommit}}{{.mergeCommit.oid}}{{end}}'*) echo ;;
@@ -77,20 +84,21 @@ case "$1 $2" in
     echo "updated" ;;
   "api -X") [ -f "$D/delete-fail" ] && { echo "Reference does not exist" >&2; exit 1; } ;;
   "pr checks")
-    read -r _ _ h _ < "$D/pr-$3"; f="$D/checks-$h"; [ -f "$f" ] || exit 0
+    read -r _ _ h b _ < "$D/pr-$3"; f="$D/checks-$h"; [ -f "$f" ] || { echo "no checks reported on the '$b' branch" >&2; exit 1; }
     n=$(cat "$f.n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$f.n"
     l="$(sed -n "${n}p" "$f")"; [ -n "$l" ] || l="$(tail -n 1 "$f")"
+    [ "$l" != FAIL ] || rate checks
     case "$l" in MOVE\ *) p="$3"; set -- $l; read -r s d _ b c < "$D/pr-$p"; echo "$s $d $2 $b $c" > "$D/pr-$p"; printf 'c1\t2026-01-01T00:00:01Z\tpending\n'; exit 8 ;; esac
     # each word a check: `<bucket>` (its own name), or `<name>@<second>=<bucket>` (`@-` not started yet)
     i=0; for k in $l; do i=$((i + 1))
       case "$k" in *@*=*) nm="${k%%@*}"; s="${k#*@}"; s="${s%%=*}"; bk="${k#*=}"
                           [ "$s" = - ] && t="" || t="2026-01-01T00:00:$(printf '%02d' "$s")Z" ;;
                    *) nm="c$i"; t="2026-01-01T00:00:00Z"; bk="$k" ;; esac
-      printf '%s\t%s\t%s\n' "$nm" "$t" "$bk"; done ;;
+      printf '%s\t%s\t%s\n' "$nm" "$t" "$bk"; done; case "$l" in *fail*) exit 1 ;; *pending*) exit 8 ;; esac ;;
   "pr merge") [ -f "$D/merge-$3.fail" ] && { cat "$D/merge-$3.fail" >&2; exit 1; }; echo "merged" ;;
   "pr list")   # --base <branch>: the open PRs based on it (base-<branch>), else the open PRs (prlist)
     b=""; p=""; for x in "$@"; do [ "$p" = --base ] && b="$x"; p="$x"; done
-    if [ -n "$b" ]; then cat "$D/base-$b" 2>/dev/null; else cat "$D/prlist" 2>/dev/null; fi ;;
+    if [ -n "$b" ]; then [ ! -f "$D/fail-list" ] || rate list; cat "$D/base-$b" 2>/dev/null; else cat "$D/prlist" 2>/dev/null; fi ;;
   "run list")
     case " $a " in
       *" --event push "*)
@@ -516,6 +524,25 @@ nrm "main: the grace over, RED as without the workflow" "$M1"; echo 2026-01-01T0
 nrm "main: waiting past --timeout: TIMEOUT, exit 4" "$M1"; run land 11 --poll 0 --timeout 0; code 4; nextstep "MAIN #11: ee00011 TIMEOUT - run 920 lost macOS runners, the automatic rerun not over after 0 min"; hasnt RED
 nrm "main: a real failure, the workflow present: RED as before" "920=completed/failure:1"; printf 'A\tcompleted\tfailure\t5\tno\t300\tlint\n' > "$STUB_D/jobs-api-920"; printf 'failure\tlint\n' > "$STUB_D/jobs-920"
 run land 11 --poll 0; code 4; hasline "MAIN #11: ee00011 RED (run 920: lint)"; hasnt waiting; polls 1
+
+# a failed read of the checks (#846, the header). rl <name> <the pr checks polls> <the rollup: entries by `,`, fields by `|`, @<s> a startedAt> [<land's arguments>]
+rl() { fresh "$1"; pr 16 b161616 16-a; printf '%s\n' "$2" | tr , '\n' > "$STUB_D/checks-b161616"
+  [ -z "$3" ] || printf '%s\n' "$3" | tr '|,' '\t\n' | sed 's/@\([0-9]\)/2026-01-01T00:00:0\1Z/' > "$STUB_D/rollup-b161616"; shift 3; run land 16 --poll 0 "$@"; }
+RG='ok|@1|COMPLETED|SUCCESS|' RV="pr view 16 --json statusCheckRollup"
+rl "pr checks fails, the rollup green (success, skipped, neutral, a status context): merged through the fallback" FAIL "$RG,docs|@1|COMPLETED|SKIPPED|,lint|@1|COMPLETED|NEUTRAL|,ctx||||SUCCESS"
+code 0; has "MERGED #16: b161616"; called "$RV"; hasnt "NO CHECKS"; hasnt FAILED
+rl "both reads failing five polls: FAILED with the fallback's first stderr line, never NO CHECKS, no merge" FAIL ""
+code 3; hasline "FAILED #16: gh could not read its checks (GraphQL: API rate limit already exceeded (rollup)) - read them, never merge over it"; hasnt "NO CHECKS"; notcalled "pr merge"
+has "merge-queue: 0 merged, left: #16 (FAILED)"; [ "$(grep -c '^pr checks' "$STUB_D/log")" = 5 ] && ok || bad "expected 5 polls"
+rl "a read between failed ones resets their count: four failed, pending, four failed, green - merged" FAIL,FAIL,FAIL,FAIL,pending,FAIL,FAIL,FAIL,FAIL,pass ""
+code 0; has "MERGED #16"; hasnt FAILED; hasnt "NO CHECKS"
+for x in 'ci|@1|COMPLETED|FAILURE|' 'ci|@1|COMPLETED|TIMED_OUT|' 'ci|@1|COMPLETED|ACTION_REQUIRED|' 'ci|@1|COMPLETED|STARTUP_FAILURE|' 'ci|@1|COMPLETED|CANCELLED|' 'ctx||||FAILURE' 'ctx||||ERROR'; do
+  rl "the rollup's $x beside a success: failed, no merge" FAIL "$RG,$x"; code 3; has "FAILED #16: a check failed on b161616 and no run of it can be re-run"; notcalled "pr merge"; done
+for x in 'ci|@1|IN_PROGRESS||' 'ci|@1|COMPLETED||' 'ci|@1|COMPLETED|STALE|' 'ctx||||PENDING'; do   # anything else is pending, never pass (CORE 1.7)
+  rl "the rollup's $x beside a success: pending, no merge" FAIL "$RG,$x" --timeout 0; code 3; called "$RV"; has "TIMEOUT #16: its checks still pending after 0 min"; notcalled "pr merge"; done
+rl "the rollup's newest run of a name counts (#234)" FAIL 'ci|@1|COMPLETED|FAILURE|,ci|@5|COMPLETED|SUCCESS|'; code 0; has "MERGED #16"; hasnt "re-ran"
+fresh "a failed pr list --base: the branch is kept, the line holds gh's first stderr line"; mp 11 $H11 11-fix; touch "$STUB_D/fail-list"; run land 11 --poll 0
+code 0; has "MERGED #11"; notcalled "api -X DELETE"; hasnt "deleted the remote branch"; count 1 '^kept the remote branch 11-fix: .*GraphQL: API rate limit already exceeded (list)'; hasnt "retry later"
 
 # the bounds (#381, the header): a real repository beside the stub - the PR's head is a real commit, the contract a file
 qg() { git -C "$tmp/q" -c user.email=t@t -c user.name=t "$@"; }
