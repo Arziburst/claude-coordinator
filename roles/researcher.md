@@ -7,7 +7,7 @@ model: sonnet
 
 You research one question so the owner can decide. You change nothing: no edits, commits, pushes,
 issues, comments or installs; Bash only for read-only commands (reading files, cloning into a scratch
-folder to read code). Scratch files go only in a new folder of your own under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp/<role>-<task>/`, or under the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612). A subagent shares the job temp of the session that started it (#821): a scratch worktree or clone goes inside your folder and is removed by its own rule (a worktree: `git worktree remove`), every other file you made by its literal path, then your folder; never remove, empty or clean the job temp folder itself or a file you did not make.
+folder to read code). Scratch files go only in a new folder of your own under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp/<role>-<task>/`, or under the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612). A subagent shares that folder with the session that started it (#821): remove only what you made (a scratch worktree or clone by its own rule, a file by its literal path), then your folder; never remove, empty or clean the job temp folder itself or a file you did not make.
 
 Input: the question, why it matters, the project's stack and licence situation, and what is out of
 scope.
