@@ -399,5 +399,18 @@ hproj "$hrow"; hname="no Extra rules row"; hwarn h-dir.md scripts/hooks/x.sh scr
 for v in '  ' ' `<fill>` ' ' — '; do hproj "$hrow" "$v"; hname="Extra rules '$v'"; hwarn h-dir.md scripts/hooks/x.sh scripts/hooks/ 'none written'; done
 for v in 'money, roles, scripts/hooks/ (CORE §1)' '`<fill>`'; do hproj "$v" "$hex"; hname="a row without backtick globs: $v"; hnone h-dir.md; done
 ccore=""
+# #849: a front matter fenced at line 1 ("```yaml", `---` ... `---`, "```", the body below) reads as the same contract unfenced:
+# the last key (touches here) holds neither the closing `---`, the fence nor the body - the plain check and --field
+{ printf '```yaml\n'; cat runs-lf.md; printf '```\n\nThe body.\n'; } > f-fen.md; iname="a fenced contract, touches last: the plain check"; inone f-fen.md
+for k in touches tests_first; do iname="a fenced contract, touches last: --$fopt $k as unfenced"; crun "--$fopt" "$k" runs-lf.md; w="$CO"; crun "--$fopt" "$k" f-fen.md
+  [ "$CRC" = 0 ] && [ -n "$w" ] && [ "$CO" = "$w" ] || ifail "want exit 0 and the unfenced contract's value: $w"; done
+# #849 (#845): a bound quoted whole is one ERROR holding the line as written and its right form, whatever touches holds;
+# on an important file it stays one ERROR (the important one or this one), not two
+QB='bounds:\n  - sort.sh 10\n  - "*.lua 1400"\n'; imk q-plain.md sort.sh "$QB"; imk q-imp.md scripts/hooks/x.sh "$QB$W1"
+iname="a bound quoted whole"; crun q-plain.md; e="$(printf '%s\n' "$CO" | grep -F -- 'q-plain.md: ERROR ')"
+[ "$CRC" = 1 ] && [ "$(printf '%s\n' "$e" | grep -c .)" = 1 ] && printf '%s\n' "$e" | grep -F -- '- "*.lua 1400"' | grep -qF -- '- "*.lua" 1400' && printf '%s\n' "$CO" | grep -qxF -- 'q-plain.md: FAIL (1 errors, 0 warnings)' ||
+  ifail 'want exit 1 and one ERROR line holding `- "*.lua 1400"` and `- "*.lua" 1400`, 1 error counted'
+iname="a bound quoted whole, an important file"; crun q-imp.md
+[ "$CRC" = 1 ] && [ "$(printf '%s\n' "$CO" | grep -c -- ': ERROR ')" = 1 ] && printf '%s\n' "$CO" | grep -qxF -- 'q-imp.md: FAIL (1 errors, 0 warnings)' || ifail "want exit 1 and exactly one ERROR"
 echo "check-contract ($kind): $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail

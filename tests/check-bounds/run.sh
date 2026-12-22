@@ -76,6 +76,13 @@ mk twoover 'src/* 4' 'lib/* 0'; t "two globs, both over" twoover 1 'src/* 5/4' '
 mk both 'src/three.txt 2' 'src/* 5'; t "a file in two globs counts in both" both 1 'src/three.txt 3/2' 'src/* 5/5' 'check-bounds: OVER src/three.txt 3/2'
 printf -- '---\nid: 1\ntitle: t\n---\n' > "$tmp/c/nob.md"; t "no bounds" nob 0 'check-bounds: no bounds'
 printf -- '---\nid: 1\ntitle: t\n---\nbounds:\n  - src/* 0\n' > "$tmp/c/body.md"; t "bounds in the body are no bounds" body 0 'check-bounds: no bounds'
+# #849: a front matter fenced at line 1 (a "```yaml" or "```" line, `---` ... `---`, "```", the body below) reads as the same
+# contract unfenced, whatever key is last: the closing `---`, the fence and the body are never a bound or a touches item
+fz() { local n="$1" f="$2"; shift 2; { printf -- '---\nid: 1\n'; printf '%s\n' "$@"; printf -- '---\n'; } > "$tmp/c/$n.md"
+  { printf '%s\n' "$f"; cat "$tmp/c/$n.md"; printf '```\n\nThe body.\n'; } > "$tmp/c/$n-f.md"; }
+fz bl '```yaml' 'wall: w' 'bounds:' '  - src/* 6'; fz tl '```' 'bounds:' '  - src/* 6' 'touches: [src/three.txt]'
+for c in bl tl; do t "unfenced, the last key ($c)" $c 0 'src/* 5/6' 'check-bounds: OK'; t "fenced, the last key ($c)" $c-f 0 'src/* 5/6' 'check-bounds: OK'; done
+printf -- '---\nid: 1\ntitle: t\n---\n```yaml\n---\nbounds:\n  - src/* 0\n---\n```\n' > "$tmp/c/low.md"; t "a fence below line 1 is no front matter" low 0 'check-bounds: no bounds'
 # `**/` (#529): zero or more folders, also at the start and twice; `*/` alone still needs a slash
 mk zero 'src/**/*.txt 5' '**/src/three.txt 3' '**/two.txt 2' '**/src/**/*.txt 5' 'src/**/two.txt 2' 'src/*/three.txt 0'
 t "a **/ matches zero or more folders" zero 0 'src/**/*.txt 5/5' '**/src/three.txt 3/3' '**/two.txt 2/2' '**/src/**/*.txt 5/5' 'src/**/two.txt 2/2' 'check-bounds: WARN src/*/three.txt matches no file' 'src/*/three.txt 0/0' 'check-bounds: OK'
