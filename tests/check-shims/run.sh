@@ -230,6 +230,7 @@ argv selftest "$(printf '%s\n' zz '--repo o/r')" zz -repo: o/r
 argv watch-sessions "$(printf '%s\n' '--list p q' '--interval 1' '--quiet-minutes 2' '--quiet-seconds 3' '--long-minutes 4' '--long-seconds 5' '--empty-minutes 6' '--empty-seconds 7' '--agents-timeout 8' --once)" \
   -List "p q" -Interval 1 -QuietMinutes 2 -QuietSeconds 3 -LongMinutes 4 -LongSeconds 5 -EmptyMinutes 6 -EmptySeconds 7 -AgentsTimeout 8 -Once
 argv watch-sessions "$(printf '%s\n' '--list w.txt' '--interval 5')" w.txt 5
+argv watch-sessions "$(printf '%s\n' '--list a b.txt' '--list c,d.txt' '--list e.txt' --once)" -List "a b.txt|c,d.txt|e.txt" -Once   # several lists in one -List (#861)
 argv reset-coordinator "$(printf '%s\n' '--root nowhere' '--confirm a b' '--core-from c d')" --root nowhere --confirm "a b" --core-from "c d"
 # watch-sessions against a stub claude: a session claude does not list (GONE, a Cyrillic name, a relative list file), claude failing
 mkdir -p "$tmp/wbin" "$tmp/w"; printf '%s\n' '#!/usr/bin/env bash' '[ -z "${W_FAIL:-}" ] || { echo "$W_FAIL" >&2; exit 1; }' 'echo "[]"' > "$tmp/wbin/claude"; chmod +x "$tmp/wbin/claude"
