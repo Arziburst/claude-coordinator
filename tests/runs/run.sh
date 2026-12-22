@@ -526,7 +526,23 @@ printf '%s\n' "$H" > "$L.one"; run add --log "$L.one" "${RA[@]}"; code 0; agrow 
 g="$(tr -d '\r' < "$L" | awk -F'\t' 'NR > 1 { k += $8; a += $13; o += $16 } END { printf "%d %d %d %.4f", NR - 1, k, a, o }')"
 [ "$g" = "3 5000 3 0.5000" ] && ok || bad "the rows' count and sums: '$g', want '3 5000 3 0.5000'"
 name="add --in --agent, no record since its rows: refused, exit 2, a line naming their start, the file unchanged"
-cp "$L" "$L.before"; run add --log "$L" "${RA[@]}"; code 2; has "^runs: .*$S3"; same "$L" "$L.before"; rm -f "$tmp/prices.txt"
+cp "$L" "$L.before"; run add --log "$L" "${RA[@]}"; code 2; has "^runs: .*$S3"; same "$L" "$L.before"
+# round 2 of #863: the earlier rows are the agent's own only when their task and role are the new row's too. Two agents of one
+# parent whose first records share a second (parallel critics and verifiers) are not each other's earlier rounds.
+# agadd <agentId> <task> <role>: its `add --in coordinator --agent` row
+agadd() { run add --log "$L" --in coordinator --tokens 1 --agent "$1" --task "$2" --role "$3" --kind "$3" --model opus --effort low --estimate - --estimate-time - --result pass --date 2026-10-31; }
+# twins <id1> <task1> <role1> <id2> <task2> <role2>: agent 1 of two records, agent 2 of three, both from 10:00:00; then agent 1 resumed
+twins() { printf '%s\n' "$H" > "$L"; AGF="${AGF%/*}/agent-$1.jsonl"; around 10:00 10:02; AGF="${AGF%/*}/agent-$4.jsonl"; around 10:00 10:01 10:02
+  agadd "$1" "$2" "$3"; code 0; agrow "$L" "2000 in coordinator $S3 2 2 0.2000"
+  agadd "$4" "$5" "$6"; code 0; agrow "$L" "3000 in coordinator $S3 2 2 0.3000"
+  AGF="${AGF%/*}/agent-$1.jsonl"; around 10:30; agadd "$1" "$2" "$3"; code 0; agrow "$L" "1000 in coordinator $S3 30 0 0.1000"; [ "$(rows "$L")" = 3 ] && ok || bad "rows: $(rows "$L"), want 3"; }
+fresh "add --in --agent, two agents of one task started in the same second, roles critic and verifier: each first row its whole transcript; the critic's round 2 less its own row only"
+twins c863a 49 critic v863a 49 verifier
+fresh "add --in --agent, two verifiers of tasks 49 and 50 started in the same second: each first row its whole transcript; round 2 of the first less its own row only"
+twins v863b 49 verifier v863c 50 verifier
+fresh "add --in --agent: the rows of its start are another task's and another role's, each more than its transcript - not refused, its whole transcript"
+printf '%s\n' "$H" > "$L"; for x in "50 verifier" "49 critic"; do printf '2026-10-30\t%s\tverifier\topus\tlow\t-\t99999\tin coordinator\tpass\t%s\t60\t99\t\t-\t9\twindows\n' "${x% *}	${x#* }" "$S3" >> "$L"; done
+agadd $AG3 49 verifier; code 0; agrow "$L" "5000 in coordinator $S3 60 3 0.5000"; rm -f "$tmp/prices.txt"
 
 echo "runs ($kind${1:+ $1}): $pass passed, $fail failed"
 [ "$fail" = 0 ]
