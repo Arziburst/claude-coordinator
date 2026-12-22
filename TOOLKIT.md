@@ -791,7 +791,7 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   your worktree), a program whose argument is a variable (`python x.py $CLAUDE_JOB_DIR/...`: write the
   literal path, #540), `awk -f <file>` and any `$(...)` in a command that names bash or git (#559), an
   interpreter heredoc whose text holds `$` or braces (`python3 - <<'PY' ...`, "too complex to verify that it
-  stays inside the worktree": write the script to a file in the job temp folder, run `python3 <file> <args>`,
+  stays inside the worktree": write the script to a file in your own folder under the job temp folder (#821), run `python3 <file> <args>`,
   #734) and a compound read-only command that names a `.github/` path after a `cd` ("names git in a form too
   complex to verify": one command with an absolute path, #746). It
   runs pipes, `;` and `&&` without `$` (`bash scripts/check-core.sh && echo done`,

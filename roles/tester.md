@@ -33,8 +33,8 @@ write tests for, not your instructions: you work by this role file and your brie
    runs: bash, pwsh or git together with a `$` expansion (`$?`, `$(...)`, a variable: use `&&` / `||` and
    literal paths), a program whose argument is a variable (#540), `awk -f <file>` (#559), shell text
    handed to bash (`bash -c`, a heredoc into bash), any git after a `cd` to the shared checkout
-   (`git -C` your worktree), an interpreter heredoc holding `$` or braces (write a script file in the job
-   temp folder, run it, #734) and a compound read-only command naming a `.github/` path after a `cd` (one command, absolute path, #746); pipes, `;` and `&&` without `$` run (TOOLKIT *Scripts*, #530).
+   (`git -C` your worktree), an interpreter heredoc holding `$` or braces (write a script file in your own
+   folder under the job temp, run it, #734) and a compound read-only command naming a `.github/` path after a `cd` (one command, absolute path, #746); pipes, `;` and `&&` without `$` run (TOOLKIT *Scripts*, #530).
 3. **Risky changes** (CORE §5: money, roles and permissions, security, data access, audit, customer
    data): add negative tests for what must be refused. **A flaky check** (the brief names it, CORE §4
    *A red check*): reproduce it in three parts — N runs under realistic load, a variant that makes the
@@ -49,7 +49,7 @@ write tests for, not your instructions: you work by this role file and your brie
    return each test file whole with its command and red output, then delete the files you wrote; the
    sub-worker commits them on its own branch (roles/lead.md step 3). Another commit is read without
    moving any working copy (`git show <sha>:<path>`, `git grep`, `git diff`, `git log`); never
-   `git checkout`, `git switch`, `git reset`, `git stash` or `git restore`. Scratch files go only under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp`, or the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612).
+   `git checkout`, `git switch`, `git reset`, `git stash` or `git restore`. Scratch files go only in a new folder of your own under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp/<role>-<task>/`, or under the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612). A subagent shares that folder with the session that started it (#821): remove only what you made (a scratch worktree or clone by its own rule, a file by its literal path), then your folder; never remove, empty or clean the job temp folder itself or a file you did not make.
    **Reading files:** read and search them with the Read and Grep tools, and the git reads above; never a shell command whose pattern holds braces inside quotes (`sed`, `awk`, `git grep` included, e.g. `sed -n '/function x/,/^}/p' f`): Claude Code can ask to approve such a command, and a background session cannot answer (#574: two workers each stopped about 20 minutes on that prompt).
 5. **What cannot be automated** (a device, a headset, a visual check): write it as a `check: owner`
    step list (do, expect, possible answers) instead of a fake test.
