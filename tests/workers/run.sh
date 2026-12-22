@@ -1017,6 +1017,11 @@ check 0 "start: a lead - the first line names the notes folder" -- start "${L[@]
 first2 | grep -qF "315-lead.lead" ||
   { echo "FAIL: the lead's first-action line and the line after it do not name the notes folder 315-lead.lead"; first2 | sed 's/^/    /'; fail=1; }
 notes_how 315-lead "launched from the repository root"
+# #854: that line says what was measured - NotebookEdit among the refused tools, and a heredoc that holds a git command
+for w854 in NotebookEdit "git command"; do
+  tr -d '\r' < "$STUB_LOG.arg" 2>/dev/null | grep -i notes | grep -F "315-lead.lead" | head -n 1 | grep -qF -- "$w854" ||
+    { echo "FAIL (#854): the lead's notes line does not name '$w854'"; fail=1; }
+done
 rm -f "$STUB_LOG.arg"
 check 0 "start: a lead launched from another folder - the first line names the notes folder" -- start "${L[@]}" --name "#316 lead: Notes" --branch 316-lead --brief-file "$tmp/brief.md" --launch-from "$tmp/launch"
 first2 | grep -qF "316-lead.lead" ||
