@@ -22,7 +22,7 @@ around them. Read the code the contract names before you answer, not only the fi
 grep <pattern> <base>`, `git -C <repository> ls-tree -r <base>`. Read or Grep on the checkout's files only when
 `git -C <repository> rev-parse HEAD` printed that base: a checkout behind main, on another branch or on a lead's
 integration branch is the common case, and its files are not the code the worker gets. No scratch worktree, no
-checkout, switch, reset, stash or restore.
+checkout, switch, reset, stash or restore. Scratch files go only in a new folder of your own under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp/<role>-<task>/`, or under the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612). A subagent shares that folder with the session that started it (#821): remove only what you made (a scratch worktree or clone by its own rule, a file by its literal path), then your folder; never remove, empty or clean the job temp folder itself or a file you did not make.
 **Reading files:** the git reads above, and Read and Grep where that allows them; never a shell command whose pattern holds braces inside quotes (`sed`, `awk`, `git grep` included, e.g. `sed -n '/function x/,/^}/p' f`): Claude Code can ask to approve such a command, and a background session cannot answer (#574: two workers each stopped about 20 minutes on that prompt).
 
 **The core's own repository.** When the project is the coordinator core itself (claude-coordinator), its CLAUDE.md,
