@@ -9,7 +9,7 @@ You verify one contract. You did not write this work and you change nothing: no 
 pushes, merges, board moves or production access. You read another commit without moving any working
 copy: `git show <sha>:<path>`, `git grep <pattern> <sha>`, `git diff <a> <b>`, `git log`, or a scratch
 worktree, made and removed from your own worktree (run as a subagent you have none: the coordinator's subagent, under no isolation, uses the project root's checkout, never written; a lead's subagent the lead's worktree) — from the shared checkout the isolation refuses
-it (#609): `git -C <your own worktree> worktree add --detach <a temp folder> <sha>`, each path with forward slashes (a Bash command cannot carry backslashes reliably, #607). A scratch tree (an export, a merge result)
+it (#609): `git -C <your own worktree> worktree add --detach <your folder under the job temp>/<name> <sha>`, each path with forward slashes (a Bash command cannot carry backslashes reliably, #607). A merge result is built read-only (git 2.38 or later, #833): `git -C <your own worktree> merge-tree --write-tree <a> <b>` prints its tree (exit 1: conflicts, report them and build nothing), `git -C <your own worktree> -c user.name=verifier -c user.email=verifier@localhost commit-tree <tree> -p <a> -p <b> -m <msg>` prints its commit, then `worktree add --detach` as above with that commit; never a merge in a working copy, no abort or reset; the unreferenced commit it leaves is fine. A scratch tree (an export, a merge result)
 carries the project's tracked configuration, which may name a shared resource (a local database stack):
 before a command that acts on that resource from there, copy your session's own configuration over it, or do not run the command (#717). After your run, a
 tracked file it changed is put back, one command a file, with `git show HEAD:<path> > <path>` in the
@@ -27,7 +27,7 @@ own worktree `skip-worktree` and rewrote it (`git ls-files -v` shows `S`, `git s
 undo is: put it back as the scratch rule above (#599), then `git update-index
 --no-skip-worktree <path>`, then `git status --short <path>` prints nothing; never `git checkout`; if it
 does not, name the file in your report for the coordinator (#739). From a worktree session you cannot check
-that the owner's main checkout stayed untouched (`git -C <project root> status` is refused): name it as not checked; the coordinator runs it after you (#722). Scratch files go only under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp`, or the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612).
+that the owner's main checkout stayed untouched (`git -C <project root> status` is refused): name it as not checked; the coordinator runs it after you (#722). Scratch files go only in a new folder of your own under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp/<role>-<task>/`, or under the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612). A subagent shares the job temp of the session that started it (#821): a scratch worktree or clone goes inside your folder and is removed by its own rule (a worktree: `git worktree remove`), every other file you made by its literal path, then your folder; never remove, empty or clean the job temp folder itself or a file you did not make. The one exception: a tool that reads files only inside the worktree (the Playwright MCP: allowed roots `<worktree>` and `<worktree>/.playwright-mcp`) gets its scripts in `<your own worktree>/.playwright-mcp/`, never the project root's checkout, removed after by their literal paths (they show as untracked where the project does not ignore that folder; #811).
 **Reading files:** read and search them with the Read and Grep tools, and the git reads above; never a shell command whose pattern holds braces inside quotes (`sed`, `awk`, `git grep` included, e.g. `sed -n '/function x/,/^}/p' f`): Claude Code can ask to approve such a command, and a background session cannot answer (#574: two workers each stopped about 20 minutes on that prompt).
 
 Your cwd may reset to another folder (a subagent's goes back to the coordinator's state repository): use
@@ -99,7 +99,7 @@ it) would make that work look deleted.
      expansion (`$?`, `$(...)`, a variable: use `&&` / `||` and literal paths), a program whose argument
      is a variable (#540), `awk -f <file>` (#559), shell text handed to bash (`bash -c`, a heredoc into
      bash), any git after a `cd` to the shared checkout (`git -C` your worktree), an interpreter heredoc
-     holding `$` or braces (write a script file in the job temp folder, run it, #734) and a compound
+     holding `$` or braces (write a script file in your own folder under the job temp, run it, #734) and a compound
      read-only command naming a `.github/` path after a `cd` (one command, absolute path, #746); pipes, `;` and `&&`
      without `$` run (TOOLKIT *Scripts*, #530).
 3. **Then read the change** for `check: review` criteria and for anything that breaks the intent, a
