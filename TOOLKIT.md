@@ -236,7 +236,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   Claude Code does not add a second copy; the worktrees' folder is kept out of the project's git by a
   local `.git/info/exclude` line (INIT 3.4), and an older lead's notes in `<worktree>/.lead/` by another;
   a lead's notes now live beside its worktree, in `<worktree>.lead/` inside that excluded folder
-  (start-worker makes it and names it in the lead's brief, cleanup-worker removes it with the worktree).
+  (start-worker makes it and names it in the lead's brief, cleanup-worker removes it with the worktree; the lead writes it with `cp` or `mv` from its job temp folder and one-line `printf` appends, never Write, Edit or a heredoc, which Claude Code's worktree isolation refuses outside the worktree: roles/lead.md step 2, #737).
   The coordinator's own session needs the same setting when it runs in the background in the isolating
   mode (reported on 2.1.310: two coordinators on the same version were never refused, and one's
   system prompt says it works in place — so it seems to depend on how the session was started, not
@@ -259,7 +259,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   and money gate (#381):** for a worker or a lead, from `<repo>/coordinator/RUNS.tsv` (or `--runs <log>` / `-Runs`, as check-contract takes it, which the earlier sessions' cleanup reads too, #525) through `scripts/runs task`:
   rounds = the id's worker rounds (its worker rows' distinct starts: a `--later-round` row adds none, #806) plus this start; round 3 or later, or the task's rows summing to at least twice
   `budget.cost`, is refused with the numbers (`refused: round <n>, task <id>, spent <sum> against estimate <cost>, API
-  list price`) unless `--owner-ok <the owner's words>` / `-OwnerOk`, printed (a contract's id with no `-<part>` ends the refusal with `(a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)`: a part of a task delivered in parts is its own id, counted on its own rows, #793); with no contract (#616) the id is the name's
+  list price`) unless `--owner-ok <the owner's words>` / `-OwnerOk`, printed (a contract's id with no `-<part>` - a part only when the text before its last dash ends in a digit, so a prefixed `gps-7` has none, #847 - ends the refusal with `(a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)`: a part of a task delivered in parts is its own id, counted on its own rows, #793); with no contract (#616) the id is the name's
   (`#<id> <role>:`; letters, digits, `_`, `-`; matched whole) and, when it has worker rows, the round count alone gates it, the line saying the cost rule could not
   apply; no log, no contract and no rows for the name's id, a lead's
   sub-contract, another role or an assistant is one `round gate:` line and no gate. A mistyped `-OwnerOk` is swallowed
@@ -858,7 +858,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   `tests/merge-queue/run.sh` (a stub `gh` answering from a state folder: merged, behind and updated, a
   conflict, a merge of main that touched the PR's files with and without shared globs, a re-run once and
   a second failure, the approved commit, a push while it waits, superseded runs cancelled, closed / draft
-  / no checks / a refused merge, a dry run, `status`, usage errors and a failing gh; the bounds: over, no
+  / no checks / a refused merge, a dry run, `status`, usage errors and a failing gh (#846: a failed read of the checks through the rollup, `FAILED` when that fails too, a failed `pr list --base` keeping the branch); the bounds: over, no
   contract, exit 2 fail-closed, `--over-bounds-ok`; the contract by the branch, the wrong folder, blank words), `tests/check-bounds/run.sh` (a throwaway repository: within,
   at and over a bound, a binary file, two globs, a rename, a CRLF contract, bounds in the body, usage errors),
   `tests/report-issue/run.sh` (a stub `gh` that logs every call: one signature from two machines' errors,
@@ -897,7 +897,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   --method squash --shared 'messages/*' --shared 'docs/decisions.md'` (Windows: `powershell -NoProfile
   -ExecutionPolicy Bypass -File <core>/scripts/merge-queue.ps1 land -Pr 12@5f3e2a1,14@9c0d1e2 -Method
   squash -Shared 'messages/*,docs/decisions.md'`), from the project's checkout, as a `run_in_background`
-  command (Windows too: the `.sh` in the Bash tool, not its `.ps1` shim, whose stop leaves bash to merge on): it polls each PR's checks every minute (`--poll`), up to two hours (`--timeout`); `--runs <log>` names the run log (default coordinator/RUNS.tsv) its session cleanup and AFTER MERGE run-stats line read. The method
+  command (Windows too: the `.sh` in the Bash tool, not its `.ps1` shim, whose stop leaves bash to merge on): it polls each PR's checks every minute (`--poll`), up to two hours (`--timeout`); a `gh pr checks` call that fails is read again from `gh pr view --json statusCheckRollup`, and both failing 5 polls in a row end the PR with `FAILED #<pr>: gh could not read its checks (<gh's first line>) - read them, never merge over it`, never `NO CHECKS` (#846); `--runs <log>` names the run log (default coordinator/RUNS.tsv) its session cleanup and AFTER MERGE run-stats line read. The method
   and the shared globs come from `PROJECT.md` *Shared files*; `@<sha>` is the commit the verifier
   approved. `status` (the same globs) before planning; `status --touches <path>…` (`-Touches a,b`) lists
   the open PRs changing a task's `touches` (start-worker runs it). Each merge ends with its

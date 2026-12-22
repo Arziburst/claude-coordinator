@@ -92,7 +92,7 @@
 # The round and money gate (#381): for a worker or a lead, from the run log (--runs, else <state>/RUNS.tsv) through `scripts/runs task`:
 # rounds = the id's worker rounds (its worker rows' distinct starts: a later round's row adds none, #806) + this start; round 3 or later, or the task's rows summing to at least twice budget.cost,
 # is refused (`refused: round <n>, task <id>, spent <sum> against estimate <cost>, API list price`, exit 1, before
-# anything is created) unless --owner-ok <the owner's words>, printed; a contract's id with no `-<part>` (#793) ends the refusal with
+# anything is created) unless --owner-ok <the owner's words>, printed; a contract's id with no `-<part>` (#793; a part only when the text before its last dash ends in a digit: `613-C`, `gps-7-C`, not a prefixed `gps-7`, #847) ends the refusal with
 # ` (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)`. No contract (#616): the id is the name's
 # (`#<id> <role>:`, a worker or a lead; letters, digits, _ and -, matched whole: 426 is not 426-2); with worker rows it is gated by the round count alone, the line saying the cost rule
 # could not apply (no estimate). No log, no contract and no rows for the name's id, a lead's sub-contract, another
@@ -376,7 +376,7 @@ else
   [ -z "$rnc" ] || rline="round $rn, task $rid, spent $rsp, no contract so no estimate: the cost rule could not apply, the round count only, API list price"
   if [ -n "$rnc" ] && [ "$rn" = 1 ]; then echo "round gate: no contract, no gate$okt"
   elif [ "$rn" -ge 3 ] || awk -v s="$rsp" -v e="${rest#\$}" 'BEGIN { exit !(e + 0 > 0 && s + 0 >= 2 * e) }'; then
-    rpt=""; [ -n "$rnc" ] || case "$rid" in *-*) ;; *) rpt=" (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)" ;; esac
+    rpt=""; [ -n "$rnc" ] || case "${rid%-*}" in "$rid"|*[!0-9]) rpt=" (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)" ;; esac
     [ -n "$owok" ] || { echo "refused: $rline - a third round or twice the estimate needs the owner's word: --owner-ok <the owner's words> (CORE §6)$rpt" >&2; exit 1; }
     echo "round gate: $rline - passed on the owner's words: $owok"
   else echo "round gate: $rline$okt"; fi
@@ -512,7 +512,7 @@ EOF
   nl='
 '
   first="${first%%"$nl"*}
-Your notes folder: $notes - the one exception to \"never change files outside it\": beside your worktree, never inside it; your sub-contracts, briefs, run notes, the tester's test copies and evidence go there (roles/lead.md).
+Your notes folder: $notes - the one exception to \"never change files outside it\": beside your worktree, never inside it; your sub-contracts, briefs, run notes, the tester's test copies and evidence go there, each composed with the Write tool under your job temp folder and placed by a plain cp or mv, one line appended by printf; never Write, Edit or a heredoc into it: the worktree isolation refuses them (roles/lead.md step 2).
 ${first#*"$nl"}"
 fi
 # the contract as a file for the session's check-bounds (#745): the queue's copy (#387), else one in <config>/coordinator/briefs/
