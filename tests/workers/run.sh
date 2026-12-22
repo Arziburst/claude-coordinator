@@ -1143,6 +1143,8 @@ rg="$tmp/rgrepo"; git init -q -b main "$rg"; git -C "$rg" config core.autocrlf f
   rgl tester 503 2.00; rgl worker 503 7.00; rgl verifier 503 3.00           # one worker row, exactly twice 6
   rgl worker 504.1 1.00; rgl worker 504.1 1.00                              # a sub-contract's own two rounds
   rgl worker gps-1 1.00; rgl worker gps-1 1.00; rgl worker gps-10 1.00; rgl worker 426-2 1.00; rgl worker 426-2 1.00   # ids with letters and a dash (#616)
+  for i in 1 2 3 4 5 6 7 8 9; do rgl worker 613 4.00; done; rgl tester 613-C 1.25   # a task in parts (#793): nine rounds of 613, past twice 14; part C's tester
+  rgl worker 501-B 1.00; rgl worker 501-B 1.00                              # a part's own two rounds
 } > "$rg/coordinator/RUNS.tsv"
 g -C "$rg" add -A; g -C "$rg" commit -q -m init
 rgr="$tmp/rgnolog"; git init -q -b main "$rgr"; g -C "$rgr" commit -q --allow-empty -m init
@@ -1196,6 +1198,21 @@ check 0 "gate, no contract: a lead's sub-task, as before" -- start --name "#504.
 expect_in "round gate: no contract, no gate"; rgone "gate, no contract: a lead's sub-task"
 check 0 "gate, no contract: another role, as before" -- start --name "#502 verifier: G" "${NC[@]}" --branch 502-g
 expect_in "round gate: a verifier, no gate"; rgone "gate, no contract: another role"
+# a task in parts (#793, CORE §4 step 5): a part's own id `<n>-<part>` is counted on its own rows; a refusal of an id with no part points at the rule
+rgx() {   # rgx <what> <line>: one output line is exactly <line>
+  printf '%s\n' "$LAST" | tr -d '\r' | grep -Fxq -- "$2" || { echo "FAIL ($1): no line is exactly: $2"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }; }
+rgc 613 14 > "$tmp/rg613.md"; rgc 613-C 14 > "$tmp/rg613c.md"; rgc 501-B 14 > "$tmp/rg501b.md"
+RGP="API list price - a third round or twice the estimate needs the owner's word: --owner-ok <the owner's words> (CORE §6)"
+check 0 "parts: 613-C beside nine rounds of 613 is its round 1" -- start --name "#613-C worker: G" "${RG[@]}" --branch 613-C-g --brief-file "$tmp/brief.md" --contract "$tmp/rg613c.md" --dry-run
+rgx "parts: 613-C round 1" "round gate: round 1, task 613-C, spent 1.25 against estimate 14, API list price"; expect_in "[dry-run]"; rgone "parts: 613-C round 1"
+check 1 "parts: 613's tenth round is refused, pointing at the rule" -- start --name "#613 worker: G" "${RG[@]}" --branch 613-g --brief-file "$tmp/brief.md" --contract "$tmp/rg613.md" --dry-run
+rgx "parts: 613 refused" "refused: round 10, task 613, spent 36.00 against estimate 14, $RGP (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)"; rgrefused "parts: 613 refused"
+check 1 "parts: a part's own third round is refused, no clause" -- start --name "#501-B worker: G" "${RG[@]}" --branch 501-B-g --brief-file "$tmp/brief.md" --contract "$tmp/rg501b.md" --dry-run
+rgx "parts: 501-B refused" "refused: round 3, task 501-B, spent 2.00 against estimate 14, $RGP"; rgrefused "parts: 501-B refused"
+check 0 "parts: --owner-ok passes 613, the line as before" -- start --name "#613 worker: G" "${RG[@]}" --branch 613-g --brief-file "$tmp/brief.md" --contract "$tmp/rg613.md" --owner-ok "the owner said go on" --dry-run
+rgx "parts: 613 --owner-ok" "round gate: round 10, task 613, spent 36.00 against estimate 14, API list price - passed on the owner's words: the owner said go on"; expect_in "[dry-run]"; rgone "parts: 613 --owner-ok"
+check 1 "parts: no contract, 613 refused as before, no clause" -- start --name "#613 worker: G" "${NC[@]}" --branch 613-g
+rgx "parts: no contract" "refused: round 10, task 613, spent 36.00, no contract so no estimate: the cost rule could not apply, the round count only, $RGP"; rgrefused "parts: no contract"
 # the watch: line's cost limit (#831): ` $<limit>` at its end (dollars; trailing zeros allowed) by the round gate's numbers; dry runs print the name
 wend() { local l; l="$(printf '%s\n' "$LAST" | tr -d '\r' | grep '^watch:')"; printf '%s\n' "$l" | grep -Eq -- "list: $2\$" || { echo "FAIL (watch limit: $1): the watch: line does not end with /list: $2/: $l"; fail=1; }; }
 check 0 "watch limit: a second round, the remainder" -- start --name "#501 worker: G" "${RG[@]}" --branch 501-g --brief-file "$tmp/brief.md" --contract "$tmp/rg501.md" --dry-run
@@ -2053,6 +2070,8 @@ cp "$log784" "$log784.was"; w784 784-b "${T784[@]}"; has784 "a second run" "task
 grep -q '^pr view' "$mtmp/gh784.log" && { echo "FAIL (#784): pr view although the row is written"; fail=1; }
 base784 784; row784 784 task ready 5; cp "$log784" "$log784.was"; w784 784-c "${T784[@]}"; added784 "a ready task row only" 784
 base784 784; row784 784.1 task merged 5; cp "$log784" "$log784.was"; w784 784-d "${T784[@]}"; has784 "a sub-task's row" "task row: already written"; same784 "a sub-task's row"
+# a later part of a task (#793): its own id 613-C, the task 613's merged row is not its row
+base784 613-C; row784 613 task merged 5; cp "$log784" "$log784.was"; w784 613-C-a --task 613-C --runs "$log784"; added784 "a later part beside its task's merged row" 613-C
 base784 784; STUB_PRVIEW_RC=1 w784 784-f "${T784[@]}"; has784 "pr view fails" "task row: not written ("; same784 "pr view fails"; has784 "pr view fails" "cleaned: "
 base784 784; w784 784-g "${T784[@]}" --dry-run; has784 "a dry run" "[dry-run] task row:"; same784 "a dry run"
 base784 784; w784 784-h --runs "$log784"; same784 "without --task"
