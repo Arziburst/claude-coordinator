@@ -236,7 +236,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   Claude Code does not add a second copy; the worktrees' folder is kept out of the project's git by a
   local `.git/info/exclude` line (INIT 3.4), and an older lead's notes in `<worktree>/.lead/` by another;
   a lead's notes now live beside its worktree, in `<worktree>.lead/` inside that excluded folder
-  (start-worker makes it and names it in the lead's brief, cleanup-worker removes it with the worktree).
+  (start-worker makes it and names it in the lead's brief, cleanup-worker removes it with the worktree; the lead writes it with `cp` or `mv` from its job temp folder and one-line `printf` appends, never Write, Edit or a heredoc, which Claude Code's worktree isolation refuses outside the worktree: roles/lead.md step 2, #737).
   The coordinator's own session needs the same setting when it runs in the background in the isolating
   mode (reported on 2.1.310: two coordinators on the same version were never refused, and one's
   system prompt says it works in place — so it seems to depend on how the session was started, not
