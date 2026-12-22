@@ -28,7 +28,7 @@ globmatch() { local f="${3:-0}" r a e; r="${2:$f}"; case "$r" in *'**/'*) a="${2
 c="$1" range="$2" m=""; if [ "$c" = --parse ]; then c="$2"; else case "$range" in ?*'^!') m="${range%??}" ;; *...*) ;; *) usage ;; esac; fi
 { [ -f "$c" ] && [ -r "$c" ]; } || { echo "check-bounds: cannot read $c"; exit 2; }
 # the bounds as `<glob> <max>`, a malformed line with a leading blank
-b="$(LC_ALL=C awk '
+prs='
   # the items of touches (inline, il, or a block list) as `//t <item>`; repository as `//r <value>`
   function item(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); if (s ~ /^".*"$/ || s ~ /^\047.*\047$/) s = substr(s, 2, length(s) - 2)
     if (s != "" && s !~ /^#/) print "//t " s }
@@ -58,8 +58,8 @@ b="$(LC_ALL=C awk '
       if (length(a[1]) > 2 && (q == "\"" || q == "\047") && substr(a[1], length(a[1])) == q) a[1] = substr(a[1], 2, length(a[1]) - 2)   # #586
 sub(/^0+/, "", x); y = a[1]; gsub(/\[[^]]+\]/, "", y)
       if (length(x) > 19 || (length(x) == 19 && x > "9223372036854775807") || index(y, "[")) { print " " L[i]; continue }
-      print a[1] " " a[2] } }' "$c")"
-[ "$1" != --parse ] || { printf '%s\n' "$b"; exit 0; }
+      print a[1] " " a[2] } }'
+[ "$1" != --parse ] || LC_ALL=C exec awk "$prs" "$c"; b="$(LC_ALL=C awk "$prs" "$c")"
 tch="$(printf '%s\n' "$b" | sed -n 's#^//t ##p')"; repo="$(printf '%s\n' "$b" | sed -n 's#^//r ##p' | head -n 1)"; b="$(printf '%s\n' "$b" | grep -v '^//')"
 bad="$(printf '%s\n' "$b" | sed -n 's/^ //p' | head -n 1)"
 [ -z "$bad" ] || { echo "check-bounds: a malformed bound (- <glob> <max added lines>): $bad"; exit 2; }

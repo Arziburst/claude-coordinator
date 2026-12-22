@@ -332,6 +332,6 @@ EOF
     R="$(forecast "${ck:-$rkind}" "$cm" "$cc" "$ct")"
   fi
   # the name via the environment: awk -v would read C:\Users as escapes (Git Bash)
-  printf '%s\n' "$P" | F="$f" K="$field" R="$R" GW="$guard_words" CR="$core_roles" IMP="$important" RISK="$risk" EXTRA="$extra" awk "$prog" || failed=1
+  F="$f" K="$field" R="$R" GW="$guard_words" CR="$core_roles" IMP="$important" RISK="$risk" EXTRA="$extra" awk "$prog" <<<"$P" || failed=1
 done
 exit $failed
