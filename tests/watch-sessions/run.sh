@@ -468,5 +468,31 @@ sf 1 1.23456; st() { bash "$core/scripts/session-tokens.sh" "$@" 2>&1 | tr -d '\
 out="$(st ${SP0}1 | grep '^cost')"; [ -n "$out" ] && [ "$(st --cost-only ${SP0}1)" = "$out" ] && ok || bad "--cost-only: $(st --cost-only ${SP0}1)"
 mkdir -p "$HOME/.claude/projects/-x"; printf '%s\n' '{"type":"assistant","timestamp":"2026-12-18T00:00:00Z","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":1,"output_tokens":1}}}' > "$HOME/.claude/projects/-x/${SP0}1.jsonl"
 out="$(st ${SP0}1 | grep '^cost')"; [ -n "$out" ] && [ "$(st --cost-only ${SP0}1)" = "$out" ] && ok || bad "--cost-only with a transcript: $(st --cost-only ${SP0}1)"
+# --- several --list files in one watcher (#861): `--list <file>` may repeat; the watched sessions are all the files' entries, each file read
+# again on every poll (a BOM at any file's start is not its first entry); a missing or empty file adds nothing; EMPTY (at the start, or after
+# --empty-seconds) only while every file is missing or empty; the #528 token is of the set of the files' full paths, whatever their order
+fresh "two --list files: a finding from either file, one line each"
+echo $A > "$L"; printf '\357\273\277%s\n' $B > "$L.2"; printf '%s done w-a\n%s failed w-b\n' $A $B > "$STUB_D/list-1"
+run --list "$L" --list "$L.2" --once; code 0; has "^STOPPED $A w-a\$"; has "^STOPPED $B w-b\$"; [ "$(printf '%s\n' "$out" | grep -c .)" = 2 ] && ok || bad "expected two lines"
+fresh "two --list files, each read again on every poll: a line added to either mid-run is seen"
+echo $A > "$L"; echo $B > "$L.2"; printf '%s working w-a\n%s working w-b\n' $A $B > "$STUB_D/list-1"
+printf 'echo %s >> "%s"; echo d4e5f6a7 >> "%s"\n' $C "$L" "$L.2" > "$STUB_D/after-1"
+run --list "$L" --list "$L.2" --interval 1; code 0; has "^GONE $C\$"; has "^GONE d4e5f6a7\$"; hasnt "^(STOPPED|GONE|QUIET) ($A|$B)"; calls -eq 2
+fresh "a missing and an empty file beside one with a session add nothing: its finding alone; every file missing or empty at the start: EMPTY, claude not called"
+echo $B > "$L"; : > "$L.e"; echo "$B done w-b" > "$STUB_D/list-1"
+run --list "$L.no" --list "$L" --list "$L.e" --once; code 0; [ "$out" = "STOPPED $B w-b" ] && ok || bad "expected exactly: STOPPED $B w-b"
+run --list "$L.no" --list "$L.e" --once; code 0; [ "$out" = EMPTY ] && ok || bad "expected exactly: EMPTY"; calls -eq 1
+fresh "one of two files emptied mid-run: no EMPTY, the other's session is polled on; the other gone too: EMPTY"
+echo $A > "$L"; echo $B > "$L.2"; printf '%s working w-a\n%s working w-b\n' $A $B > "$STUB_D/list-1"
+printf ': > "%s"\n' "$L.2" > "$STUB_D/after-1"; printf 'rm -f "%s"\n' "$L" > "$STUB_D/after-2"
+run --list "$L" --list "$L.2" --interval 1 --empty-seconds 0; code 0; [ "$out" = EMPTY ] && ok || bad "expected exactly: EMPTY"; calls -eq 2
+fresh "a newer watcher of the same set of files (another order, a relative path) ends the older; one of another set sharing a file ends none"
+sleep 300 & SP=$!; export CLAUDE_PID="$(cat /proc/$SP/winpid 2>/dev/null || echo $SP)"
+echo $A > "$L"; echo $A > "$L.2"; echo $A > "$L.3"; echo "$A working w-a" > "$STUB_D/list-1"
+bgw a --list "$L" --list "$L.2" --interval 1; bgw o --list "$L" --list "$L.3" --interval 1; t=0
+while [ "$(cat "$STUB_D/n" 2>/dev/null || echo 0)" -lt 4 ] && [ $t -lt 300 ]; do sleep 0.1; t=$((t + 1)); done
+waitw a 1; code 124; waitw o 1; code 124; bgw b --list watch.txt.2 --list "$L" --interval 1
+waitw a 20; code 0; silent; waitw o 1; code 124; waitw b 1; code 124
+kill $SP; wait $SP 2>/dev/null; waitw o 20; waitw b 20; unset CLAUDE_PID
 echo "watch-sessions ($kind${1:+ $1}): $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
