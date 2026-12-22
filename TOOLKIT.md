@@ -282,7 +282,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   `<state>/briefs/`, an assistant's folder is `<state>/assistants/<name>`. Its PRs land with `merge-queue land
   <pr>@<sha> --state <the same folder>`, run from that repository's root: the queue reads the copy there and
   checks the bounds. One safety file serves them all: its `COORD_PROTECTED_ROOT` lists every root, `|` between
-  them (*Safety*). Without `--state` both scripts read `<repo>/coordinator` as before; one that is not a folder, or holds neither `RUNS.tsv` nor `briefs/` (the project's root in place of its `coordinator/`, #635),
+  them (*Safety*); the guard's session rule follows the same list, so a worker of any root reaches the coordinator and the project's sessions in another (#856). Without `--state` both scripts read `<repo>/coordinator` as before; one that is not a folder, or holds neither `RUNS.tsv` nor `briefs/` (the project's root in place of its `coordinator/`, #635),
   is refused (`cleanup-worker --task --state` alike; a new state folder needs `briefs/` made in it first), and so is start-worker's `--runs` naming a file that does not exist (#633): a mistyped path never switches the gate or the bounds off in silence.
 - **A big brief through a file** (#291): Windows cuts a command line at 32 767 characters, and a brief
   that long once failed a start after the worktree and branch existed. start-worker decides by the size
@@ -629,7 +629,7 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   repository's root in the one value, separated by `|` (`"C:/client/backend|C:/client/frontend"`; `|` cannot
   be in a Windows file name, and a drive's colon does not split): each root is protected alike, whichever
   root the session's cwd is in, and each root's own `.claude/worktrees/` stays free — one safety file serves
-  them all. An entry that is empty, not absolute or not a folder on this machine protects nothing, so the
+  them all, and SendMessage and the `claude` session verbs follow the same list (*Own sessions only* below, #856). An entry that is empty, not absolute or not a folder on this machine protects nothing, so the
   guard fails closed, for a single root too: every edit tool's call is refused with the entry named, and the
   self-test prints `NOT WORKING` with it, until the safety file is fixed; `start-worker` runs that self-test with
   the safety file's `env` block, so such a file starts no worker and makes no worktree. **The limit, nested roots:**
@@ -689,10 +689,10 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   or the `Worktree roots` of `<root>/coordinator/PROJECT.md` is blocked (`Blocked by safety-guard: claude
   rm a session of another project (<cwd>). Ask the owner.`), whole path segments compared, as written
   and as on disk; a SendMessage to a name another project's session has too is blocked even when an own
-  session has it (it may reach both, #201). Only those calls run `claude agents` (measured on Windows, 2.1.300: about 0.5-0.7 s
+  session has it (it may reach both, #201). **Several repositories (#856):** every sound entry of the safety file's `COORD_PROTECTED_ROOT` (and its `.claude/worktrees/`) is the project's own folder for these calls, wherever the caller's cwd is - a worker of one root reaches the coordinator and the sessions of another, a session outside every root stays foreign; an entry that protects nothing is skipped here (it refuses the edit tools only), and a root's own `coordinator/PROJECT.md` is not read for its `Worktree roots`. Only those calls run `claude agents` (measured on Windows, 2.1.300: about 0.5-0.7 s
   more per such call). **The limit:** a session the listing does not have, a listing that cannot be
   read, a name an own session shares, and an id hidden in a variable or a script pass the guard — the
-  rule and the scripts' checks are the main defence.
+  rule and the scripts' checks are the main defence. A coordinator whose own settings hold the guard has no roots list there (`COORD_PROTECTED_ROOT` is the worker safety file's), so its reply or `claude stop` to a worker of another root stays blocked (#856).
 - **Deny rules** in `settings.example.json` are the swarm and standard baseline: the protected branches only
   (shell and PowerShell forms, force and mirror pushes, and the GitHub MCP write tools; main and master
   in the examples, plus the same rules for every other branch the project lists in
