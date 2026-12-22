@@ -83,6 +83,7 @@ fz() { local n="$1" f="$2"; shift 2; { printf -- '---\nid: 1\n'; printf '%s\n' "
 fz bl '```yaml' 'wall: w' 'bounds:' '  - src/* 6'; fz tl '```' 'bounds:' '  - src/* 6' 'touches: [src/three.txt]'
 for c in bl tl; do t "unfenced, the last key ($c)" $c 0 'src/* 5/6' 'check-bounds: OK'; t "fenced, the last key ($c)" $c-f 0 'src/* 5/6' 'check-bounds: OK'; done
 printf -- '---\nid: 1\ntitle: t\n---\n```yaml\n---\nbounds:\n  - src/* 0\n---\n```\n' > "$tmp/c/low.md"; t "a fence below line 1 is no front matter" low 0 'check-bounds: no bounds'
+printf -- '---\nid: 1\ntitle: t\nbounds: []   # none\n---\n' > "$tmp/c/emp.md"; t "an empty inline list is no bounds (#849)" emp 0 'check-bounds: no bounds'
 # `**/` (#529): zero or more folders, also at the start and twice; `*/` alone still needs a slash
 mk zero 'src/**/*.txt 5' '**/src/three.txt 3' '**/two.txt 2' '**/src/**/*.txt 5' 'src/**/two.txt 2' 'src/*/three.txt 0'
 t "a **/ matches zero or more folders" zero 0 'src/**/*.txt 5/5' '**/src/three.txt 3/3' '**/two.txt 2/2' '**/src/**/*.txt 5/5' 'src/**/two.txt 2/2' 'check-bounds: WARN src/*/three.txt matches no file' 'src/*/three.txt 0/0' 'check-bounds: OK'

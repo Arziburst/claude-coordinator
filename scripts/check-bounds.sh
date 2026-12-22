@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A contract's bounds against the real diff (#381; the implementation on every OS; check-bounds.ps1 is a thin shim over it - the same lines and codes).
 #   scripts/check-bounds.sh <contract> <base>...<head>|<merge>^!      run from inside the repository
+#   scripts/check-bounds.sh --parse <contract>      the one reader of a contract (#849): no range, no git; check-contract reads through it
 # `<merge>^!` (#738, a merge commit): per file only the lines the merge itself added, in neither parent (all `+` columns of
 # the combined patch). In touches and a bound's glob `[` `]` are literal (#747): an inline list drops only its outer pair
 # and splits on `,`; a block item is one item. A touches item found nowhere: `check-bounds: WARN touches <item> ...`.
@@ -15,12 +16,11 @@
 # `check-bounds: no bounds`. Exit 0 OK or no bounds, 1 OVER, 2 usage, an unreadable contract or range, a malformed bound
 # (also a max too large for a long, or a `[` not closed: refused before the diff is read, the line naming the bound),
 # the #615 refusal (touches found nowhere, or another repository's origin; with touches found nowhere an OVER is still reported, exit 1).
-#   scripts/check-bounds.sh --parse <contract>      the one reader of a contract (#849): no range, no git; check-contract reads through it
-# The block, each line as `//l <line>`: the front matter from `---` at line 1 (or at line 2 under a fence line, "```yaml" or "```",
+# --parse prints the block, each line as `//l <line>`: the front matter from `---` at line 1 (or at line 2 under a fence line, "```yaml" or "```",
 # a fence at line 1 only) to the closing `---`, so no key holds that `---`, a fence or the body; else a top-level `contract:`, its
 # indent dropped; else the file. Among them `//t <touches item>`, `//r <repository>`, a bound as `<glob> <max>`, a malformed bound after
-# one blank, one quoted whole (#845) with its right form: ` - "*.lua 1400" (the right form: - "*.lua" 1400)`. Exit 0; 2 unreadable.
-usage() { sed -n '2,3s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+# one blank, one quoted whole (#845) with its right form: ` - "*.lua 1400" (the right form: - "*.lua" 1400)`; `bounds: []` is no bound. Exit 0; 2 unreadable.
+usage() { sed -n '2,4s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 # globmatch <path> <glob> [<from>]: the glob matches the path; each `**/` from <from> on: none, or `*/` (one or more folders)
 globmatch() { local f="${3:-0}" r a e; r="${2:$f}"; case "$r" in *'**/'*) a="${2:0:$f}${r%%'**/'*}"; r="${r#*'**/'}"
   globmatch "$1" "$a$r" ${#a} || globmatch "$1" "$a*/$r" $((${#a} + 2)) ;; *) e="${2//\[/[[]}"; case "$1" in $e) return 0 ;; esac; return 1 ;; esac; }
@@ -47,7 +47,7 @@ prs='
       if (l ~ /^[a-z_]+:/) { on = 0; tk = (l ~ /^touches:/); if (tk) { v = substr(l, 9); sub(/^[ \t]+/, "", v); il = sub(/^\[/, "", v); tks(v) }
         if (l ~ /^repository:/) { v = substr(l, 12); sub(/[ \t]#.*$/, "", v); gsub(/[ \t"\047]/, "", v); if (v != "") print "//r " v } }
       if (tk) { if (l !~ /^[a-z_]+:/) tks(l); continue }
-      if (l ~ /^[a-z_]+:/) { if (l ~ /^bounds:/) { on = 1; sub(/^bounds:[ \t]*/, "", l); if (l !~ /^(#.*)?$/) print " " L[i] }; continue }
+      if (l ~ /^[a-z_]+:/) { if (l ~ /^bounds:/) { on = 1; sub(/^bounds:[ \t]*(\[[ \t]*\][ \t]*)?/, "", l); if (l !~ /^(#.*)?$/) print " " L[i] }; continue }
       if (!on || l ~ /^[ \t]*(#.*)?$/) continue
       if (l !~ /^[ \t]*-[ \t]+[^ \t]+[ \t]+[0-9]+([ \t]+#.*)?[ \t]*$/) {   # #845: a bound quoted whole is named with its right form
         h = l; sub(/^[ \t]*-[ \t]+/, "", h); split(h, a, /[ \t]+/); q = substr(h, 1, 1); k = length(a[2])

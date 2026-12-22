@@ -412,5 +412,7 @@ iname="a bound quoted whole"; crun q-plain.md; e="$(printf '%s\n' "$CO" | grep -
   ifail 'want exit 1 and one ERROR line holding `- "*.lua 1400"` and `- "*.lua" 1400`, 1 error counted'
 iname="a bound quoted whole, an important file"; crun q-imp.md
 [ "$CRC" = 1 ] && [ "$(printf '%s\n' "$CO" | grep -c -- ': ERROR ')" = 1 ] && printf '%s\n' "$CO" | grep -qxF -- 'q-imp.md: FAIL (1 errors, 0 warnings)' || ifail "want exit 1 and exactly one ERROR"
+# #849 round 2: `bounds: []`, an empty inline list, is no bound and no malformed line - today's output; on an important file the important ERROR
+imk q-emp.md sort.sh 'bounds: []\n'; iname="bounds: [] is no bound"; inone q-emp.md; imk q-empi.md scripts/hooks/x.sh "bounds: []\n$W1"; iname="bounds: [], an important file"; ierr q-empi.md bounds 'scripts/hooks/*'
 echo "check-contract ($kind): $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail
