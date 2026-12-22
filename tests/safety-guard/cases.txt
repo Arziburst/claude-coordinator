@@ -1016,3 +1016,7 @@ block	other	claude stop b0000002	@TMP@/gone|@TMP@/work
 # an assistant's session (COORD_ASSISTANT_DIR): the roots count for its messages too
 allow	send:work	Other Coordinator	@PROJECT@|@TMP@/other	@PROJECT@	-	@PROJECT@/coordinator/assistants/a1	default
 block	send:work	#15 worker: Old	@PROJECT@|@TMP@/other	@PROJECT@	-	@PROJECT@/coordinator/assistants/a1	default
+# the roots count for the session rule alone: git worktree remove --force reads the folders it read without them (another
+# root's worktree is not the caller's project's; with no project folder known it stays refused, a roots list opens nothing)
+allow	other	git worktree remove --force @TMP@/work/.claude/worktrees/12-fix	@TMP@/work|@TMP@/other
+block	other	git worktree remove --force @TMP@/elsewhere/x	@TMP@/work	-
