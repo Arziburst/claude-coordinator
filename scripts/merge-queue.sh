@@ -2,7 +2,7 @@
 # Land approved PRs one at a time, in the order given (CORE §4a): parallel work, serial merging - each PR
 # merges main once, when its turn comes, never after every other merge. The implementation on every OS; merge-queue.ps1 is a thin shim over it.
 #   scripts/merge-queue.sh land <pr>[@<approved sha>]... [--method squash|merge|rebase] [--shared <glob>]...
-#                               [--poll <seconds>] [--timeout <minutes>] [--over-bounds-ok <pr>:<the owner's words>] [--runs <log>] [--state <folder>] [--no-wait-main] [--dry-run]
+#                               [--poll <seconds>] [--timeout <minutes>] [--over-bounds-ok <pr>:<the owner's words>] [--no-verdict-ok <pr>:<the owner's words>] [--runs <log>] [--state <folder>] [--no-wait-main] [--dry-run]
 # --runs: the run log (as check-contract takes it, #525) the finished sessions are judged by and the AFTER MERGE run-stats line names; default <state>/RUNS.tsv.
 # --state: the coordinator's state folder (#613), default coordinator (the cwd's own): the PR's contract is read from <state>/briefs/ and the run log's default is there,
 #   so a second repository of one coordinator lands with no coordinator/ of its own (start-worker takes the same --state); not a folder, or one holding neither RUNS.tsv nor briefs/ (the project's root in place of its coordinator/, #635): a usage error.
@@ -32,9 +32,9 @@
 # A failed read of the checks (#846): `gh pr checks` giving no row with a non-zero exit, its output not `no checks reported on the '<branch>' branch` (a head with no check: NO CHECKS after 5 empty polls),
 # is read again with `gh pr view <pr> --json statusCheckRollup`, mapped to the same buckets (T_ROLL, A_ROLL below; no row: an empty poll). That failing too, 5 polls in a row (a read between them starts the count again;
 # --dry-run: the first): `FAILED #<pr>: gh could not read its checks (<gh's first line>) - read them, never merge over it`. After the merge, a failed `gh pr list --base <branch>`: the branch is kept, the line naming gh's first line.
-# gh refused by its API limit (#860): `gh pr merge` or `gh pr update-branch` failing with a `rate limit` message (any case) goes on over REST; any other failure of theirs: as before, no REST call. The merge: the PR is read first
-# (`gh api repos/{owner}/{repo}/pulls/<n>`): merged at this head: the MERGED path; open at the proved head, its mergeable_state clean, unstable or has_hooks (unknown or empty: read again, 3 reads --poll apart at most): `gh api -X PUT .../pulls/<n>/merge
-# -f merge_method=<method> -f sha=<head>`, then `MERGED #<pr>: <sha7> (over REST: gh's API limit)`; any other state (a protection gh would have refused is never passed, an admin's token too), a failed read or a refused PUT: MERGE FAILED with both messages.
+# gh refused by its API limit (#860, #862): `gh pr merge` or `gh pr update-branch` failing with a `rate limit` message (any case) goes on over REST; any other failure of theirs: as before, no REST call. The merge: the PR is read first
+# (`gh api repos/{owner}/{repo}/pulls/<n>`): merged at this head: the MERGED path; open at the proved head, not a draft, its mergeable_state clean, unstable or has_hooks (unknown or empty: read again, 3 reads --poll apart at most): `gh api -X PUT .../pulls/<n>/merge
+# -f merge_method=<method> -f sha=<head>`, then `MERGED #<pr>: <sha7> (over REST: gh's API limit)`; any other state (a protection gh would have refused is never passed, an admin's token too), a failed read: MERGE FAILED with both messages; a refused or unanswered PUT: the PR read once more, merged at this head the MERGED path, else MERGE FAILED with both.
 # The update: `gh api -X PUT .../pulls/<n>/update-branch -f expected_head_sha=<head>`, then the wait as before; refused with a `conflict` message (any case): CONFLICT; refused otherwise: `UPDATE FAILED #<pr>: <both messages> - queue it again`, never CONFLICT.
 # A queued rerun (#860): a failed check ends the PR (`no run of it can be re-run`, `its checks failed twice`) only when a run on the head finished failed or none is unfinished; else it is pending, polled under --timeout (the no-runner wait and cap first).
 # After a merge, the open PRs unread: `AFFECTED #<pr>: not read (<gh's first line>) - read the open PRs that touch its files`, the AFTER MERGE lines printed, the queue goes on.
@@ -45,21 +45,27 @@
 # --touches (a task's `touches`: a file, a folder or a glob), the open PRs changing anything under them,
 # as TOUCHES - the conflict foresight before a task (CORE §4a; start-worker runs it).
 # Lines (wrappers read them), each `<TAG> #<pr>: ...`: MERGED, AFFECTED, AFTER MERGE, SKIP, NOT APPROVED,
-# CONFLICT, UPDATE FAILED, REVIEW, HEAD MOVED, FAILED, NO CHECKS, TIMEOUT, MERGE FAILED, MAIN; status: CONFLICTING, OVERLAP,
+# NO VERDICT, CONFLICT, UPDATE FAILED, REVIEW, HEAD MOVED, FAILED, NO CHECKS, TIMEOUT, MERGE FAILED, MAIN; status: CONFLICTING, OVERLAP,
 # TOUCHES.
 # The bounds (#381, #387), land: the contract at <state>/briefs/<head branch, / as ->-contract.md (start-worker saves it there), else by the id its branch starts with (<state>/briefs/<id>-contract.md, the exact name; the id: a prefixed one, `gps-7` of `gps-7-x`, #633; a numeric one the longest first, `426-1` of `426-1-x`, then `426`, #645; the AFTER MERGE lines name it, `gps-7` or the number, else `<n>`),
 # scripts/check-bounds on origin/<base>...<head>. OVER on a bound whose glob matches or holds an important glob (#419; check-contract's list, its --important): `OVER BOUNDS <pr> <glob> <added>/<max>`, left; any other OVER: `bounds over, not important: <pr> <glob> <added>/<max>`, it goes on. Its exit 2: `BOUNDS #<pr>: check-bounds ...`, left,
 # fail-closed. No contract: `BOUNDS #<pr>: no contract ...`, no stop. --over-bounds-ok passes that PR's stopping OVER, its words printed; one per run, two PRs go in two runs.
+# The verdict (#862), land and --dry-run, per PR after its bounds and before anything is written: `gh api "repos/{owner}/{repo}/issues/<n>/comments?per_page=100" --paginate --jq <VJQ>`, then the same of `pulls/<n>/reviews`, every page. A verdict is a comment or a
+# COMMENTED review whose first line - CR, the characters * _ ` # and outer blanks removed - starts with `APPROVE <the head whole>` or `REQUEST CHANGES <the head whole>` (a quote, a sha cut short, the token after other words or on a later line: none), or a review
+# APPROVED / CHANGES_REQUESTED whose commit_id is the head (DISMISSED, pending: none); only from OWNER, MEMBER or COLLABORATOR (CORE §1.14), any other said: `verdict ignored #<pr>: APPROVE by <login> (<association>)`. The newest decides, by created_at / submitted_at
+# (an edit keeps its place; a tie: REQUEST CHANGES). None on the head, and the head the queue's own merge - two parents (git, its branch fetched once a run when the commit is not here), the second in the base (git, else compare/<p2>...<base> behind_by 0), the files it changed from
+# its first parent (git diff) none of the PR's outside --shared: the first parent's verdict decides, 5 steps back at most, one line saying so. Else `NO VERDICT #<pr>: no approval of <sha7> is posted on the PR - post the verifier's verdict (first line: APPROVE <full sha>),
+# then queue it again` | `... the newest verdict on <sha7> is REQUEST CHANGES` | `... its comments could not be read (<gh's first line>)` (its reviews too), left, fail-closed. --no-verdict-ok passes that PR's NO VERDICT, `VERDICT #<pr>: ... - passed on the owner's words: ...`; one per run.
 # The folder (#387), land and --dry-run, checked before any PR merges: the cwd is a repository's root whose origin has each open PR's branch (`git ls-remote`; a fork's PR has no branch there, so only the root holds for it), else a usage error naming the folder,
 # exit 1. Origin unreadable: exit 1, a line saying so, never read as a missing branch. A limit: another repository whose origin has a branch of the same name passes. status: no folder check.
 # Exit codes: 0 every PR merged (status: always 0); 1 usage error or gh failed; 3 a PR was left (its line
-# says why; the queue goes on with the next; with a red main too: 3); 4 main's run RED, timed out or unread (never 2: the shim's no-bash code). gh is called, and git only to read the folder and origin and to fetch the head check-bounds reads, and `claude agents` once after a merge for the sessions line.
+# says why; the queue goes on with the next; with a red main too: 3); 4 main's run RED, timed out or unread (never 2: the shim's no-bash code). gh is called, and git only to read the folder and origin, to fetch the head check-bounds reads and to read a head's parents (#862), and `claude agents` once after a merge for the sessions line.
 set -uo pipefail
 
-usage="usage: land <pr>[@<sha>]... [--method squash|merge|rebase] [--shared <glob>]... [--poll <s>] [--timeout <min>] [--over-bounds-ok <pr>:<words>] [--runs <log>] [--state <folder>] [--no-wait-main] [--dry-run] | status [--shared <glob>]... [--touches <path>]..."
+usage="usage: land <pr>[@<sha>]... [--method squash|merge|rebase] [--shared <glob>]... [--poll <s>] [--timeout <min>] [--over-bounds-ok <pr>:<words>] [--no-verdict-ok <pr>:<words>] [--runs <log>] [--state <folder>] [--no-wait-main] [--dry-run] | status [--shared <glob>]... [--touches <path>]..."
 mode="${1:-}"; [ $# -gt 0 ] && shift
 case "$mode" in land|status) ;; *) echo "$usage" >&2; exit 1 ;; esac
-method=squash poll=60 timeout=120 dry=0 prs=() shared=() touches=() ook="" rlog="" sdir=coordinator nowait=0
+method=squash poll=60 timeout=120 dry=0 prs=() shared=() touches=() ook="" nvk="" rlog="" sdir=coordinator nowait=0
 need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "missing value for $1; $usage" >&2; exit 1; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -69,6 +75,7 @@ while [ $# -gt 0 ]; do
     --poll) need "$@"; poll="$2"; shift 2 ;;
     --timeout) need "$@"; timeout="$2"; shift 2 ;;
     --over-bounds-ok) need "$@"; [ -z "$ook" ] || { echo "--over-bounds-ok: one per run, two PRs go in two runs; $usage" >&2; exit 1; }; ook="$2"; shift 2 ;;
+    --no-verdict-ok) need "$@"; [ -z "$nvk" ] || { echo "--no-verdict-ok: one per run, two PRs go in two runs; $usage" >&2; exit 1; }; nvk="$2"; shift 2 ;;
     --runs) need "$@"; rlog="$2"; shift 2 ;;
     --state) need "$@"; sdir="$2"; [ -d "$sdir" ] || { echo "--state: $sdir is not a folder - give the coordinator's state folder (#613); $usage" >&2; exit 1; }
       [ -e "$sdir/RUNS.tsv" ] || [ -d "$sdir/briefs" ] || { echo "--state: $sdir holds neither RUNS.tsv nor briefs/ - not a coordinator's state folder, give <its repository>/coordinator, or make briefs/ in a new one (#635); $usage" >&2; exit 1; }; shift 2 ;;
@@ -84,8 +91,9 @@ rlog="${rlog:-$sdir/RUNS.tsv}"
 case "$method" in squash|merge|rebase) ;; *) echo "--method: squash, merge or rebase; $usage" >&2; exit 1 ;; esac
 case "$poll$timeout" in *[!0-9]*) echo "--poll and --timeout take whole numbers; $usage" >&2; exit 1 ;; esac
 [ "$mode" = status ] || [ ${#prs[@]} -gt 0 ] || { echo "$usage" >&2; exit 1; }
-okpr="${ook%%:*}" okw="${ook#*:}"
-[ -z "$ook" ] || { [ "$okw" != "$ook" ] && case "$okw" in *[![:space:]]*) true ;; *) false ;; esac && case "$okpr" in ''|*[!0-9]*) false ;; *) true ;; esac; } || { echo "--over-bounds-ok takes <pr>:<the owner's words>; $usage" >&2; exit 1; }
+# okform <option> <its value>: <pr>:<the owner's words>, a number and words that are not blank, else a usage error
+okform() { local p="${2%%:*}" w="${2#*:}"; [ -z "$2" ] || { [ "$w" != "$2" ] && case "$w" in *[![:space:]]*) true ;; *) false ;; esac && case "$p" in ''|*[!0-9]*) false ;; *) true ;; esac; } || { echo "$1 takes <pr>:<the owner's words>; $usage" >&2; exit 1; }; }
+okpr="${ook%%:*}" okw="${ook#*:}" nvpr="${nvk%%:*}" nvw="${nvk#*:}"; okform --over-bounds-ok "$ook"; okform --no-verdict-ok "$nvk"
 for item in ${prs[@]+"${prs[@]}"}; do
   case "$item" in *@*) p="${item%%@*}" s="${item#*@}" ;; *) p="$item" s=0 ;; esac
   case "$p" in ''|*[!0-9]*) echo "not a PR number: $item; $usage" >&2; exit 1 ;; esac
@@ -98,7 +106,7 @@ NL='
 # gh's --template prints plain lines (no JSON to read); a literal newline or tab, never a quoted "\n", so
 # Windows PowerShell 5.1 hands gh the same template
 T_PR="{{.state}} {{.isDraft}} {{.headRefOid}} {{.headRefName}} {{.baseRefName}} {{.isCrossRepository}}$NL"
-T_REST="{{.state}} {{.merged}} {{.head.sha}} {{.mergeable_state}}"   # the REST read of a PR (#860): mergeable_state last, it can be empty
+T_REST="{{.state}} {{.merged}} {{.head.sha}} {{.draft}} {{.mergeable_state}}"   # the REST read of a PR (#860): mergeable_state last, it can be empty
 T_FILES="{{range .files}}{{.path}}$NL{{end}}"
 T_CMPFILES="{{range .files}}{{.filename}}$NL{{end}}"
 # a check name can run more than once on one head (a pull_request run and a later workflow_dispatch run):
@@ -112,6 +120,15 @@ A_ROLL='NF >= 5 { s = $5 != "" ? $5 : ($3 == "COMPLETED" ? $4 : $3); b = "pendin
 l1() { printf '%s\n' "$1" | tr -d '\r' | grep -m 1 . | cut -c1-200; }   # gh's first line
 T_RUNS="{{range .}}{{.url}} {{.headSha}} {{.status}} {{.conclusion}} {{.attempt}} {{.updatedAt}} {{.workflowName}}$NL{{end}}" J_RUNS=url,headSha,status,conclusion,attempt,updatedAt,workflowName
 T_LIST="{{range .}}{{.number}}$TAB{{.mergeable}}$TAB{{.mergeStateStatus}}$TAB{{.headRefName}}{{range .files}}$TAB{{.path}}{{end}}$NL{{end}}"
+# The verdict reads (#862, the header). VJQ, a page of comments or reviews: rows `<time> TAB <verdict> TAB <association> TAB <login>`, the verdict a first line made plain (no CR, * _ ` #, leading blanks) or a review's state and commit_id
+VJQ='def v: (. // "") | (split("\n")[0] // "") | explode | map(select(. != 13 and . != 42 and . != 95 and . != 96 and . != 35)) | implode | until((startswith(" ") or startswith("\t")) | not; .[1:]) | .[0:90];
+  .[] | (if has("state") then .submitted_at else .created_at end) as $t | select($t != null) | (if .state == "APPROVED" then "APPROVE " + (.commit_id // "") elif .state == "CHANGES_REQUESTED" then "REQUEST CHANGES " + (.commit_id // "")
+    elif .state == "DISMISSED" then "" else (.body | v) end) as $v | select(($v | startswith("APPROVE ")) or ($v | startswith("REQUEST CHANGES "))) | [$t, $v, (.author_association // "NONE"), (.user.login // "?")] | @tsv'
+# vfor <sha>: vr, the newest verdict on <sha> among $vrows that counts (APPROVE, REQUEST CHANGES, none: empty; a tie: REQUEST CHANGES); one that does not count for its author is said. No process started
+vfor() { local t v a l w bt=""; vr=""
+  while IFS="$TAB" read -r t v a l; do case "$v" in "APPROVE $1"*) w=APPROVE ;; "REQUEST CHANGES $1"*) w="REQUEST CHANGES" ;; *) continue ;; esac
+    case "$a" in OWNER|MEMBER|COLLABORATOR) ;; *) echo "verdict ignored #$pr: $w by $l ($a)"; continue ;; esac
+    if [[ "$t" > "$bt" ]] || { [ "$t" = "$bt" ] && [ "$w" != APPROVE ]; }; then bt="$t" vr="$w"; fi; done <<< "$vrows"; }
 # q <gh args>: gh's output; a failed gh stops the run (exit 1), called as `x="$(q ...)" || exit 1`
 q() { local out; out="$(gh "$@" 2>&1)" || { printf 'gh %s %s failed%s: %s\n' "$1" "$2" "${here:+ (folder $here)}" "$out" >&2; return 1; }; printf '%s\n' "$out"; }
 pr_view() { q pr view "$1" --json state,isDraft,headRefOid,headRefName,baseRefName,isCrossRepository --template "$T_PR"; }
@@ -244,7 +261,26 @@ for item in "${prs[@]}"; do
     elif [ "$brc" = 1 ]; then printf '%s\n' "$bover" | sed "s/^/OVER BOUNDS $pr /"; left="${left:+$left, }#$pr (OVER BOUNDS)"; continue
     elif [ "$brc" != 0 ]; then leave "$pr" BOUNDS "check-bounds exit $brc: $(printf '%s\n' "$bo" | head -n 1)"; continue; fi
   fi
-  files="$(q pr view "$pr" --json files --template "$T_FILES")" || exit 1
+  # the verdict (#862, the header): read before anything is written; vs the commit the verdict is on, vn the steps back over the queue's own merges
+  vs="$head" vn=0 vf="" vr="" vno="" cr=$'\r'
+  if ! vrows="$(gh api "repos/{owner}/{repo}/issues/$pr/comments?per_page=100" --paginate --jq "$VJQ" 2>&1)"; then vno="its comments could not be read ($(l1 "$vrows"))"
+  elif ! x="$(gh api "repos/{owner}/{repo}/pulls/$pr/reviews?per_page=100" --paginate --jq "$VJQ" 2>&1)"; then vno="its reviews could not be read ($(l1 "$x"))"
+  else vrows="${vrows//$cr/}$NL${x//$cr/}"; vfor "$head"
+    # none on the head: its first-parent chain with each commit's parents, one git call for the 5 steps (a head that is not here: its branch fetched, once a run)
+    [ -n "$vr" ] || x="$(git rev-list --parents --first-parent -n 5 "$head" 2>/dev/null)" || case " ${vfd:-} " in *" $branch "*) ;; *) vfd="${vfd:-} $branch"; git fetch -q origin "$branch" >/dev/null 2>&1; x="$(git rev-list --parents --first-parent -n 5 "$head" 2>/dev/null)" ;; esac
+    while [ -z "$vr" ] && read -r -u 3 _ vp1 vp2 vp3 && [ -n "$vp2" ] && [ -z "$vp3" ]; do
+      git merge-base --is-ancestor "$vp2" "origin/$base" 2>/dev/null || [ "$(behind "$vp2" "$base" 2>/dev/null)" = 0 ] || break   # a stale origin/<base> holding it: the base holds it too
+      vd="$(git -c core.quotePath=false diff --name-only "$vp1" "$vs" 2>/dev/null)" || break
+      if [ -n "$vd" ]; then [ -n "$vf" ] || { files="$(q pr view "$pr" --json files --template "$T_FILES")" || exit 1; vf=1; }; [ -z "$(meet "$vd" "$files")" ] || break; fi
+      vs="$vp1" vn=$((vn + 1)); vfor "$vs"
+    done 3<<< "$x"
+    if [ "$vr" = APPROVE ]; then [ $vn = 0 ] || echo "verdict #$pr: the approval of ${vs:0:7} holds - ${head:0:7} is the queue's own merge of $base on it, the PR's files untouched"
+    elif [ -n "$vr" ]; then vno="the newest verdict on ${vs:0:7} is REQUEST CHANGES"
+    else vno="no approval of ${head:0:7} is posted on the PR - post the verifier's verdict (first line: APPROVE $head), then queue it again"; fi
+  fi
+  if [ -n "$vno" ] && [ "$nvpr" = "$pr" ]; then echo "VERDICT #$pr: ${vno%% - post the*} - passed on the owner's words: $nvw"
+  elif [ -n "$vno" ]; then leave "$pr" "NO VERDICT" "$vno"; continue; fi
+  [ -n "$vf" ] || { files="$(q pr view "$pr" --json files --template "$T_FILES")" || exit 1; }
   runs="$(q run list --branch "$branch" --limit 50 --json "$J_RUNS" --template "$T_RUNS")" || exit 1
   # runs of this branch on an older head: superseded, they only hold the runners. A run's id is the end of
   # its url: gh's template prints the numeric databaseId as a float (3.88e+10)
@@ -323,16 +359,17 @@ for item in "${prs[@]}"; do
     leave "$pr" SKIP "dry run - green, would merge"; continue; fi
   # no --delete-branch: gh would also delete the local branch and with it the worker's worktree, past
   # cleanup-worker's checks (CORE §8); only the remote branch goes, cleanup-worker removes the rest
-  out="$(gh pr merge "$pr" "--$method" --match-head-commit "$head" 2>&1)"; mrg=$? via="" rn=0
-  # gh refused by its API limit (#860, the header): the PR read over REST, merged there only when open at the proved head and clean, unstable or has_hooks
+  out="$(gh pr merge "$pr" "--$method" --match-head-commit "$head" 2>&1)"; mrg=$? via="" rn=0 pf=""
+  # gh refused by its API limit (#860, the header): the PR read over REST, merged there only when open at the proved head, not a draft, and clean, unstable or has_hooks; pf: the PUT was refused, the one read after it (#862)
   while [ $mrg != 0 ] && printf '%s' "$out" | grep -qi 'rate limit'; do rn=$((rn + 1)); o="$(l1 "$out")"
-    x="$(gh api "repos/{owner}/{repo}/pulls/$pr" --template "$T_REST" 2>&1)" || { out="$o; the REST read of it failed: $(l1 "$x")"; break; }
-    read -r rs rmg rh rg <<< "$(printf '%s' "$x" | tr -d '\r')"
+    x="$(gh api "repos/{owner}/{repo}/pulls/$pr" --template "$T_REST" 2>&1)" || { out="$o; ${pf:-the REST read of it failed: $(l1 "$x")}"; break; }
+    read -r rs rmg rh rd rg <<< "$(printf '%s' "$x" | tr -d '\r')"
     if [ "$rmg" = true ] && [ "$rh" = "$head" ]; then mrg=0 via=" (already merged, read over REST: gh's API limit)"; break; fi
-    ro=0; [ "$rs" != open ] || [ "$rh" != "$head" ] || ro=1
+    [ -z "$pf" ] || { out="$o; $pf"; break; }
+    ro=0; [ "$rs" != open ] || [ "$rh" != "$head" ] || [ "$rd" = true ] || ro=1; [ "$rd" != true ] || rs="$rs, a draft"
     case "$ro$rg" in 1|1unknown) [ $rn -ge 3 ] || { sleep "$poll"; continue; } ;;
-      1clean|1unstable|1has_hooks) x="$(gh api -X PUT "repos/{owner}/{repo}/pulls/$pr/merge" -f "merge_method=$method" -f "sha=$head" 2>&1 >/dev/null)" && mrg=0 via=" (over REST: gh's API limit)" || out="$o; over REST: $(l1 "$x")"; break ;; esac
-    out="$o; over REST it is $rs, merged $rmg, at ${rh:0:7}, mergeable_state ${rg:-unknown} - not merged: it lands only open at the proved ${head:0:7} and clean, unstable or has_hooks"; break
+      1clean|1unstable|1has_hooks) x="$(gh api -X PUT "repos/{owner}/{repo}/pulls/$pr/merge" -f "merge_method=$method" -f "sha=$head" 2>&1 >/dev/null)" && { mrg=0 via=" (over REST: gh's API limit)"; break; }; pf="over REST: $(l1 "$x")"; continue ;; esac
+    out="$o; over REST it is $rs, merged $rmg, at ${rh:0:7}, mergeable_state ${rg:-unknown} - not merged: it lands only open, not a draft, at the proved ${head:0:7} and clean, unstable or has_hooks"; break
   done
   [ $mrg = 0 ] || { leave "$pr" "MERGE FAILED" "$(printf '%s' "$out" | tr '\n' ' ')"; continue; }
   merged=$((merged + 1)); echo "MERGED #$pr: ${head:0:7}$via"
