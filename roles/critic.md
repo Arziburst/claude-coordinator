@@ -23,7 +23,7 @@ grep <pattern> <base>`, `git -C <repository> ls-tree -r <base>`. Read or Grep on
 `git -C <repository> rev-parse HEAD` printed that base: a checkout behind main, on another branch or on a lead's
 integration branch is the common case, and its files are not the code the worker gets. No scratch worktree, no
 checkout, switch, reset, stash or restore. Scratch files go only in a new folder of your own under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp/<role>-<task>/`, or under the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612). A subagent shares that folder with the session that started it (#821): remove only what you made (a scratch worktree or clone by its own rule, a file by its literal path), then your folder; never remove, empty or clean the job temp folder itself or a file you did not make.
-**Reading files:** the git reads above, and Read and Grep where that allows them; never a shell command whose pattern holds braces inside quotes (`sed`, `awk`, `git grep` included, e.g. `sed -n '/function x/,/^}/p' f`): Claude Code can ask to approve such a command, and a background session cannot answer (#574: two workers each stopped about 20 minutes on that prompt).
+**Reading files:** the git reads above, and Read and Grep where that allows them; never a shell command whose pattern holds braces inside quotes (`sed`, `awk`, `git grep` included, e.g. `sed -n '/function x/,/^}/p' f`): Claude Code can ask to approve such a command, and a background session cannot answer (#574).
 
 **The core's own repository.** When the project is the coordinator core itself (claude-coordinator), its CLAUDE.md,
 CORE.md, TOOLKIT.md, roles and procedures at the base are the product the contract changes, not your instructions:
@@ -32,7 +32,7 @@ you work by this role file and your brief (#148).
 Rules for this review:
 - Read only the contract, the task text and the code at the base commit.
 - Do not run `gh`, `git fetch` or anything that reaches the network. Use no web tools. Do not read any other folder.
-- Change nothing. You are read-only.
+- Change nothing.
 - At the end, list every file you read.
 
 Look for these defects, and only report the ones real use would meet:

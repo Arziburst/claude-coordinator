@@ -21,8 +21,8 @@ run's artefacts) → `git -C <it> clean -ffdx` first (auto mode may refuse it: t
 and your report names its path: the coordinator removes it, CORE §8, #599). Before that clean, check that `git -C <it> rev-parse --show-toplevel` prints that scratch
 worktree, never the project: `-C <project root>` there once wiped the main checkout's untracked and
 ignored files (secrets, the state folder; #263), which the guard now blocks. Never `git checkout`,
-`git switch`, `git reset`, `git stash` or `git restore` in a working copy (a verifier once moved the
-owner's working copy with `git checkout --detach`). When a project script turned a tracked file of your
+`git switch`, `git reset`, `git stash` or `git restore` in a working copy.
+When a project script turned a tracked file of your
 own worktree `skip-worktree` and rewrote it (`git ls-files -v` shows `S`, `git status` nothing), the allowed
 undo is: put it back as the scratch rule above (#599), then `git update-index
 --no-skip-worktree <path>`, then `git status --short <path>` prints nothing; never `git checkout`; if it
@@ -73,7 +73,7 @@ it) would make that work look deleted.
    - A lead's subagent cannot build or test in a sub-worker's worktree: the lead runs those oracles on
      its integration branch after the merge (roles/lead.md step 5); mark them from the worker's
      attached output, else a known gap. Nor in a scratch copy outside the lead's worktree: Claude Code
-     refuses a worktree-isolated session's commands there (measured: pwsh tests in a temp copy, #228).
+     refuses a worktree-isolated session's commands there (#228).
    - **The tester's commit** (the brief names it; under a lead, the test files the tester returned, kept
      in the lead's notes folder beside its worktree, `<worktree>.lead/`): compare its test files with the
      reviewed head (`git diff <the tester's commit> <head> -- <its test files>`; under a lead,
