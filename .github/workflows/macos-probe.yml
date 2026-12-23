@@ -1,0 +1,88 @@
+name: macos-probe
+# #908 (the CI audit #904, proposal (c), its measuring half): over half of check-core's macOS arm64 jobs get no runner in
+# GitHub's 15 minutes. Does the Intel label, macos-15-intel, get one sooner? Its free capacity is unknown, and the CI's label
+# is changed on measured waiting times, never on a guess. One start is one pair: a job on each label, both created when
+# `mark` ends, each writing the second it started; `report` puts the two waits into the run's summary and its log.
+# Started by hand only: the Actions tab's "Run workflow", or `gh workflow run macos-probe.yml`. No other trigger: a pull
+# request or a push starts nothing here, and no check is required on it. rerun-no-runner never touches a run of this
+# workflow: its `workflows:` names check-core only. A run whose macOS job got no runner ends red or cancelled: that is a
+# result, and `report` still runs and is green. No concurrency group: two pairs never cancel each other.
+# The wait is the job's first step minus `mark`'s step, so it includes the end of `mark` and the machine's boot, a few
+# seconds. A job that got a runner has its exact created_at and started_at in the jobs API (a job that got none has a
+# started_at too, which is no start); no API call is made here, so no `actions: read`. timeout-minutes bounds a job that
+# runs, not the wait for a runner: GitHub ends that wait after about 15 minutes.
+# Safety: no checkout, no action, no secret; the jobs' outputs reach `report` through env: only, a start is used as a
+# number only after it is checked to be one. This file is removed after the measurement (#908).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash   # bash --noprofile --norc -eo pipefail
+jobs:
+  mark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      t0: ${{ steps.t0.outputs.t0 }}
+    steps:
+      - name: The epoch second the pair is measured from
+        id: t0
+        run: echo "t0=$(date +%s)" | tee -a "$GITHUB_OUTPUT"
+  intel:
+    needs: mark
+    runs-on: macos-15-intel
+    timeout-minutes: 5
+    outputs: &outputs
+      start: ${{ steps.start.outputs.start }}
+      arch: ${{ steps.machine.outputs.arch }}
+      bash: ${{ steps.machine.outputs.bash }}
+      pwsh: ${{ steps.machine.outputs.pwsh }}
+    steps: &steps
+      - name: The epoch second this job started (alone and first - whatever follows cannot lose it)
+        id: start
+        run: echo "start=$(date +%s)" | tee -a "$GITHUB_OUTPUT"
+      - name: The machine - architecture, the system bash, pwsh or none
+        id: machine
+        run: |
+          p="$(pwsh --version 2> /dev/null)" || p=none
+          { echo "arch=$(uname -m)"; echo "bash=$(/bin/bash -c 'echo "$BASH_VERSION"')"; echo "pwsh=$p"; } | tee -a "$GITHUB_OUTPUT"
+  arm64:
+    needs: mark
+    runs-on: macos-latest   # the label check-core's macOS shards use
+    timeout-minutes: 5
+    outputs: *outputs
+    steps: *steps
+  report:
+    needs: [mark, intel, arm64]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      T0: ${{ needs.mark.outputs.t0 }}
+      I_RESULT: ${{ needs.intel.result }}
+      I_START: ${{ needs.intel.outputs.start }}
+      I_ARCH: ${{ needs.intel.outputs.arch }}
+      I_BASH: ${{ needs.intel.outputs.bash }}
+      I_PWSH: ${{ needs.intel.outputs.pwsh }}
+      A_RESULT: ${{ needs.arm64.result }}
+      A_START: ${{ needs.arm64.outputs.start }}
+      A_ARCH: ${{ needs.arm64.outputs.arch }}
+      A_BASH: ${{ needs.arm64.outputs.bash }}
+      A_PWSH: ${{ needs.arm64.outputs.pwsh }}
+    steps:
+      - name: The table - a row per label, into the summary and the log
+        run: |
+          say() { printf '%s\n' "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          case "$T0" in ''|*[!0-9]*) say "macos-probe: mark gave no t0: nothing was measured"; exit 1 ;; esac
+          row() {   # label, the job's result, its start, architecture, bash, pwsh
+            case "$3" in ''|*[!0-9]*) say "| $1 | no | $2 | none in GitHub's 15 minutes | - | - | - |"; return 0 ;; esac
+            d=$((10#$3 - 10#$T0)); [ "$d" -ge 0 ] || d=0   # a start before t0 is two clocks apart: 0.0, never negative
+            t=$(((d * 10 + 30) / 60))                       # tenths of a minute, rounded
+            say "| $1 | yes | $2 | $((t / 10)).$((t % 10)) | ${4:--} | ${5:--} | ${6:--} |"
+          }
+          say "| label | runner | result | minutes waited | architecture | bash | pwsh |"
+          say "| --- | --- | --- | --- | --- | --- | --- |"
+          row macos-15-intel "$I_RESULT" "$I_START" "$I_ARCH" "$I_BASH" "$I_PWSH"
+          row macos-latest "$A_RESULT" "$A_START" "$A_ARCH" "$A_BASH" "$A_PWSH"
