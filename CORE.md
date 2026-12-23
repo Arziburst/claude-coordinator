@@ -513,8 +513,8 @@ ship **disabled** behind a switch when `PROJECT.md` says so.
 ## 6. Review standard
 
 - **The coordinator publishes the verdict:** the verifier publishes nothing (roles/verifier.md); the
-  coordinator posts its prepared comment where the team reads it (§11) and marks the PR ready per
-  `PROJECT.md`, after checking the PR's head is the approved commit (#262) — the flow by design, not a
+  coordinator posts its prepared comment on every PR (first line `APPROVE <full sha>` or `REQUEST CHANGES <full sha>`, then the project's language; else the queue refuses, #862) and marks the PR ready per
+  `PROJECT.md`, after checking its head is the approved commit (#262) — the flow by design, not a
   retry of a refused action (TOOLKIT *Modes*). After a verifier in a worktree session the coordinator
   runs `git -C <project root> status`: the owner's main checkout stayed untouched (the verifier cannot, #722).
 - The reviewer runs the **verifier role** ([roles/verifier.md](roles/verifier.md)) on the contract, the

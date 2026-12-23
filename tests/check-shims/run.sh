@@ -310,7 +310,7 @@ case "$1 $2" in
   "pr checks") printf 'c1\t2026-01-01T00:00:00Z\tpass\n' ;;
   "pr merge") echo merged ;;
   "pr list") case " $* " in *" --head "*) cat "$D/heads" 2>/dev/null ;; *" --base "*) ;; *) cat "$D/prlist" 2>/dev/null ;; esac ;;
-  api\ *) case "$*" in *behind_by*) echo 0 ;; esac ;;
+  api\ *) case "$*" in *behind_by*) echo 0 ;; */issues/*/comments*) n="${2#*/issues/}"; read -r _ _ h _ < "$D/pr-${n%%/*}"; printf '2026-01-01T00:00:00Z\tAPPROVE %s\tOWNER\towner\n' "$h" ;; esac ;;   # #862: the head's approval, as the .sh's --jq prints a row
 esac
 exit 0
 EOF
@@ -375,8 +375,8 @@ EOF
     -Repo r -Name "n m" -Branch b -Model mo -BriefFile bf -Safety s -Mode acceptEdits -Base ba -LaunchFrom lf -ReportTo "rt u" -WorktreeRoot wr -DryRun -Effort high -Contract c -TesterCommit tc -TesterTests tt -AssistantDir ad -OwnerOk "the words" -Runs ru -Go "go on" -State st
   argv start-worker "$(printf '%s\n' '--repo r' '--name n')" r n
   argv start-worker "$(printf '%s\n' '--repo r' '--owner-ok the words')" -repo: r --owner-ok "the words"
-  argv merge-queue "$(printf '%s\n' 'mode land' 'prs 7@a1 8' '--method rebase' '--shared a' '--shared b' '--touches c' '--touches d' '--poll 5' '--timeout 6' '--over-bounds-ok 7:the words' '--runs ru' '--state st' --dry-run)" \
-    land -Pr "7@a1, 8" -Method rebase -Shared "a,b" -Touches "c,d" -Poll 5 -Timeout 6 -OverBoundsOk "7:the words" -Runs ru -State st -DryRun
+  argv merge-queue "$(printf '%s\n' 'mode land' 'prs 7@a1 8' '--method rebase' '--shared a' '--shared b' '--touches c' '--touches d' '--poll 5' '--timeout 6' '--over-bounds-ok 7:the words' '--no-verdict-ok 8:other words' '--runs ru' '--state st' --dry-run)" \
+    land -Pr "7@a1, 8" -Method rebase -Shared "a,b" -Touches "c,d" -Poll 5 -Timeout 6 -OverBoundsOk "7:the words" -NoVerdictOk "8:other words" -Runs ru -State st -DryRun   # -NoVerdictOk: #862
   argv merge-queue "$(printf '%s\n' 'mode land' 'prs 7' '--over-bounds-ok 7:the words' --dry-run)" land -pr: 7 --over-bounds-ok "7:the words" -DRYRUN
   argv merge-queue "$(printf '%s\n' 'mode land' 'prs 7' --no-wait-main)" land -Pr 7 -NoWaitMain   # #781
   argv cleanup-worker "$(printf '%s\n' '--worktree w' '--session s' --dry-run '--task t' '--runs ru' '--state st')" -Worktree w -Session s -DryRun -Task t -Runs ru -State st

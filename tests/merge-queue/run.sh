@@ -29,6 +29,12 @@
 # A failed `gh pr list --base`: no DELETE, one line starting `kept the remote branch <branch>: ` that holds gh's first stderr line.
 # Access points (#860), land: the REST read of a PR is `gh api repos/{owner}/{repo}/pulls/<n> --template <t>`, <t> of the plain fields {{.state}} {{.merged}} {{.head.sha}} {{.mergeable_state}} only, any order and separators;
 # the PUTs in the contract's words and order: `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f merge_method=<method> -f sha=<head>`, `... /update-branch -f expected_head_sha=<head>`. Any other form fails in the stub.
+# (#862, folded from #860) the REST read's template may hold {{.draft}} too: a draft is MERGE FAILED, its line holding `draft`, no PUT; a refused merge PUT: one more REST read, and merged at the proved head is the MERGED path.
+# Access points (#862), land: after the bounds and before any write the PR's verdicts are read, every page, in the contract's words and order (any other form fails in the stub): `gh api repos/{owner}/{repo}/issues/<n>/comments?per_page=100 --paginate --jq <filter>`
+# and `gh api repos/{owner}/{repo}/pulls/<n>/reviews?per_page=100 --paginate --jq <filter>`; the filter prints `<time><TAB><verdict><TAB><association><TAB><login>` rows, a comment's verdict its first line (the stub's default row below).
+# Lines: `NO VERDICT #<pr>: no approval of <sha7> is posted on the PR - post the verifier's verdict (first line: APPROVE <the head whole>), then queue it again` | `... the newest verdict on <sha7> is REQUEST CHANGES` |
+# `... its comments could not be read (<gh's first line>)` (the reviews unread: a NO VERDICT line holding `could not be read (<gh's first line>)`); `verdict ignored #<pr>: APPROVE by <login> (<association>)`; left, exit 3, `left: #<pr> (NO VERDICT)`.
+# The queue's own merge: the head's parents by git in the cwd's repository; the files it brought: `gh api repos/{owner}/{repo}/compare/<p1>...<head>` (T_CMPFILES) or git; its second parent in the base: git, or `compare/<p2>...<base>` `{{.behind_by}}` 0. --no-verdict-ok <pr>:<words>: that PR passes, a line holds the words.
 set -u
 [ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
 kind=sh; shift
@@ -57,8 +63,10 @@ command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
 #                  from `updated` (none: now); runs-poll-<sha>: land's `run list --commit` answer, the line of the current `pr checks` poll (the last repeats)
 #   wf             the automatic rerun's state (`active`; none: gh fails as on a 404)      jobs-api-<id>  the jobs api's answer as the .sh's --jq prints it (TSV),
 #                  a leading `A` the run's attempt; jobs-api-<id>.json: JSON, run through jq with the .sh's own --jq (none: gh fails)
-#   (#860) rest-<n>  the REST read of PR <n>, one read a line (the last repeats): `<state>|<merged>|<head sha>|<mergeable_state>` (none: gh fails)      fail-prlist  `pr list` without --base fails
+#   (#860) rest-<n>  the REST read of PR <n>, one read a line (the last repeats): `<state>|<merged>|<head sha>|<mergeable_state>[|<draft>, none: false]` (none: gh fails)      fail-prlist  `pr list` without --base fails
 #                  put-merge-<n>.fail, put-update-branch-<n>.fail  that PUT refused with this text; else a PUT is answered, update-branch moving the PR as `pr update-branch` does
+#   (#862) comments-<n>.json, reviews-<n>.json  the verdict reads of PR <n>: raw JSON, a page a JSON array, run through jq with the .sh's own --jq; comments-<n>.fail, reviews-<n>.fail: that read fails with this text.
+#                  Neither: no review, and one comment row approving the PR's head as it is then: `2026-01-01T00:00:00Z<TAB>APPROVE <head><TAB>OWNER<TAB>owner`.      behind-<a>-<b>  the behind_by of compare/<a>...<b>, before behind-<b>
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -125,14 +133,18 @@ case "$1 $2" in
   api\ */actions/runs/*/jobs*) i="${2#*/actions/runs/}"; i="${i%%/*}"; q=""; p=""; for x in "$@"; do [ "$p" = --jq ] && q="$x"; p="$x"; done
     if [ -f "$D/jobs-api-$i.json" ]; then jq -r "$q" "$D/jobs-api-$i.json"; exit; fi
     [ -f "$D/jobs-api-$i" ] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }; sed "s/^A$(printf '\t')/$(cat "$D/attempt-$i")$(printf '\t')/" "$D/jobs-api-$i" ;;
+  api\ */issues/*|api\ */pulls/*/reviews*) k="${2%%\?*}"; i="${k%/*}"; i="${i##*/}"; k="${k##*/}"; q=""; p=""; for x in "$@"; do [ "$p" = --jq ] && q="$x"; p="$x"; done   # the verdict reads (#862)
+    case "$a" in "api repos/{owner}/{repo}/issues/$i/comments?per_page=100 --paginate --jq "?*|"api repos/{owner}/{repo}/pulls/$i/reviews?per_page=100 --paginate --jq "?*) ;; *) echo "stub: not a pinned call: $a" >&2; exit 1 ;; esac
+    [ ! -f "$D/$k-$i.fail" ] || { cat "$D/$k-$i.fail" >&2; exit 1; }
+    if [ -f "$D/$k-$i.json" ]; then jq -r "$q" "$D/$k-$i.json"; elif [ "$k" = comments ]; then read -r _ _ h _ < "$D/pr-$i"; printf '2026-01-01T00:00:00Z\tAPPROVE %s\tOWNER\towner\n' "$h"; fi ;;
   api\ */pulls/*) i="${2##*/}"; f="$D/rest-$i"; [ -f "$f" ] || rate rest
     n=$(cat "$f.n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$f.n"; l="$(sed -n "${n}p" "$f")"; [ -n "$l" ] || l="$(tail -n 1 "$f")"
-    t=""; p=""; for x in "$@"; do [ "$p" = --template ] && t="$x"; p="$x"; done; IFS='|' read -r s m h g <<< "$l"
-    t="$(printf '%s\n' "$t" | sed "s/{{.state}}/$s/g; s/{{.merged}}/$m/g; s/{{.head.sha}}/$h/g; s/{{.mergeable_state}}/$g/g")"
+    t=""; p=""; for x in "$@"; do [ "$p" = --template ] && t="$x"; p="$x"; done; IFS='|' read -r s m h g d <<< "$l"
+    t="$(printf '%s\n' "$t" | sed "s/{{.state}}/$s/g; s/{{.merged}}/$m/g; s/{{.head.sha}}/$h/g; s/{{.mergeable_state}}/$g/g; s/{{.draft}}/${d:-false}/g")"
     case "$t" in ''|*'{{'*) echo "stub: the REST read of a PR takes --template with the plain fields only: $a" >&2; exit 1 ;; esac; printf '%s\n' "$t" ;;
   api\ *)
     p="${2##*/compare/}"; x="${p%%...*}"; y="${p#*...}"
-    case "$a" in *behind_by*) cat "$D/behind-$y" 2>/dev/null || echo 0 ;; *) cat "$D/cmp-$x-$y" 2>/dev/null ;; esac ;;
+    case "$a" in *behind_by*) cat "$D/behind-$x-$y" 2>/dev/null || cat "$D/behind-$y" 2>/dev/null || echo 0 ;; *) cat "$D/cmp-$x-$y" 2>/dev/null ;; esac ;;
 esac
 exit 0
 EOF
@@ -219,7 +231,7 @@ run land 77 --poll 0; code 0; has "MERGED #77:"; hasnt "other finished sessions"
 rm "$STUB_D/agents-fail"; sess a9 "#999 another task" done "$qroot" > "$STUB_D/agents.one"; { echo '['; cat "$STUB_D/agents.one"; echo ']'; } > "$STUB_D/agents"
 pr 77 $H77 466-feat; run land 77 --poll 0; code 0; has "MERGED #77:"; hasnt "other finished sessions"
 # no duty is run: every call of the stub is one the queue makes today, none to an issue, a board or a tracker
-x="$(grep -vE '^(pr (view|checks|merge|list) |api -X DELETE repos/[^ ]*/git/refs/heads/|api repos/[^ ]*/compare/|run list )' "$STUB_D/log")"; [ -z "$x" ] && ok || bad "gh called beyond today's: $x"
+x="$(grep -vE '^(pr (view|checks|merge|list) |api -X DELETE repos/[^ ]*/git/refs/heads/|api repos/[^ ]*/(compare/|issues/[0-9]*/comments.per_page=100 --paginate |pulls/[0-9]*/reviews.per_page=100 --paginate )|run list )' "$STUB_D/log")"; [ -z "$x" ] && ok || bad "gh called beyond today's: $x"
 fresh "after a merge (#521): the task's finished sessions found by the worktree their kept brief names, any id; those with a run row removed, the rest named"
 export CLAUDE_CONFIG_DIR="$tmp/cfg"; kb="$tmp/cfg/coordinator/briefs"; mkdir -p "$kb" "$tmp/cfg/projects/q" coordinator; H82=8282828282828282828282828282828282828282 H83=8383838383838383838383838383838383838383
 printf 'date\ttask\trole\tkind\tmodel\teffort\testimate\ttokens\tcost\tresult\tstart\twall\tactive\twait\testimate_time\n' > coordinator/RUNS.tsv
@@ -376,7 +388,7 @@ echo "MERGED false a1 1-a main" > "$STUB_D/pr-21"; echo "OPEN true a2 2-b main" 
 echo pass > "$STUB_D/checks-a4"; echo "Pull request is not mergeable: required review missing" > "$STUB_D/merge-24.fail"
 run land 21 22 23 24 --poll 0
 code 3; has "SKIP #21: MERGED, not open"; has "SKIP #22: a draft"; has "NO CHECKS #23: no check ran on a3"
-has "MERGE FAILED #24: Pull request is not mergeable: required review missing"; count 1 '^MERGE FAILED #24: Pull request is not mergeable: required review missing$'; notcalled "/pulls/"   # not the API limit: no REST call (#860)
+has "MERGE FAILED #24: Pull request is not mergeable: required review missing"; count 1 '^MERGE FAILED #24: Pull request is not mergeable: required review missing$'; notcalled "/pulls/24 "; notcalled "api -X PUT"   # not the API limit: no REST call (#860); its reviews are read (#862)
 has "merge-queue: 0 merged, left: #21 (SKIP), #22 (SKIP), #23 (NO CHECKS), #24 (MERGE FAILED)"
 
 fresh "dry run: nothing is changed"
@@ -571,20 +583,22 @@ lim() { mp "$1" "$2" "$3"; echo "${5:-$RL}" > "$STUB_D/merge-$1.fail"; printf '%
 both() { printf '%s\n' "$out" | grep -- "$1" | grep -F -- "$2" | grep -qF -- "$3" && ok || bad "expected a line $1 holding: $2 | $3"; }
 nput() { [ "$(grep -c "^api -X PUT .*/pulls/$1/" "$STUB_D/log")" = "$2" ] && ok || { bad "expected $2 PUT(s) for #$1"; grep '/pulls/' "$STUB_D/log" | sed 's/^/    log: /'; }; }
 nread() { [ "$(grep -c "^api repos/{owner}/{repo}/pulls/$1 " "$STUB_D/log")" = "$2" ] && ok || bad "expected $2 REST read(s) of #$1"; }
-S13=$(hx 13) S14=$(hx 14) S15=$(hx 15) S16=$(hx 16) S17=$(hx 17) S18=$(hx 18) S22=$(hx 22) S23=$(hx 23) S24=$(hx 24)
+S13=$(hx 13) S14=$(hx 14) S15=$(hx 15) S16=$(hx 16) S17=$(hx 17) S18=$(hx 18) S22=$(hx 22) S23=$(hx 23) S24=$(hx 24) S25=$(hx 25) S26=$(hx 26) S27=$(hx 27)
 fresh "pr merge refused by the API limit: over REST only when open, at the proved head and clean, unstable or has_hooks; every other state left"
 lim 11 $H11 11-fix "open|false|$H11|clean"; lim 13 $S13 13-x "open|false|$S13|blocked"; lim 14 $S14 14-y "closed|true|$S14|unknown"; lim 15 $S15 15-z "open|false|$S15|unstable" 'You have exceeded a secondary Rate Limit'
 echo 'Base branch was modified (HTTP 405)' > "$STUB_D/put-merge-15.fail"; lim 16 $S16 16-a "open|false|$S16|,open|false|$S16|unknown,open|false|$S16|has_hooks"; lim 17 $S17 17-b "open|false|$S17|unknown"
 lim 18 $S18 18-c "open|false|$N13|clean"; lim 22 $S22 2-b "open|false|$S22|behind"; lim 23 $S23 3-c "closed|false|$S23|clean"; lim 24 $S24 4-d "closed|true|$N13|clean"
-run land 11 13 14 15 16 17 18 22 23 24 --poll 0; code 3
+# (#862) #25 a draft over REST; a merge PUT refused or unanswered, the PR read once more: #26 merged at the proved head, #27 at another; the open PRs unread after each merge
+lim 25 $S25 hotfix-x "open|false|$S25|clean|true"; lim 26 $S26 reception-flow "open|false|$S26|clean,closed|true|$S26|clean"; lim 27 $S27 466-feat "open|false|$S27|clean,closed|true|$N13|clean"
+for x in 26 27; do echo 'Server Error (HTTP 502)' > "$STUB_D/put-merge-$x.fail"; done; touch "$STUB_D/fail-prlist"
+run land 11 13 14 15 16 17 18 22 23 24 25 26 27 --poll 0; code 3
 hasline "MERGED #11: a111111$OR"; called "api -X PUT repos/{owner}/{repo}/pulls/11/merge -f merge_method=squash -f sha=$H11 "; nput 11 1; has "deleted the remote branch 11-fix"; has "AFTER MERGE #11: the project's own after-merge duties"
 both '^MERGE FAILED #13: ' '' blocked; nput 13 0; count 1 '^MERGED #14: 1414141'; nput 14 0; has "AFTER MERGE #14: the project's own"
 both '^MERGE FAILED #15: ' 'secondary Rate Limit' 'Base branch was modified'; nput 15 1; hasline "MERGED #16: 1616161$OR"; nread 16 3; nput 16 1
 both '^MERGE FAILED #17: ' '' unknown; nread 17 3; nput 17 0; nput 18 0; both '^MERGE FAILED #22: ' '' behind; nput 22 0; both '^MERGE FAILED #23: ' '' closed; nput 23 0; nput 24 0
-has "merge-queue: 3 merged, left: #13 (MERGE FAILED), #15 (MERGE FAILED), #17 (MERGE FAILED), #18 (MERGE FAILED), #22 (MERGE FAILED), #23 (MERGE FAILED), #24 (MERGE FAILED)"
-
-fresh "the open PRs unread after a merge: one line, the AFTER MERGE lines, the next PR landed"; mp 11 $H11 11-fix; mp 13 $S13 13-x; touch "$STUB_D/fail-prlist"; run land 11 13 --poll 0; code 0
-for x in 11 13; do hasline "AFFECTED #$x: not read (GraphQL: API rate limit already exceeded (prlist)) - read the open PRs that touch its files"; has "AFTER MERGE #$x: the project's own after-merge duties"; done; has "MERGED #13: 1313131"; has "merge-queue: 2 merged"
+both '^MERGE FAILED #25: ' '' draft; nput 25 0; count 1 '^MERGED #26: 2626262'; nput 26 1; nread 26 2; has "AFTER MERGE #26: the project's own"; both '^MERGE FAILED #27: ' '' 'HTTP 502'; nput 27 1; nread 27 2
+for x in 11 14 16; do hasline "AFFECTED #$x: not read (GraphQL: API rate limit already exceeded (prlist)) - read the open PRs that touch its files"; has "AFTER MERGE #$x: the project's own after-merge duties"; done
+has "merge-queue: 4 merged, left: #13 (MERGE FAILED), #15 (MERGE FAILED), #17 (MERGE FAILED), #18 (MERGE FAILED), #22 (MERGE FAILED), #23 (MERGE FAILED), #24 (MERGE FAILED), #25 (MERGE FAILED), #27 (MERGE FAILED)"
 
 fresh "pr update-branch refused by the API limit: over REST; refused there too UPDATE FAILED, a merge conflict named there CONFLICT"
 pr 13 $H13 13-x; echo 2 > "$STUB_D/behind-$H13"; echo "OPEN false $N13 13-x main" > "$STUB_D/update-13"; echo pass > "$STUB_D/checks-$N13"; echo "$RL" > "$STUB_D/update-13.fail"; echo "$RL" > "$STUB_D/merge-13.fail"; echo "open|false|$N13|clean" > "$STUB_D/rest-13"
@@ -598,10 +612,10 @@ has "merge-queue: 1 merged, left: #14 (UPDATE FAILED), #15 (CONFLICT)"
 # a failed check whose run is queued again (#860): with no completed failed run on the head it is pending, before the queue's own re-run (#16) and after it (#17); a completed failed run beside a queued one (#18): as before
 q3() { pr "$1" "$2" "$3"; printf '%s\n' "$4" | tr , '\n' > "$STUB_D/checks-$2"; printf '%s\n' "$5" | tr , '\n' > "$STUB_D/runs-poll-$2"; }
 fresh "a failed check, its run queued again: waited for; a completed failed run beside a queued one: re-run once, FAILED"
-q3 16 $S16 16-a fail,fail,pass "901=queued/ 900=completed/success,901=in_progress/ 900=completed/success"; q3 17 $S17 17-b fail,pending,fail,fail,pass 902=completed/failure,902=in_progress/,902=queued/; q3 18 $S18 18-c fail,pending,fail "903=completed/failure 904=queued/"
+q3 16 $S16 16-a fail,fail,pass "901=queued/ 900=completed/success,901=in_progress/ 900=completed/success"; q3 17 $S17 17-b fail,pending,fail,fail,pass 902=completed/failure,902=in_progress/,902=queued/; q3 18 $S18 18-c fail,pending,fail "903=completed/failure 904=queued/,903=completed/failure 904=queued/,903=completed/failure 904=completed/success"
 run land 16 17 18 --poll 0; code 3; has "MERGED #16: 1616161"; notcalled "run rerun 901"; hasnt "FAILED #16"; [ "$(grep -c '^pr checks 16' "$STUB_D/log")" = 3 ] && ok || bad "expected 3 polls of #16"
 has "re-ran #17's failed runs once: 902"; has "MERGED #17: 1717171"; hasnt "FAILED #17"; [ "$(grep -c '^run rerun 902' "$STUB_D/log")" = 1 ] && ok || bad "expected one re-run of 902"
-hasline "re-ran #18's failed runs once: 903"; has "FAILED #18: its checks failed twice on 1818181"; notcalled "pr merge 18"; has "merge-queue: 2 merged, left: #18 (FAILED)"
+hasline "re-ran #18's failed runs once: 903"; has "FAILED #18: its checks failed twice on 1818181"; notcalled "pr merge 18"; has "merge-queue: 2 merged, left: #18 (FAILED)"; [ "$(grep -c '^pr checks 18' "$STUB_D/log")" = 3 ] && ok || bad "expected 3 polls of #18"
 fresh "a failed check, its run queued for good: polled under --timeout"; q3 16 $S16 16-a fail 901=queued/; run land 16 --poll 0 --timeout 0; code 3; has "TIMEOUT #16: its checks still pending after 0 min"; notcalled "run rerun"; notcalled "pr merge"
 
 # the bounds (#381, the header): a real repository beside the stub - the PR's head is a real commit, the contract a file
@@ -667,6 +681,7 @@ qpr 15 "$H15" 15-over
 for v in 15 "15:" $'15:\t' "x:the owner said yes" ":the owner said yes"; do   # no colon, no words, blank words, a number not digits, an empty number
   run land 15 --poll 0 --over-bounds-ok "$v"; code 1; notcalled "pr merge 15"
 done
+for v in 15 "15:" "x:yes" "15:a --no-verdict-ok 16:b"; do run land 15 --poll 0 --no-verdict-ok $v; code 1; count 1 '^--no-verdict-ok'; notcalled "pr merge 15"; done   # --no-verdict-ok (#862): the same usage errors, and two in one run
 
 fresh "the branch-named contract before the id-named: a part suffix, a / in the branch, both copies with different bounds"
 qbranch 30a-part 5; H30=$QH; qbranch 31/slash-name 5; H31=$QH; qbranch 32-both 5; H32=$QH; qc() { sed "s/src\/\* 3/src\/* $2/" coordinator/briefs/16-contract.md > "coordinator/briefs/$1-contract.md"; }
@@ -718,6 +733,58 @@ fresh "a glob holding an important one, on a file that is not: stops"; qo 43 scr
 fresh "ordinary bounds around an important one, all OVER: stops, each its own line"; qo 44 scripts/mix.sh 'scripts/mix.* 3' 'scripts/* 3' 'scripts/mix.sh 3'; code 3; notcalled "pr merge 44"; has "left: #44 (OVER BOUNDS)"; hasline "OVER BOUNDS 44 scripts/* 5/3"; hasline "bounds over, not important: 44 scripts/mix.* 5/3"; hasline "bounds over, not important: 44 scripts/mix.sh 5/3"
 fresh "check-bounds exit 2 on an ordinary glob still stops"; qpr 19 "$H19" 19-gone; qpr 20 "$H20" 20-dir; qpr 21 "$H21" 21-bad; run land 19 20 21 --poll 0; code 3; notcalled "pr merge"; has "left: #19 (BOUNDS), #20 (BOUNDS), #21 (BOUNDS)"; hasnt "not important"
 fresh "a contract with no bounds: as today"; qo 45 src/45.txt; code 0; has "MERGED #45"; hasnt "OVER BOUNDS"; hasnt "not important"
+
+# the verdict gate (#862, the header): raw JSON through the .sh's own --jq. vput <pr> <head> <what is posted, by `;`>: `c` a comment (`C`: on the next page) or `r` a review, the day, who,
+# a review's <state>:<commit>, then the body as JSON holds it; `@` is the head whole, `%` its first 7, `^` another commit
+if command -v jq >/dev/null 2>&1; then
+  vput() { local it t d w b s x cj="" rj=""; while IFS= read -r it; do [ -n "$it" ] || continue; it="${it//@/$2}"; it="${it//%/${2:0:7}}"; it="${it//^/$(hx 99)}"; read -r t d w b <<< "$it"
+      x="\"author_association\":\"$w\",\"user\":{\"login\":\"u$1\"}"; d="2026-12-0${d}T10:00:00Z"; s="${b%% *}"
+      case "$t" in r) rj="$rj${rj:+,}{$x,\"submitted_at\":\"$d\",\"state\":\"${s%%:*}\",\"commit_id\":\"${s#*:}\",\"body\":\"${b#* }\"}" ;;
+        *) [ "$t" = c ] && s=, || s='] ['; cj="$cj${cj:+$s}{$x,\"created_at\":\"$d\",\"updated_at\":\"2026-12-09T10:00:00Z\",\"body\":\"$b\"}" ;; esac
+    done <<< "$(printf '%s\n' "$3" | tr ';' '\n')"; printf '[%s]\n' "$cj" > "$STUB_D/comments-$1.json"; printf '[%s]\n' "$rj" > "$STUB_D/reviews-$1.json"; }
+  # vexp <pr> <head> <expected>: M it lands (the dry run's merge line), R the newest is REQUEST CHANGES, F <read> that read fails, else no approval posted; I <who>: the ignored line too
+  vexp() { local nv="NO VERDICT #$1:"; [ "${3%% *}" != I ] || VL="${VL}verdict ignored #$1: APPROVE by u$1 (${3#I })$NL"
+    case "$3" in M) vm="$vm $1"; VD="$VD[dry-run] gh pr merge $1 --squash --match-head-commit $2$NL"; return ;; R) VL="$VL$nv the newest verdict on ${2:0:7} is REQUEST CHANGES$NL" ;;
+      F*) printf 'gh: Server Error (HTTP 502)\nmore\n' > "$STUB_D/${3#F }-$1.fail"; [ "$3" != "F comments" ] || VL="$VL$nv its comments could not be read (gh: Server Error (HTTP 502))$NL" ;;
+      *) VL="$VL$nv no approval of ${2:0:7} is posted on the PR - post the verifier's verdict (first line: APPROVE $2), then queue it again$NL" ;; esac; vn="$vn $1"; }
+  haslines() { local l; while IFS= read -r l; do [ -z "$l" ] || hasline "$l"; done <<< "$1"; }
+  # NO VERDICT writes nothing: no update-branch, cancel, re-run, merge, PUT or DELETE in the stub's log (a land whose every PR is left there)
+  nowrite() { local x; x="$(grep -E '^(pr (update-branch|merge) |run (cancel|rerun) |api -X )' "$STUB_D/log")"; [ -z "$x" ] && ok || bad "a PR left with NO VERDICT, yet gh was called to write: $x"; }
+  fresh "the verdict gate: each form a PR - those that do not count left with NO VERDICT and nothing written, the others landed (a dry run); the queue's own merge; --no-verdict-ok"
+  NL=$'\n' VL="" VD="" vn="" vm=""; for x in 17-none 80-m; do echo '777 0ld0ld0 in_progress ' > "$STUB_D/runs-branch-$x"; done
+  while IFS='|' read -r n e p; do h=$(hx "$n"); qpr "$n" "$h" 17-none; vput "$n" "$h" "$p"; vexp "$n" "$h" "$e"; [ "$e" = M ] || { echo 1 > "$STUB_D/behind-$h"; echo conflict > "$STUB_D/update-$n.fail"; }; done <<'EOF'
+51|M|c 1 OWNER APPROVE @\r\n\r\nthe rest, in the project's language
+52|M|c 1 MEMBER **APPROVE @** - nothing found
+53|M|c 1 COLLABORATOR ## `APPROVE @`
+54|M|r 1 OWNER COMMENTED:@ APPROVE @\nits notes
+55|M|r 1 MEMBER APPROVED:@ fine
+56|M|c 1 OWNER REQUEST CHANGES @;C 2 OWNER APPROVE @
+57|M|c 1 OWNER APPROVE @;C 2 NONE REQUEST CHANGES @
+61|N|
+62|N|c 1 OWNER APPROVE ^;r 2 OWNER APPROVED:^ an older head
+63|N|c 1 OWNER APPROVE %
+64|N|c 1 OWNER The verdict:\nAPPROVE @
+65|N|c 1 OWNER > APPROVE @
+66|N|c 1 OWNER I APPROVE @
+67|I NONE|c 1 NONE APPROVE @
+68|I CONTRIBUTOR|c 1 CONTRIBUTOR **APPROVE @**
+69|R|c 1 OWNER APPROVE @;C 2 MEMBER REQUEST CHANGES @
+70|R|c 1 OWNER APPROVE @;r 2 COLLABORATOR CHANGES_REQUESTED:@ not yet
+71|F comments|c 1 OWNER APPROVE @
+72|F reviews|c 1 OWNER APPROVE @
+73|R|c 1 OWNER APPROVE @;c 1 MEMBER REQUEST CHANGES @;r 1 OWNER APPROVED:@ fine;r 2 OWNER DISMISSED:@ APPROVE @
+EOF
+  # the queue's own merge, a real history: 80-m's approved commit V[0], main merged in six times (V[1], a real merge bringing README, to V[6]); V[7]: a commit beside main merged in, never the queue's
+  qbranch 80-m 2; V=("$QH"); echo 2 > README; qg commit -q -am "main 1"; qg checkout -q 80-m; qg merge -q --no-ff -m "merge 1" main; V[1]="$(qg rev-parse HEAD)"; qg checkout -q main
+  for i in 2 3 4 5 6; do qg commit -q --allow-empty -m "main $i"; V[$i]="$(qg commit-tree -p "${V[$((i - 1))]}" -p main -m "merge $i" "${V[1]}^{tree}")"; done
+  X="$(qg commit-tree -p main -m beside "main^{tree}")"; V[7]="$(qg commit-tree -p "$V" -p "$X" -m "merge beside" "$V^{tree}")"; qg push -q origin main "${V[6]}:refs/heads/80-m" 2>/dev/null; echo 1 > "$STUB_D/behind-$X-main"; echo README > "$STUB_D/cmp-$V-${V[1]}"
+  # #80 lands by its first parent's verdict; #81, the same head, its files met by the merge; #82 five steps back; #83 six; #84 its second parent not in the base
+  for x in 80:1:M 81:1:N 82:5:M 83:6:N 84:7:N; do IFS=: read -r n i e <<< "$x"; qpr "$n" "${V[$i]}" 80-m; vput "$n" "$V" 'c 1 OWNER APPROVE @'; vexp "$n" "${V[$i]}" "$e"; echo src/80-m.txt > "$STUB_D/files-$n"; done; echo README >> "$STUB_D/files-81"
+  run land $vn --poll 0; code 3; haslines "$VL"; both '^NO VERDICT #72: ' 'could not be read' '(gh: Server Error (HTTP 502))'; count 16 '^NO VERDICT #'; nowrite; hasnt "MERGED #"; has "merge-queue: 0 merged, left: #61 (NO VERDICT), #62 (NO VERDICT), "
+  run land 61 $vm 81 83 --poll 0 --dry-run --no-verdict-ok "81:the owner said so, land it"; code 3; haslines "$VD$(printf '%s' "$VL" | grep -E '^NO VERDICT #(61|83):')"; count 2 '^NO VERDICT #'
+  has "the owner said so, land it"; hasline "[dry-run] gh pr merge 81 --squash --match-head-commit ${V[1]}"
+  hasline "verdict ignored #57: REQUEST CHANGES by u57 (NONE)"; hasline "VERDICT #81: no approval of ${V[1]:0:7} is posted on the PR - passed on the owner's words: the owner said so, land it"   # the worker's rows (#862): 57 a refusal by NONE, said and not counted; 73 a tie at the newest time between an approval, a refusal and an approval, a dismissed review after them counting for nothing (the count above: 15 and this one)
+else echo "merge-queue: no jq - the #862 JSON cases not run"; fi
 
 # the wrong folder: a subfolder, another repository (its origin lacks the branch), no repository at all
 mkdir -p "$tmp/q/wrong-sub" "$tmp/wrong-none"; git init -q --bare "$tmp/w.git"; git init -q -b main "$tmp/wrong-repo"; git -C "$tmp/wrong-repo" remote add origin "$tmp/w.git"
