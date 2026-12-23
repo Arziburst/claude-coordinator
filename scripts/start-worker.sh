@@ -513,7 +513,7 @@ EOF
   nl='
 '
   first="${first%%"$nl"*}
-Your notes folder: $notes - the one exception to \"never change files outside it\": beside your worktree, never inside it; your sub-contracts, briefs, run notes, the tester's test copies and evidence go there, each composed with the Write tool under your job temp folder and placed by a plain cp or mv, one line appended by printf; never Write, Edit or a heredoc into it: the worktree isolation refuses them (roles/lead.md step 2).
+Your notes folder: $notes - the one exception to \"never change files outside it\": beside your worktree, never inside it; your sub-contracts, briefs, run notes, the tester's test copies and evidence go there, each composed with the Write tool under your job temp folder and placed by a plain cp or mv, one line appended by printf; never Write, Edit or NotebookEdit into it: the worktree isolation refuses them outside the worktree, and a heredoc may be refused when its text holds a git command (roles/lead.md step 2).
 ${first#*"$nl"}"
 fi
 # the contract as a file for the session's check-bounds (#745): the queue's copy (#387), else one in <config>/coordinator/briefs/

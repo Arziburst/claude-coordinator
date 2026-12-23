@@ -1019,7 +1019,7 @@ git -C "$tmp/repo" worktree remove --force "$nwt/314-lead" 2>/dev/null; git -C "
 # that line or the one right after it, in both launch shapes; a worker's and a tester's first two lines
 # stay as they were and name no notes folder
 first2() { printf '%s\n' "$(cat "$STUB_LOG.arg" 2>/dev/null)" | tr -d '\r' | sed -n '1,2p'; }
-# #737: Claude Code's worktree isolation refuses Write, Edit and a heredoc into the notes folder, so the
+# #737: Claude Code's worktree isolation refuses Write, Edit and NotebookEdit into the notes folder, and may refuse a heredoc whose text holds a git command (#854), so the
 # notes line (the one naming <branch>.lead) says how it is written, in both launch shapes: the words cp,
 # printf, Write and heredoc, each a whole word in that case, outside the folder's path
 notes_how() {   # notes_how <branch> <launch shape>
@@ -1035,6 +1035,11 @@ check 0 "start: a lead - the first line names the notes folder" -- start "${L[@]
 first2 | grep -qF "315-lead.lead" ||
   { echo "FAIL: the lead's first-action line and the line after it do not name the notes folder 315-lead.lead"; first2 | sed 's/^/    /'; fail=1; }
 notes_how 315-lead "launched from the repository root"
+# #854: that line says what was measured - NotebookEdit among the refused tools, and a heredoc that holds a git command
+for w854 in NotebookEdit "git command"; do
+  tr -d '\r' < "$STUB_LOG.arg" 2>/dev/null | grep -i notes | grep -F "315-lead.lead" | head -n 1 | grep -qF -- "$w854" ||
+    { echo "FAIL (#854): the lead's notes line does not name '$w854'"; fail=1; }
+done
 rm -f "$STUB_LOG.arg"
 check 0 "start: a lead launched from another folder - the first line names the notes folder" -- start "${L[@]}" --name "#316 lead: Notes" --branch 316-lead --brief-file "$tmp/brief.md" --launch-from "$tmp/launch"
 first2 | grep -qF "316-lead.lead" ||

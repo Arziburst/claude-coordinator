@@ -48,9 +48,9 @@ pinned core (`coordinator/core`) where CORE is named (#148).
    your brief names (`<your worktree>.lead/`, beside your worktree; start-worker makes it), never
    inside your worktree (the project's test runners and linters glob it) and never in
    `$CLAUDE_JOB_DIR/tmp`, deleted at a resume under a new job. **Writing it (#737):** the isolation
-   refuses Write, Edit and a heredoc: stage a file with Write under the job temp folder, then `cp`
+   refuses Write, Edit and NotebookEdit there, and may refuse a heredoc whose text holds a git command (#854): stage the text with Write under the job temp folder, then `cp`
    or `mv`; a line added by `printf >>`, removed by `grep -v <it> <file> > <temp>; cp <temp> <file>`.
-   Scratch files (never your notes) go only in a new folder of your own under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp/<role>-<task>/`, or under the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612). A subagent shares that folder with the session that started it (#821): remove only what you made (a scratch worktree or clone by its own rule, a file by its literal path), then your folder; never remove, empty or clean the job temp folder itself or a file you did not make.
+   Scratch files (never your notes) go only in a new folder of your own under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp/<role>-<task>/`, or under the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612). A subagent shares that folder with the session that started it (#821): remove only what you made (a scratch worktree or clone by roles/verifier.md's scratch rule, a file by its literal path), then your folder; never remove, empty or clean the job temp folder itself or a file you did not make.
    **Reading files:** read and search them with the Read and Grep tools, and git's reads (`git show <base>:<path>`, `git grep <pattern> <base>`, `git diff`, `git log`); never a shell command whose pattern holds braces inside quotes (`sed`, `awk`, `git grep` included, e.g. `sed -n '/function x/,/^}/p' f`): Claude Code can ask to approve such a command, and a background session cannot answer (#574: two workers each stopped about 20 minutes on that prompt).
 3. **Delegate.** Your own task gets no task-level tester (its `tests_first: no - the lead runs the tester
    per sub-contract`; start-worker refuses a lead with `tests_first: yes`, `--tester-commit` or `--tester-tests`,
@@ -167,7 +167,7 @@ pinned core (`coordinator/core`) where CORE is named (#148).
 7. **Finish.** Open the PR the parent contract names from the integration branch, as a draft
    (`gh pr create --draft …`, roles/worker.md step 3), and return the
    report (CONTRACT.md *The report*) — sent with SendMessage to the report address the brief names
-   (roles/worker.md step 5, its fallbacks included); a report only in your own output never reaches
+   (roles/worker.md step 5, its ToolSearch load and fallbacks included); a report only in your own output never reaches
    the coordinator (#351) — with every parent criterion's evidence, plus `runs` as shown
    there: one entry per run, each tester and verifier subagent run included, its cost `in lead` (its estimate and estimate_time are the sub-contract's `budget.cost` and
    `budget.time`; `start`, `wall` and `active` as session-tokens printed them; the coordinator writes

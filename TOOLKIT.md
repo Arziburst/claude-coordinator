@@ -191,9 +191,9 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   project's: exit 5; a failed listing: exit 4), the flagless resume from the root, the printed line's check (`RESUMED <short>
   <name>`; a copy: stopped and removed, `COPY STOPPED <short>`, the journal line printed, exit 3; the original's id with a lost
   `--settings` (`GUARD LOST`) or no woke line it can read or a non-zero exit (`RESUME UNREAD`: read its transcript, fix the
-  reader in cc-formats): stopped, never removed, exit 6, #796) and a changed name (`NAME CHANGED`: the owner types `/rename`). By hand, resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
+  reader in cc-formats): stopped, never removed, exit 6, #796) and a changed name (`NAME CHANGED`: the owner types `/rename`). Resume a session through scripts/resume-session, never with a raw `claude --bg --resume`: the script runs that same command and adds the row read before it and the name check after it (`NAME CHANGED`), and the raw form alone does not carry the saved `--name` every time (#867: in another project a session resumed that way took its name from the resume prompt; resume-session kept it on both OS, measured on 2.1.355). By hand, only where the script cannot run, resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
   untrusted one is refused: "Workspace not trusted"): the same id,
-  worktree, name, model, permission mode, settings (the guard) and history — its watch-list line stays
+  worktree, name (not every time, #867: read the row's name after it, as the script does), model, permission mode, settings (the guard) and history — its watch-list line stays
   (the watcher started again if it ended), a subscription is renewed (SendMessage `notify_when_idle`) only
   where one is used (*Messages between sessions*), and its cost read by the same id.
   **A resume passes no flag but the message** (#708; probe on 2.1.332, Windows: the flagless resume kept the `sessionId`, name,
@@ -236,7 +236,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   Claude Code does not add a second copy; the worktrees' folder is kept out of the project's git by a
   local `.git/info/exclude` line (INIT 3.4), and an older lead's notes in `<worktree>/.lead/` by another;
   a lead's notes now live beside its worktree, in `<worktree>.lead/` inside that excluded folder
-  (start-worker makes it and names it in the lead's brief, cleanup-worker removes it with the worktree; the lead writes it with `cp` or `mv` from its job temp folder and one-line `printf` appends, never Write, Edit or a heredoc, which Claude Code's worktree isolation refuses outside the worktree: roles/lead.md step 2, #737).
+  (start-worker makes it and names it in the lead's brief, cleanup-worker removes it with the worktree; the lead writes it with `cp` or `mv` from its job temp folder and one-line `printf` appends, never Write, Edit or NotebookEdit, which Claude Code's worktree isolation refuses outside the worktree; a heredoc may be refused when its text holds a git command (measured 2026-12-22 on 2.1.355, macOS: a plain heredoc to a path outside the worktree passed, one with the line "run git status first" passed too, #854), so the text is staged with Write under the job temp folder, then `cp`: roles/lead.md step 2, #737).
   The coordinator's own session needs the same setting when it runs in the background in the isolating
   mode (reported on 2.1.310: two coordinators on the same version were never refused, and one's
   system prompt says it works in place — so it seems to depend on how the session was started, not
@@ -282,7 +282,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   `<state>/briefs/`, an assistant's folder is `<state>/assistants/<name>`. Its PRs land with `merge-queue land
   <pr>@<sha> --state <the same folder>`, run from that repository's root: the queue reads the copy there and
   checks the bounds. One safety file serves them all: its `COORD_PROTECTED_ROOT` lists every root, `|` between
-  them (*Safety*). Without `--state` both scripts read `<repo>/coordinator` as before; one that is not a folder, or holds neither `RUNS.tsv` nor `briefs/` (the project's root in place of its `coordinator/`, #635),
+  them (*Safety*); the guard's session rule follows the same list, so a worker of any root reaches the coordinator and the project's sessions in another (#856). Without `--state` both scripts read `<repo>/coordinator` as before; one that is not a folder, or holds neither `RUNS.tsv` nor `briefs/` (the project's root in place of its `coordinator/`, #635),
   is refused (`cleanup-worker --task --state` alike; a new state folder needs `briefs/` made in it first), and so is start-worker's `--runs` naming a file that does not exist (#633): a mistyped path never switches the gate or the bounds off in silence.
 - **A big brief through a file** (#291): Windows cuts a command line at 32 767 characters, and a brief
   that long once failed a start after the worktree and branch existed. start-worker decides by the size
@@ -629,7 +629,7 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   repository's root in the one value, separated by `|` (`"C:/client/backend|C:/client/frontend"`; `|` cannot
   be in a Windows file name, and a drive's colon does not split): each root is protected alike, whichever
   root the session's cwd is in, and each root's own `.claude/worktrees/` stays free — one safety file serves
-  them all. An entry that is empty, not absolute or not a folder on this machine protects nothing, so the
+  them all, and SendMessage and the `claude` session verbs follow the same list (*Own sessions only* below, #856). An entry that is empty, not absolute or not a folder on this machine protects nothing, so the
   guard fails closed, for a single root too: every edit tool's call is refused with the entry named, and the
   self-test prints `NOT WORKING` with it, until the safety file is fixed; `start-worker` runs that self-test with
   the safety file's `env` block, so such a file starts no worker and makes no worktree. **The limit, nested roots:**
@@ -689,10 +689,10 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   or the `Worktree roots` of `<root>/coordinator/PROJECT.md` is blocked (`Blocked by safety-guard: claude
   rm a session of another project (<cwd>). Ask the owner.`), whole path segments compared, as written
   and as on disk; a SendMessage to a name another project's session has too is blocked even when an own
-  session has it (it may reach both, #201). Only those calls run `claude agents` (measured on Windows, 2.1.300: about 0.5-0.7 s
+  session has it (it may reach both, #201). **Several repositories (#856):** every sound entry of the safety file's `COORD_PROTECTED_ROOT` (and its `.claude/worktrees/`) is the project's own folder for these calls, wherever the caller's cwd is - a worker of one root reaches the coordinator and the sessions of another, a session outside every root stays foreign; an entry that protects nothing is skipped here (it refuses the edit tools only), and another root's own `coordinator/PROJECT.md` is not read for its `Worktree roots` (the caller's own project's still is). Only those calls run `claude agents` (measured on Windows, 2.1.300: about 0.5-0.7 s
   more per such call). **The limit:** a session the listing does not have, a listing that cannot be
   read, a name an own session shares, and an id hidden in a variable or a script pass the guard — the
-  rule and the scripts' checks are the main defence.
+  rule and the scripts' checks are the main defence. A coordinator whose own settings hold the guard has no roots list there (`COORD_PROTECTED_ROOT` is the worker safety file's), so its reply or `claude stop` to a worker of another root stays blocked (#856).
 - **Deny rules** in `settings.example.json` are the swarm and standard baseline: the protected branches only
   (shell and PowerShell forms, force and mirror pushes, and the GitHub MCP write tools; main and master
   in the examples, plus the same rules for every other branch the project lists in
@@ -907,7 +907,10 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   (a started run past `--timeout`) or `... no push run` (none within 5 empty polls - CI on pull requests only; information); RED,
   TIMEOUT, the merge commit still not read after those polls (`... merge commit not read`) or gh failing: a next-step line (CORE §4 *A red check*: classified first, no self-update of the core, no tag moved) and
   exit 4 (a PR left as well: 3); nothing re-run or reverted. Several PRs: one wait, after the last; a stacked PR: skipped, one
-  line; `--no-wait-main` (`-NoWaitMain`): one line, no wait. A fork's PR deletes no branch on origin (`left the fork's branch`, #392). It calls `gh`, and `git` only to read the folder and origin and to fetch the head check-bounds reads (`--dry-run` fetches too, remote-tracking refs only), and `claude agents --json --all` once after a merge for the sessions line (the task's finished sessions, found as start-worker finds them: those whose run rows are written removed, the rest named below the run rows line: rows first, then `claude rm`; the worker's own is among them, #521): the owner's
+  line; `--no-wait-main` (`-NoWaitMain`): one line, no wait.
+  **A stacked PR (#859)**, one standing on another PR not merged yet: its body names its parent, and its bounds' range is `origin/<parent>...<head>` until the retarget. The parent lands first; the queue keeps the parent's branch while a PR is based on it (CORE §4, #229).
+  After the parent merges, the coordinator retargets the child (`gh pr edit <child> --base <parent's base>`), the child merges main, and it gets a delta review of the change since. The parent's branch is deleted only after no PR is based on it. Each child costs a merge and a delta review (another project: 3 PRs, 5 delta checks at about $0.30-0.40 each, plus restarts).
+  A fork's PR deletes no branch on origin (`left the fork's branch`, #392). It calls `gh`, and `git` only to read the folder and origin and to fetch the head check-bounds reads (`--dry-run` fetches too, remote-tracking refs only), and `claude agents --json --all` once after a merge for the sessions line (the task's finished sessions, found as start-worker finds them: those whose run rows are written removed, the rest named below the run rows line: rows first, then `claude rm`; the worker's own is among them, #521): the owner's
   checkout is left as it is, pulled after the merges as before. **The bounds (#381, #387):** run from the project's root, on the whole PR's range (`origin/<base>...<head>`, so a later round's own contract states the whole PR's bounds, #840), it
   runs check-bounds on the contract found at `coordinator/briefs/<head branch>-contract.md` (a branch's `/` as `-`), then by the id the branch starts with (`coordinator/briefs/<id>-contract.md`, the exact name; a prefixed id whole: `gps-7-contract.md` for the branch `gps-7-x`, never `gps-contract.md`, #633; a numeric id the longest first: `426-1-contract.md` for `426-1-x`, then `426-contract.md`; the `AFTER MERGE` issue line names the same id, `gps-7` or the branch's number, `<n>` for a branch with none; its run-rows and task-row lines name the found copy's own `id:` (`426-1`, `613-C`), the branch's id with no copy or no `id:` line, #645):
   an OVER on a bound whose glob matches or holds an important glob (#419; the list from `check-contract --important`; when it cannot be read the result differs by script and is not tested, so do not count on a stop (#424))
@@ -1003,7 +1006,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   <added>/<max>`; exit 0 / 1, usage 2; a binary file counts as 0 and is named; no `bounds:` is `check-bounds: no
   bounds`, exit 0. Run by the worker, the tester, the verifier and `merge-queue land` (CONTRACT.md). A folder that is
   not the contract's repository is refused, exit 2 and why, never OK (#615): none of its `touches` among the folder's
-  tracked files or the range's (a bound over is still reported there, `OVER`, exit 1), or an origin that is not its `repository: <owner>/<name>`. A glob's one pair of surrounding quotes is dropped, and a glob matching no file of the diff or the head is named, `check-bounds: WARN <glob> matches no file`, a warning only (#586). Run it from the project's root or the worktree, in the same command (a subagent verifier's cwd can reset, #617); a relative contract path is read from the caller's folder, and from `coordinator/` (the state repository, a git nested in the project) the refusal is tried once in the enclosing repository (#857); a folder that is really not the contract's repository is still refused.
+  tracked files or the range's (a bound over is still reported there, `OVER`, exit 1), or an origin that is not its `repository: <owner>/<name>`. A glob's one pair of surrounding quotes is dropped, and a glob matching no file of the diff or the head is named, `check-bounds: WARN <glob> matches no file`, a warning only (#586). Run it from the project's root or the worktree, in the same command (a subagent verifier's cwd can reset, #617); a relative contract path is read from the caller's folder, and from `coordinator/` (the state repository, a git nested in the project) the refusal is tried once in the enclosing repository (#857); a folder that is really not the contract's repository is still refused. `--parse <contract>` (#849; no range, no git) prints the contract as it is read (the block's lines, the touches, each bound, a malformed one marked), and check-contract reads every contract through it, so the two cannot disagree: a fence line around the front matter (at line 1 only) is not part of it, and no last key holds the closing `---`.
 - `scripts/ci-times.sh|.ps1 [--baseline <file>] [--jobs <regex>] <run id | file>` (#373) — the seconds of a check-core run from
   `gh run view <id> --json jobs` (or that JSON in a file): `wall <s>`, `total <os> <s>`, `shard <name> <s>` (a shard job's end - its start), `step <os> <s> <name>` (a
   step completed and not skipped, the shards of an OS summed), with `--baseline` one `over <os> <s> <limit> <name>`
@@ -1014,7 +1017,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
 - `scripts/check-contract.sh|.ps1 <contract>` — a contract against CONTRACT.md (CORE §4): ERROR blocks
   delegation, WARN goes into the brief. A contract whose `touches` holds an important component (the default list
   and `PROJECT.md` *Important components*) without `bounds:` and `wall:` is an ERROR naming the glob (#381);
-  `tests_first: yes` with no well-formed `bounds:` line is an ERROR naming `tests_first` (#390);
+  `tests_first: yes` with no well-formed `bounds:` line is an ERROR naming `tests_first` (#390); a malformed bound line is an ERROR naming the line in every contract, one quoted whole (`- "*.lua 1400"`) with its right form (#849);
   `--important` / `-Important` (read-only, #419) prints that list, one glob a line, for merge-queue;
   `--field budget.cost` gives budget's cost as written. `--field <key>` / `-Field <key>` (read-only): when the contract
   passes, only that key's value as the checks read it, on one line, exit 0; else the usual ERROR lines

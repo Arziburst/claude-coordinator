@@ -1,7 +1,7 @@
 # check-bounds.ps1 - a thin shim over check-bounds.sh beside it (#705): the rules, usage, lines and exit codes live
 # in check-bounds.sh; read its header. This runs it in Git Bash (Windows; bash on PATH under pwsh on macOS / Linux)
 # in the caller's current folder (the repository it reads, or the one enclosing a nested git that refuses, #857) with the same arguments, positional only.
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-bounds.ps1 <contract> <base>...<head>|<merge>^!
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-bounds.ps1 <contract> <base>...<head>|<merge>^!   (or: --parse <contract>, passed through, #849)
 # Its stdout comes back as UTF-8 text lines on the output stream, its stderr as lines on stderr, its exit code as
 # this script's; the caller's console encoding is restored.
 # No bash found (WSL's System32 bash.exe and its WindowsApps alias are never taken): one line and exit 2.

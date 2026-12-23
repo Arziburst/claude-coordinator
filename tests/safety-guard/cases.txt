@@ -968,3 +968,55 @@ block	work	grep -q a <<< "$x" && echo y\ngit push origin main
 block	work	wc -l <<< "$(git status --short)"\ngit reset --hard
 allow	work	cat <<< "$x"
 allow	work	cat <<< "$x"\ngit status
+# --- #856: every sound entry of COORD_PROTECTED_ROOT (the roots of a project of several repositories, #613) and its
+# .claude/worktrees is the project's own folder for the session rule (CORE §1.17), wherever the caller is: a session
+# of other (and of its worktree 7-api) reaches a session of work and of work's worktree with SendMessage (by name,
+# id, sessionId) and with claude stop / rm / --resume, and the other way ---
+allow	send:other/.claude/worktrees/7-api	#13 worker: Own	@TMP@/work|@TMP@/other
+allow	send:other/.claude/worktrees/7-api	a0000001	@TMP@/work|@TMP@/other
+allow	send:other	a0000001-0000-4000-8000-000000000001	@TMP@/other|@TMP@/work
+allow	send:other	#13 worker: Own [r1a]	@TMP@/work|@TMP@/other
+allow	send:work	Other Coordinator	@PROJECT@|@TMP@/other
+allow	other/.claude/worktrees/7-api	claude stop a0000001	@TMP@/work|@TMP@/other
+allow	other/.claude/worktrees/7-api	claude rm a0000002	@TMP@/work|@TMP@/other
+allow	other	claude --bg --resume a0000001-0000-4000-8000-000000000001	@TMP@/work|@TMP@/other
+allow	other	claude -r a0000002-0000-4000-8000-000000000001	@TMP@/other|@TMP@/work
+allow	ps:other/.claude/worktrees/7-api	claude stop a0000001	@TMP@/work|@TMP@/other
+# a session in a third folder stays another project's (work-old: a folder whose name starts with a root's), by every
+# route; a name such a session has too is refused even when sessions of both roots have it (b0000004, #201)
+block	send:other/.claude/worktrees/7-api	#15 worker: Old	@TMP@/work|@TMP@/other
+block	send:other	b0000002	@TMP@/work|@TMP@/other
+block	send:work	b0000002-0000-4000-8000-000000000001	@PROJECT@|@TMP@/other
+block	other/.claude/worktrees/7-api	claude stop b0000002	@TMP@/work|@TMP@/other
+block	other	claude rm a0000001 b0000002	@TMP@/work|@TMP@/other
+block	other	claude --bg --resume b0000002-0000-4000-8000-000000000001	@TMP@/work|@TMP@/other
+block	ps:other	claude rm b0000004	@TMP@/work|@TMP@/other
+block	send:other/.claude/worktrees/7-api	#12 worker: Fix	@TMP@/work|@TMP@/other
+block	send:work	#12 worker: Fix [r1a]	@PROJECT@|@TMP@/other
+# the Worktree roots of a root's own coordinator/PROJECT.md are not read for it (work-wt is work's, work is not the caller's project)
+block	send:other	#14 worker: Wt	@TMP@/other|@TMP@/work
+# one root with the caller inside it: the verdicts without COORD_PROTECTED_ROOT (their text: run.sh)
+allow	send:work/.claude/worktrees/12-fix/src	#13 worker: Own	@PROJECT@
+allow	send:work	#14 worker: Wt	@PROJECT@
+block	send:work	Other Coordinator	@PROJECT@
+block	send:work	#12 worker: Fix	@PROJECT@
+allow	work/.claude/worktrees/12-fix/src	claude rm a0000001	@PROJECT@
+block	work	claude stop b0000001	@PROJECT@
+block	work	claude --resume=b0000002-0000-4000-8000-000000000001	@PROJECT@
+# an entry that protects nothing (no folder, empty, not absolute) is skipped for sessions: the sound roots still count,
+# no message or claude verb is refused for it (the edit rule's refusal: run.sh, rootmsg), and it makes no folder own
+allow	send:other	#13 worker: Own	@TMP@/gone|@TMP@/work
+allow	send:other/.claude/worktrees/7-api	a0000001	@TMP@/work|
+allow	other	claude stop a0000001	work|@TMP@/work
+allow	send:work	#13 worker: Own	@PROJECT@|@TMP@/gone
+allow	work	claude stop a0000001	@TMP@/gone|@PROJECT@
+block	send:other	#15 worker: Old	../work-old|@TMP@/work
+block	send:other	b0000002	|@TMP@/work
+block	other	claude stop b0000002	@TMP@/gone|@TMP@/work
+# an assistant's session (COORD_ASSISTANT_DIR): the roots count for its messages too
+allow	send:work	Other Coordinator	@PROJECT@|@TMP@/other	@PROJECT@	-	@PROJECT@/coordinator/assistants/a1	default
+block	send:work	#15 worker: Old	@PROJECT@|@TMP@/other	@PROJECT@	-	@PROJECT@/coordinator/assistants/a1	default
+# the roots count for the session rule alone: git worktree remove --force reads the folders it read without them (another
+# root's worktree is not the caller's project's; with no project folder known it stays refused, a roots list opens nothing)
+allow	other	git worktree remove --force @TMP@/work/.claude/worktrees/12-fix	@TMP@/work|@TMP@/other
+block	other	git worktree remove --force @TMP@/elsewhere/x	@TMP@/work	-
