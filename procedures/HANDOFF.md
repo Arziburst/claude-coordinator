@@ -51,7 +51,11 @@ holding the coordinator's files —
   `coordinator/` to the project's info/exclude (`git rev-parse --git-path info/exclude`), re-create the
   `.claude/skills` and `.claude/agents` links (one-time steps `coordinator-skills`, `roles-link`: a link is not in git), re-detect the platform and the "re-detect" rows, check the
   logins and the safety setup, confirm the quiz briefly, offer the machine rows of
-  [ONE-TIME.md](../ONE-TIME.md) missing for this `hostname` in `CHECKLIST.md`, dry run (§12a) — including which interrupted
+  [ONE-TIME.md](../ONE-TIME.md) missing for this `hostname` in `CHECKLIST.md`, read the keys of the five steps that write the
+  project's local settings, a file git ignores that does not move, while their `done` in `CHECKLIST.md` does (`after-compact-hook`'s
+  coordinator entry, `before-compact-hook`, `coordinator-bg-isolation`, `coordinator-window`, `window-mark-hook`; each key in the file its ONE-TIME row names): a missing one is
+  offered again and written as its row says (the exact key and file shown, the yes the row asks for; `coordinator-bg-isolation` only on its row's condition, a background
+  session; the window checked by the row's `/context` command; a `declined` as ONE-TIME's *Re-run on a change* says), dry run (§12a) — including which interrupted
   tasks it would restart — then wait for the owner.
 - After the move only the new machine's coordinator writes the state repository; the old one stops (a
   push it still tries fails the fast-forward check above). The state repository holds internal project

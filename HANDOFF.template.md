@@ -21,7 +21,7 @@ Written by the coordinator on the owner's command (CORE §12b). A snapshot: true
 ## The new machine needs
 - Logins: `<code host CLI, cloud CLIs, MCP connectors — names only>`
 - Accesses to request: `<fill>`
-- Machine-specific settings to recreate: `<status line, permission rules, hooks, trusted folders>`
+- Machine-specific settings to recreate: `<status line, permission rules, hooks, trusted folders; in the project's local settings, which git ignores: autoCompactWindow <n>, worktree.bgIsolation none>`
 - Rows of `BINDINGS.md` marked "re-detect": `<list>`
 
 ## Not moved
