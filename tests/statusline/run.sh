@@ -279,7 +279,7 @@ bar_cases() {
 
   # The window mark (#499). The hook entry named in the project's settings; the record: <config>/coordinator/windows/<session id>.
   local HOOK='{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash /core/scripts/statusline.sh --session-start"}]}]}}'
-  local WIN="$root/.claude/settings.local.json" R="$cfg/coordinator/windows/t1" LR="restart $dot $L400"
+  local WIN="$root/.claude/settings.local.json" R="$cfg/coordinator/windows/t1" LR="restart $dot $L400" ar; ar="$(printf '\342\206\222')"   # U+2192: the mark names the file's number (#906)
   upstream "$B"; rm -f "$root/.claude/settings.json" "$WIN"; rm -rf "$cfg/coordinator/windows"
   L6="$M high $dot 400k/600k 66%"
   begin "the mark: no record and no hook in the project: none, an older core's restart changes nothing"; fx "$C" "$M" high $W400; draw; is "$L400"
@@ -288,13 +288,40 @@ bar_cases() {
   begin "the hook on a start: the window recorded, prints nothing, no status file; the same window: no mark"; printf '{"autoCompactWindow":600000}' > "$WIN"; rm -f "$cfg/coordinator/statusline.json"
   hk startup t1; [ "$rc" = 0 ] && [ ! -s "$tmp/out" ] || no "wants exit 0 and no output, got $rc '$(cat "$tmp/out")'"; [ "$(tr -d '\r\n' < "$R" 2>/dev/null)" = 600000 ] || no "wants 600000 recorded, got '$(cat "$R" 2>/dev/null)'"
   [ ! -f "$cfg/coordinator/statusline.json" ] || no "wants no statusline.json from the hook"; fx "$C" "$M" high 400000 1000000 67; draw; is "$L6"
-  begin "the file edited: the bar shows the file's number, the mark says restart"; printf '{"autoCompactWindow":800000}' > "$WIN"; fx "$C" "$M" high 400000 1000000 50; draw; is "restart $dot $M high $dot 400k/800k 50%"
-  begin "a compaction and /clear do not record: the mark stays, /clear's new id has no record"; hk compact t1; hk clear t1; draw; is "restart $dot $M high $dot 400k/800k 50%"; hk clear t2; [ ! -f "$cfg/coordinator/windows/t2" ] || no "wants no record on /clear"
+  begin "the file edited: the bar shows the file's number, the mark says restart"; printf '{"autoCompactWindow":800000}' > "$WIN"; fx "$C" "$M" high 400000 1000000 50; draw; is "restart $ar 800k $dot $M high $dot 400k/800k 50%"
+  begin "a compaction and /clear do not record: the mark stays, /clear's new id has no record"; hk compact t1; hk clear t1; draw; is "restart $ar 800k $dot $M high $dot 400k/800k 50%"; hk clear t2; [ ! -f "$cfg/coordinator/windows/t2" ] || no "wants no record on /clear"
   begin "a resume records: the mark goes"; hk resume t1; [ "$(tr -d '\r\n' < "$R" 2>/dev/null)" = 800000 ] || no "wants 800000 recorded on a resume, got '$(cat "$R" 2>/dev/null)'"; draw; is "$M high $dot 400k/800k 50%"
   begin "past 100% with the record equal: the mark; not a coordinator: none, with a differing record too"; printf '{"autoCompactWindow":300000}' > "$WIN"; hk startup t1; fx "$C" "$M" high 400000 1000000 133; draw; is "restart $dot $M high $dot 400k/300k 133%"; fx "#11 worker: x" "$M" high 400000 1000000 133; draw; is "$M high $dot 400k/300k 133%"; printf 1 > "$R"; draw; is "$M high $dot 400k/300k 133%"
   begin "the hook's root: CLAUDE_PROJECT_DIR over a cwd in a subfolder; a session id that is no plain name writes nothing"; printf '{"autoCompactWindow":700000}' > "$WIN"; mkdir -p "$root/sub"; printf '{"session_id":"t3","cwd":"%s","source":"startup"}\n' "$(jp "$root/sub")" > "$tmp/hook.json"; CLAUDE_PROJECT_DIR="$(nat "$root")" hkrun; [ "$(tr -d '\r\n' < "$cfg/coordinator/windows/t3" 2>/dev/null)" = 700000 ] || no "wants 700000 recorded from the project's settings, got '$(cat "$cfg/coordinator/windows/t3" 2>/dev/null)'"; hk startup '../../evil'; [ ! -e "$cfg/evil" ] && [ ! -e "$cfg/coordinator/evil" ] || no "wants nothing written outside the folder"
   begin "the hook removes a record older than 30 days, keeps a newer one"; printf x > "$cfg/coordinator/windows/old"; touch -t "$(stamp 2678400)" "$cfg/coordinator/windows/old"; hk startup t1; [ ! -e "$cfg/coordinator/windows/old" ] || no "wants the old record gone"; [ -e "$cfg/coordinator/windows/t3" ] || no "wants a newer record kept"
   rm -f "$root/.claude/settings.json" "$WIN"
+
+  # The window in force (#906). used_percentage contradicts a size when it is more than 2 points off the tokens' percent of that size. The file's number (else
+  # context_window_size) contradicted: the bar's percent and colour are used_percentage, its size the first not contradicted of the session's record and
+  # context_window_size, else tokens * 100 / used_percentage to the nearest 100k from 150k on, 10k below, a half up; a coordinator's mark names the file's number.
+  local O="Opus 5.6" W5='{"autoCompactWindow":500000}'
+  begin "#906 a coordinator at 1M, 500000 in its file, 1000000 recorded: the bar over 1M by used_percentage, red; the mark names the file's number"
+  printf '%s' "$W5" > "$WIN"; printf 1000000 > "$R"; fx "$C" "$O" high 926917 1000000 93; draw; is "restart $ar 500k $dot $O high $dot 926k/1M 93%"; bar "$O high . 926k/1M 93%" 34 "red:32 grey:2"
+  begin "#906 the same with no record: the size from context_window_size, the same line; below the file's number too: the mark for the contradicted number alone"
+  rm "$R"; draw; is "restart $ar 500k $dot $O high $dot 926k/1M 93%"; bar "$O high . 926k/1M 93%" 34 "red:32 grey:2"
+  fx "$C" "$O" high 300000 1000000 30; draw; is "restart $ar 500k $dot $O high $dot 300k/1M 30%"; bar "$O high . 300k/1M 30%" 34 "green:10 grey:24"
+  begin "#906 the record before context_window_size: 900000 recorded and 10% of it, 500000 in the file"
+  printf 900000 > "$R"; fx "$C" "$M" high 90000 1000000 10; draw; is "restart $ar 500k $dot $M high $dot 90k/900k 10%"
+  begin "#906 not a coordinator: the same bar, never a mark; a worker on a 900k that no file here holds: the estimate"
+  printf 1000000 > "$R"; fx "#11 worker: x" "$O" high 926917 1000000 93; draw; is "$O high $dot 926k/1M 93%"; bar "$O high . 926k/1M 93%" 34 "red:32 grey:2"
+  rm "$WIN" "$R"; fx "#11 worker: x" "$M" high 450000 1000000 50; draw; is "$M high $dot 450k/900k 50%"
+  begin "#906 no number in any file, no record: the size estimated, green, no mark; to the nearest 100k from 150k on, 10k below, a half up"
+  fx "$C" "$M" high 87257 1000000 22; draw; is "$M high $dot 87k/400k 22%"; bar "$M high . 87k/400k 22%" 34 "green:7 grey:27"
+  fx "$C" "$M" high 50000 1000000 20; draw; is "$M high $dot 50k/300k 20%"; fx "$C" "$M" high 25000 1000000 20; draw; is "$M high $dot 25k/130k 20%"
+  begin "#906 as today, the percent agrees with the file's number: 449k of 1M at 45%; 176k of 900k at 20%, with the hook and no record a plain restart; 2 points off is not contradicted"
+  printf '{"autoCompactWindow":1000000}' > "$WIN"; fx "$C" "$O" high 449244 1000000 45; draw; is "$O high $dot 449k/1M 44%"; bar "$O high . 449k/1M 44%" 34 "green:15 grey:19"
+  printf '{"autoCompactWindow":900000}' > "$WIN"; fx "$C" "$M" high 176517 1000000 20; draw; is "$M high $dot 176k/900k 19%"
+  printf '%s' "$HOOK" > "$root/.claude/settings.json"; draw; is "restart $dot $M high $dot 176k/900k 19%"; rm "$root/.claude/settings.json"
+  fx "$C" "$M" high 180000 1000000 22; draw; is "$M high $dot 180k/900k 20%"
+  begin "#906 as today: used_percentage null: the model alone; 0 with tokens: the file's number; 100 with 999k over a file's 500000: 199%, red, a plain restart"
+  fx "$C" "$M" high 400000 1000000 null; draw; is "$M high"
+  printf '{"autoCompactWindow":100000}' > "$WIN"; fx "$C" "$M" high 4000 1000000 0; draw; is "$M high $dot 4k/100k 4%"
+  printf '%s' "$W5" > "$WIN"; fx "$C" "$M" high 999000 1000000 100; draw; is "restart $dot $M high $dot 999k/500k 199%"; bar "$M high . 999k/500k 199%" 34 "red:34"; rm "$WIN"
 
   fx x "$M" high $W400 ",\"rate_limits\":{\"five_hour\":{\"used_percentage\":14},$(wk 30 502)}"
   for t in "140|1 1 1 " "66|1 1 2 " "40|1 2 3 " "|1 1 1 "; do
@@ -303,7 +330,7 @@ bar_cases() {
     lines "${t#*|}"; bar "$M high . 400k/1M 40%" 34 "green:14 grey:20"; bar "5h limit 14%" 14 "green:2 grey:12"; bar "week 30% . reset 50%" 26 "green:8 blue:5 grey:13"
   done
 }
-bars=42; skipped=""   # #553: the cases bar_cases begins - checked when they run, named in the summary when they do not
+bars=49; skipped=""   # #553: the cases bar_cases begins - checked when they run, named in the summary when they do not
 if [ "$line" = yes ]; then n0=$n; bar_cases; [ $((n - n0)) = "$bars" ] || bad "bar_cases began $((n - n0)) cases, bars=$bars says otherwise: set bars"
 else echo "skip the bars: no jq here (the .sh needs it for its line)"; skipped=", $bars bar cases skipped (no jq)"; fi
 
