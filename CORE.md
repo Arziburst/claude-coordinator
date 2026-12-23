@@ -667,7 +667,7 @@ never assumed (below).
   and role (a resumed session's later round: `--later-round`, the spend since its earlier rows, #806). New last columns `own_cost machine fix_now` (#490): a subagent's own reading by `--agent`, added by `runs task` alone (#866); the verifier's
   line by `--findings`, as it wrote it, nobody re-counts it. **`scripts/runs check`** lists the project's finished sessions — the process ended: state
   done, stopped or failed and no status; a session waiting between rounds (status idle) is not listed, its
-  row is written when it is stopped — whose start has no row yet (`MISSING …`, else `ALL LOGGED`): run at each sync (§4) and before the retro, each one listed gets its row
+  row is written when it is stopped — whose start has no row yet (`MISSING …`, `--self`'s subagents `MISSING-AGENT …`, else `ALL LOGGED`): run at each sync (§4) and before the retro, each one listed gets its row
   then — a missed row is seen on the next cycle, not weeks later.
   **An assistant's spend** ([roles/assistant.md](roles/assistant.md)) is never a task's or the
   coordinator's own: rows of role and kind `assistant`, the task column holding the assistant's name (so

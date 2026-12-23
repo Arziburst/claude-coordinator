@@ -48,10 +48,15 @@
 # sessions started on that date or later. check only reads - a log it cannot read is exit 1, never read
 # as empty: it writes only its own temp folder (claude's output, removed at its end), touches no
 # session, and runs nothing but claude agents --json --all, git worktree list and session-tokens.
+# check --self <id> (#883) then names that session's subagents no row covers: <config>/projects/<any folder>/<self>/subagents/agent-<id>.jsonl (a short --self: the
+# folder whose name starts with it). Start = the first record's timestamp cut to the second (none: `-`); type = `agentType` of the sibling agent-<id>.meta.json (`-`
+# without one; `isBuiltIn` true is never listed). Per start second each row whose cost cell starts `in ` covers one agent; a row without a start covers none. Newest
+# first, at most 10: `MISSING-AGENT <agent id> <type> <start>`, then `MISSING-AGENT <n> more, the oldest <start> (--since <its date> lists from a date)`; with --since
+# every one from that date. No word of a prompt is printed. `ALL LOGGED` only when no session and no agent is missing; no --self or no such folder: as before.
 # Exit 0 (check: also when it lists some), 1 as above or when claude agents fails, 2 on a usage error.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
-usage() { sed -n '2,51s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() { sed -n '2,56s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 die() { echo "runs: $2" >&2; exit "$1"; }
 [ $# -ge 1 ] || usage
 cmd="$1"; shift
@@ -277,5 +282,23 @@ MISSING $id $name $start"
 done <<EOF
 $fin
 EOF
+# #883: --self's subagents with no row. One awk pass reads the first line of every transcript and its meta, never a process per file. A row whose cost
+# cell starts `in ` covers one agent of its start second, whatever parent it names; an agent without a start is covered by none and sorts last
+[ -z "$self" ] || set -- "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$self"*/subagents/agent-*.jsonl
+if [ -n "$self" ] && [ -e "$1" ]; then c="$(cols "$log")"
+  ag="$( { rowsof "$log" | awk -F'\t' -v s="$(colno "$c" start)" -v c="$(colno "$c" cost)" 's && c && $s != "" && $c ~ /^in / { print "\t" $s }'; printf '%s\n' "$@"; } |
+    LC_ALL=C awk -v S="$since" '
+    /^\t/ { k[substr($0, 2)]++; next }
+    { f = $0; l = j = ""; getline l < f; close(f); m = f; sub(/jsonl$/, "meta.json", m); while ((getline x < m) > 0) j = j x; close(m)
+      if (j ~ /"isBuiltIn": *true/) next   # a helper of Claude Code itself: no run of a role
+      t = s = "-"; if (match(j, /"agentType": *"[^"]+"/)) { t = substr(j, RSTART, RLENGTH - 1); sub(/.*"/, "", t) }
+      if (match(l, /"timestamp": *"[0-9]+-[0-9]+-[0-9]+T[0-9]+:[0-9]+:[0-9]+/)) s = substr(l, RSTART + RLENGTH - 19, 19) "Z"
+      if (s != "-" && (k[s]-- > 0 || substr(s, 1, 10) < S)) next
+      sub(/.*\/agent-/, "", f); sub(/\.jsonl$/, "", f); print s "\t" f "\t" t }' | LC_ALL=C sort -r | awk -F'\t' -v S="$since" '
+    S != "" || NR <= 10 { print "MISSING-AGENT", $2, $3, $1; next } { n++; if ($1 != "-") o = $1 }
+    END { if (n) print "MISSING-AGENT " n " more, the oldest " (o == "" ? "-" : o) " (--since " (o == "" ? "<YYYY-MM-DD>" : substr(o, 1, 10)) " lists from a date)" }')"
+  missing="$missing${ag:+
+$ag}"
+fi
 if [ -n "$missing" ]; then printf '%s\n' "$missing" | sed '/^$/d'; else echo "ALL LOGGED"; fi
 exit 0

@@ -1192,7 +1192,8 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   is written when it is stopped; its folder the root, a worktree root of its repository, or inside one) whose
   start has no row, else `ALL LOGGED`; never the coordinator's own session (`--self`), an assistant
   (`assistant:` names; their rows are daily) or a session already removed with `claude rm` (the listing no
-  longer holds it). It only reads; exit 1 when claude agents fails. Both commands: a log that is no file or
+  longer holds it). **Subagents without a row (#883):** with `--self` it then names that session's subagents (`<config>/projects/<any folder>/<self>/subagents/agent-<id>.jsonl`, a short `--self` by the folder's first characters; a role's run by `agentType` of its `agent-<id>.meta.json`, `-` without one, never Claude Code's own `isBuiltIn` helper) that no row covers: per start second (the first record's timestamp) each row whose cost cell starts `in ` covers one agent, a row without a start none. `MISSING-AGENT <agent id> <agentType> <start>`, newest first, at most 10, then one line `MISSING-AGENT <n> more, the oldest <start> (--since <its date> lists from a date)`; with `--since` every one from that date; no word of a prompt is printed (CORE §1.13). Each gets its `add --in <parent> --tokens <n> --agent <agent id>` row; `ALL LOGGED` only when no session and no agent is missing.
+  It only reads; exit 1 when claude agents fails. Both commands: a log that is no file or
   cannot be read (`add`: or written — read-only, held open by another program) is exit 1 with a `runs:`
   line, no row printed, the file unchanged — never read as empty.
 - **A run cut by a usage limit** (a 429 "You've hit your weekly limit · resets …", a session shown
