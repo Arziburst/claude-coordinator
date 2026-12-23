@@ -502,7 +502,7 @@ run land 11 --poll 0; code 4; reads 5; polls 0; hasnt "no push run"
 unread="$(printf '%s\n' "$out" | grep -E '^MAIN #11: .*merge commit (was )?not read')"; [ -n "$unread" ] && ok || bad "expected a MAIN line saying the merge commit was not read"
 nextstep "$unread"
 
-# no runner (#815, the .sh's header): a failed check-core run whose latest attempt lost macOS runners only, with the automatic rerun active, is pending below attempt 3
+# no runner (#815, the .sh's header): a failed check-core run whose latest attempt lost macOS runners only, with the automatic rerun active, is pending below the cap (attempt 8, #907)
 NRJ="$(printf 'A\tcompleted\tsuccess\t5\tno\t300\tshard-ubuntu (ubuntu-1)\nA\tcompleted\tcancelled\t0\tyes\t900\tshard-macos (macos-2)\nA\tcompleted\tfailure\t3\tno\t12\tcheck (macos-latest)')"
 PIC='fail pass cancel' W1=901=completed/failure:1 W2=901=completed/failure:2 WL='lost macOS runners at attempt' WT='the automatic rerun (rerun-no-runner) takes it'
 nrc() { pr 16 b161616 16-a; echo active > "$STUB_D/wf"; printf '%s\n' "${3:-$NRJ}" > "$STUB_D/jobs-api-901"; printf '%s\n' "$1" | tr , '\n' > "$STUB_D/checks-b161616"; printf '%s\n' "$2" | tr , '\n' > "$STUB_D/runs-poll-b161616"; }
@@ -512,10 +512,10 @@ fresh "no runner at attempt 1: waited for five polls, no re-run, no merge while 
 nrc "$PIC,$PIC,$PIC,$PIC,$PIC,pending,pass" "$W1,$W1,$W1,$W1,$W1,901=in_progress/:2,901=completed/success:2"; run land 16 --poll 0
 code 0; hasline "waiting #16: run 901 $WL 1 - $WT"; count 1 '^waiting #16'; notcalled "run rerun"; hasnt FAILED; hasnt "re-ran"; has "MERGED #16"; before "pr merge" "pr checks" 7
 called "api repos/{owner}/{repo}/actions/workflows/rerun-no-runner.yml --jq .state"; called "api repos/{owner}/{repo}/actions/runs/901/jobs?per_page=100&filter=latest --jq"; [ "$(grep -c 'rerun-no-runner.yml' "$STUB_D/log")" = 1 ] && ok || bad "the workflow read more than once"
-fresh "no runner at attempt 2: waited for, merged on attempt 3"; nrc "$PIC,$PIC,$PIC,$PIC,pass" "$W2,$W2,$W2,$W2,901=completed/success:3"; run land 16 --poll 0
-code 0; hasline "waiting #16: run 901 $WL 2 - $WT"; notcalled "run rerun"; has "MERGED #16"; before "pr merge" "pr checks" 5
-fresh "no runner at attempt 3: FAILED naming the cap, no re-run, no merge"; nrc "$PIC" "901=completed/failure:3"; run land 16 --poll 0
-code 3; hasline "FAILED #16: run 901: no runner at attempt 3, past the automatic rerun's cap - a rerun is a human's choice; classify it from its log (CORE §4 step 4), never merge over it"; notcalled "run rerun"; notcalled "pr merge"; hasnt "waiting #16"
+nrw() { local w="901=completed/failure:$1"; fresh "no runner at attempt $1: waited for, merged on attempt $(($1 + 1))"; nrc "$PIC,$PIC,$PIC,$PIC,pass" "$w,$w,$w,$w,901=completed/success:$(($1 + 1))"; run land 16 --poll 0
+  code 0; hasline "waiting #16: run 901 $WL $1 - $WT"; notcalled "run rerun"; hasnt FAILED; has "MERGED #16"; before "pr merge" "pr checks" 5; }
+nrw 2; nrw 3; nrw 7; fresh "no runner at attempt 8: FAILED naming the cap, no re-run, no merge"; nrc "$PIC" "901=completed/failure:8"; echo 2026-01-01T00:00:00Z > "$STUB_D/updated"; run land 16 --poll 0
+code 3; hasline "FAILED #16: run 901: no runner at attempt 8, past the automatic rerun's cap - a rerun is a human's choice; classify it from its log (CORE §4 step 4), never merge over it"; notcalled "run rerun"; notcalled "pr merge"; hasnt "waiting #16"
 fresh "pending is never green (CORE 1.7): pass + cancel + fail for six polls, then a push - no merge, no re-run"; nrc "$PIC,$PIC,$PIC,$PIC,$PIC,$PIC,MOVE e161616" "$W1"; run land 16 --poll 0
 code 3; has "HEAD MOVED #16"; notcalled "pr merge"; notcalled "run rerun"; before "pr merge" "pr checks" none; [ "$(grep -c '^pr checks' "$STUB_D/log")" = 7 ] && ok || bad "expected 7 polls"
 # each mark alone, and every other kind of failure: today's behaviour - the one re-run, then merged
@@ -546,11 +546,21 @@ nrm() { fresh "$1"; mp 11 $H11 11-fix; echo active > "$STUB_D/wf"; printf '%s\n'
 M1='920=completed/failure:1 922=completed/success:1' MR='MAIN #11: ee00011 RED (run 920: shard-macos (macos-2), check (macos-latest)'
 nrm "main: no runner at attempt 1, no RED, waited for; the next attempt green" "$M1,$M1,$M1,920=in_progress/:2 922=completed/success:1,920=completed/success:2 922=completed/success:1"
 run land 11 --poll 0; code 0; has "MAIN #11: ee00011 green (2 runs)"; hasnt RED; hasline "waiting #11: run 920 $WL 1 - $WT"; polls 5; notcalled "run rerun"; notcalled "run view"
-nrm "main: no runner at attempt 3, RED with the cap note, exit 4" "920=completed/failure:3"; run land 11 --poll 0; code 4; hasline "$MR; no runner at attempt 3, past the automatic rerun's cap)"; nextstep "$MR; no runner at attempt 3, past the automatic rerun's cap)"; polls 1
+nrm "main: no runner at attempt 7, no RED, waited for; attempt 8 green" "920=completed/failure:7,920=completed/failure:7,920=in_progress/:8,920=completed/success:8"; run land 11 --poll 0
+code 0; has "MAIN #11: ee00011 green (1 runs)"; hasnt RED; hasline "waiting #11: run 920 $WL 7 - $WT"; polls 4; notcalled "run rerun"; notcalled "run view"
+nrm "main: no runner at attempt 8, RED with the cap note, exit 4" "920=completed/failure:8"; echo 2026-01-01T00:00:00Z > "$STUB_D/updated"; run land 11 --poll 0; code 4; hasline "$MR; no runner at attempt 8, past the automatic rerun's cap)"; nextstep "$MR; no runner at attempt 8, past the automatic rerun's cap)"; polls 1
 nrm "main: the grace over, RED as without the workflow" "$M1"; echo 2026-01-01T00:00:00Z > "$STUB_D/updated"; run land 11 --poll 0; code 4; hasline "$MR)"; polls 4; has "no automatic rerun #11: run 920 still at attempt 1"
 nrm "main: waiting past --timeout: TIMEOUT, exit 4" "$M1"; run land 11 --poll 0 --timeout 0; code 4; nextstep "MAIN #11: ee00011 TIMEOUT - run 920 lost macOS runners, the automatic rerun not over after 0 min"; hasnt RED
 nrm "main: a real failure, the workflow present: RED as before" "920=completed/failure:1"; printf 'A\tcompleted\tfailure\t5\tno\t300\tlint\n' > "$STUB_D/jobs-api-920"; printf 'failure\tlint\n' > "$STUB_D/jobs-920"
 run land 11 --poll 0; code 4; hasline "MAIN #11: ee00011 RED (run 920: lint)"; hasnt waiting; polls 1
+# the cap is one number in the workflow and one in the .sh, the same (#907): exactly one such line in each. A project's copy of the core holds no .github/: not run there.
+# The cases at the cap above carry an old `updated`: a cap set higher fails them at once, not after the grace's 300 s
+capn() { { tr -d '\r' < "$1" | grep -E "$2" | tr -cd '0-9\n'; } 2>/dev/null; }
+capis() { case "$2" in ''|*[!0-9]*) bad "$1: expected exactly one line $3, found: $(printf '%s' "${2:-none}" | tr '\n' ' ')" ;; *) ok ;; esac; }
+if [ -d "$core/.github/workflows" ]; then fresh "the rerun cap: one number in rerun-no-runner.yml and in merge-queue.sh, the same"; out=""
+  cw="$(capn "$core/.github/workflows/rerun-no-runner.yml" '^      CAP: [0-9]+$')" cs="$(capn "$core/scripts/merge-queue.sh" '^NRCAP=[0-9]+$')"
+  capis rerun-no-runner.yml "$cw" "'      CAP: <n>'"; capis merge-queue.sh "$cs" "'NRCAP=<n>'"; case "$cw$cs" in *[!0-9]*) ;; *) [ "$cw" = "$cs" ] && ok || bad "the caps differ: rerun-no-runner.yml ${cw:-none}, merge-queue.sh ${cs:-none}" ;; esac
+else echo "merge-queue: no .github/workflows beside scripts/ - the rerun cap's agreement with the workflow not run (#907)"; fi
 
 # a failed read of the checks (#846, the header). rl <name> <the pr checks polls> <the rollup: entries by `,`, fields by `|`, @<s> a startedAt> [<land's arguments>]
 rl() { fresh "$1"; pr 16 b161616 16-a; printf '%s\n' "$2" | tr , '\n' > "$STUB_D/checks-b161616"
