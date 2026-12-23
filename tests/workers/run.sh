@@ -153,6 +153,9 @@ expect_no_line() { printf '%s\n' "$LAST" | grep -q "^$1" && { echo "FAIL: a $1 l
 # arrays, fixture contracts and briefs, repositories, the start counter of the agreement guard, functions - is made here, once
 mkdir -p "$tmp/launch" "$tmp/other" "$tmp/repo-old"
 mtmp="$(cygpath -m "$tmp" 2>/dev/null || printf '%s' "$tmp")"
+# core_copy <from>... <to>/: a copy of the core's folders as real files (-L): a layout whose scripts/ or roles/ is a symlink would give a link,
+# and a fixture's write would go through it into the linked worktree (#876)
+core_copy() { cp -RL "$@"; }
 W=(--model opus --brief-file "$tmp/brief.md" --report-to "Core lead")
 F=(--repo "$tmp/repo" --model opus --safety "$tmp/safety.json" --report-to x)
 cc="$core/tests/check-contract"
@@ -456,7 +459,13 @@ git -C "$tmp/repo" worktree remove "$tmp/repo/.claude/worktrees/39-a"; git -C "$
 
 # --- findings of a macOS tester session (group WORKERS): a guard path with a space (quoted, unquoted), a branch differing only in letter case, an existing branch checked out into its worktree, a worktree root through a symlink, names the JSON listing escapes ---
 # a quoted guard path with a space is accepted (selftest hooks accepts it); an unquoted one is refused
-mkdir -p "$tmp/core copy" && cp -R "$core/scripts" "$tmp/core copy/"
+mkdir -p "$tmp/core copy" && core_copy "$core/scripts" "$tmp/core copy/"
+# core_copy from a symlinked layout (#876): a write and a removal in the copy leave the linked-to files as they were
+lk="$tmp/linked"; mkdir -p "$lk/real/scripts" "$lk/real/roles" "$lk/core" "$lk/copy"; echo kept > "$lk/real/scripts/a.sh"; echo kept > "$lk/real/roles/a.md"
+ln -s "$lk/real/scripts" "$lk/real/roles" "$lk/core/"; core_copy "$lk/core/scripts" "$lk/core/roles" "$lk/copy/"
+echo written > "$lk/copy/scripts/a.sh"; rm -f "$lk/copy/roles/a.md"; n=$((n + 1))
+[ "$(cat "$lk/copy/scripts/a.sh" "$lk/real/scripts/a.sh" "$lk/real/roles/a.md" 2>&1)" = "$(printf 'written\nkept\nkept')" ] ||
+  { echo "FAIL (#876): a copy of the core from a symlinked layout is a link: a write in it changed the linked-to files"; fail=1; }
 sed -E "s#$core/scripts/hooks/(safety-guard\.(sh|ps1))#\\\\\"$mtmp/core copy/scripts/hooks/\\1\\\\\"#g" "$tmp/safety.json" > "$tmp/safety-space.json"
 grep -q 'core copy/scripts/hooks/safety-guard' "$tmp/safety-space.json" || { echo "FAIL: could not write the quoted guard path"; fail=1; }
 check 0 "start: a quoted guard path with a space" -- start --repo "$tmp/repo" --name "#44 worker: a" --branch 44-a "${W[@]}" --safety "$tmp/safety-space.json" --dry-run
@@ -537,7 +546,7 @@ expect_in "foresight: merge-queue status skipped - gh cannot read this origin's 
 expect_in "[dry-run]"
 case "$LAST" in *"known GitHub host"*|*"gh pr list"*) echo "FAIL (#673): gh's error printed by the foresight"; fail=1 ;; esac
 done
-mkdir -p "$tmp/mqf" && cp -R "$core/scripts" "$core/roles" "$tmp/mqf/" && printf 'echo "merge-queue: broken" >&2; exit 1\n' > "$tmp/mqf/scripts/merge-queue.sh"
+mkdir -p "$tmp/mqf" && core_copy "$core/scripts" "$core/roles" "$tmp/mqf/" && printf 'echo "merge-queue: broken" >&2; exit 1\n' > "$tmp/mqf/scripts/merge-queue.sh"
 core="$tmp/mqf" check 0 "start: the conflict foresight, merge-queue failing without gh" -- start --name "#12 worker: Fix" "${T[@]}"
 expect_in "foresight: merge-queue status failed - check the open PRs against the task yourself (CORE §4a): merge-queue: broken"
 check 0 "start: no conflict foresight for a verifier" -- start --name "#12 verifier: Fix" "${T[@]}"
@@ -1115,7 +1124,7 @@ says "an assistant whose stopped session is listed" "assistant: jira" ab12cd34; 
 # roles/assistant.md heads the brief when the core has it (a copy of the core with a fixture role), by the role
 # mechanism; without it the brief goes alone
 acore="$mtmp/acore"; ncore="$mtmp/ncore"
-mkdir -p "$acore" "$ncore" && cp -R "$core/scripts" "$core/roles" "$acore/" && cp -R "$core/scripts" "$core/roles" "$ncore/"
+mkdir -p "$acore" "$ncore" && core_copy "$core/scripts" "$core/roles" "$acore/" && core_copy "$core/scripts" "$core/roles" "$ncore/"
 rm -f "$ncore/roles/assistant.md"
 printf -- '---\nname: assistant\n---\nYou are an assistant (the fixture role of tests/workers).\n' > "$acore/roles/assistant.md"
 mkas r1; : > "$STUB_LOG"; rm -f "$STUB_LOG.arg"
