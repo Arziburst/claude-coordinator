@@ -287,6 +287,7 @@ PHYSICAL_PATH_END
 # (their .claude/worktrees inside them), and the worktree roots of <folder>/coordinator/PROJECT.md
 # (its Settings row "Worktree roots", as scripts/retro reads it); each as written and as it lies on disk,
 # whole path segments compared (<root>-old is another folder), letter case ignored on Windows and macOS.
+# For these calls every sound entry of COORD_PROTECTED_ROOT is the project's folder too (#856, own_forms).
 # AGENTS_AWK: four lines per session of the listing (id, sessionId, cwd, name), escapes decoded
 AGENTS_AWK='
 function dec(x,    o, c, k, h, v) {
@@ -339,9 +340,9 @@ $(printf '%s' "$raw" | LC_ALL=C awk "$AGENTS_AWK")
 AGENTS_END
 }
 case "${OSTYPE:-}" in msys*|cygwin*|darwin*) sm="" ;; *) sm=keep ;; esac   # letter case kept on Linux
-owns_read=0; owns=(); wt_rel=()   # wt_rel: the declared worktree roots as written (also for #263 below)
+owns_read=0; owns=(); wt_rel=(); rown=()   # wt_rel: the declared worktree roots as written (also for #263 below)
 own_forms() {
-  local c out common r w l; local raw=()
+  local c out common r w l k=0 n0 rest="${COORD_PROTECTED_ROOT:-}|"; local raw=()
   [ $owns_read = 1 ] && return 0; owns_read=1
   [ -n "${CLAUDE_PROJECT_DIR:-}" ] && raw+=("$CLAUDE_PROJECT_DIR")
   c="${cwd:-${CLAUDE_PROJECT_DIR:-}}"
@@ -365,20 +366,28 @@ $(LC_ALL=C awk -F '|' '{ sub(/\r$/, "") }
       if (x != "" && x != "-" && y != "none" && y != "n/a" && x !~ /^<.*>$/) print x } }' "$r/coordinator/PROJECT.md")
 ROOTS_END
   done
-  raw+=("${wt_rel[@]}")
+  raw+=("${wt_rel[@]}"); n0=${#raw[@]}
+  # #856: every sound entry of COORD_PROTECTED_ROOT (a project of several repositories lists each root, #613) is the
+  # project's own folder for the session rule alone (rown: is_own's second argument), wherever the caller is. An entry
+  # that protects nothing (read_roots) is skipped here; no root's own coordinator/PROJECT.md is read for it.
+  while [ -n "$rest" ]; do
+    r="${rest%%|*}"; rest="${rest#*|}"
+    case "$r" in /*|\\*|[A-Za-z]:*) [ -d "${r//\\//}" ] && raw+=("$r") ;; esac
+  done
   [ ${#raw[@]} -gt 0 ] || return 0
-  while IFS= read -r l; do
-    l="${l#.}"; case "$l" in ''|.) continue ;; esac   # / or nothing is no project folder
-    owns+=("$l")
+  while IFS= read -r l; do   # the lines: each of raw as written, then each as on disk; the first n0 of either are owns
+    k=$((k + 1)); l="${l#.}"; case "$l" in ''|.) continue ;; esac   # / or nothing is no project folder
+    if [ $(((k - 1) % ${#raw[@]})) -lt $n0 ]; then owns+=("$l"); else rown+=("$l"); fi
   done <<OWNS_END
 $(canon_all "$sm" "${raw[@]}"; physical "$sm" "${raw[@]}")
 OWNS_END
 }
-is_own() {   # is_own <a session's cwd>: inside one of the project's folders
+is_own() {   # is_own <a session's cwd> [s]: inside one of the project's folders; with s, also of the roots' (rown, #856)
   local f o
   while IFS= read -r f; do
     f="${f#.}"; [ -n "$f" ] || continue
     for o in "${owns[@]}"; do case "$f/" in "$o/"*) return 0 ;; esac; done
+    [ -z "${2:-}" ] || for o in "${rown[@]}"; do case "$f/" in "$o/"*) return 0 ;; esac; done
   done <<IS_OWN_END
 $(canon_all "$sm" "$1"; physical "$sm" "$1")
 IS_OWN_END
@@ -406,8 +415,8 @@ session_check() {
     elif [[ $a =~ $re ]]; then [ "${ag_sids[$k]}" = "$la" ] || { k=$((k + 1)); continue; }
     else [ "${ag_ids[$k]}" = "$la" ] || { k=$((k + 1)); continue; }; fi
     own_forms
-    [ ${#owns[@]} -gt 0 ] || { eval "$ci"; return 0; }   # no project folder known: nothing to tell it by
-    if [ -n "${ag_cwds[$k]}" ] && ! is_own "${ag_cwds[$k]}"; then foreign="${ag_cwds[$k]}"; else own=1; fi
+    [ $((${#owns[@]} + ${#rown[@]})) -gt 0 ] || { eval "$ci"; return 0; }   # no project folder known: nothing to tell it by
+    if [ -n "${ag_cwds[$k]}" ] && ! is_own "${ag_cwds[$k]}" s; then foreign="${ag_cwds[$k]}"; else own=1; fi
     k=$((k + 1))
   done
   eval "$ci"

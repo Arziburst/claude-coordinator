@@ -74,8 +74,9 @@ export SG_TMP="$(winpath m "$tmp")"   # @TMP@ (#613): the folder that holds ever
 # makes it fail. The listing, its folders as the real one gives them (as they lie on disk; on Windows
 # C:\...): a0000001 in the project work, a0000002 in its worktree, a0000003 under work-wt (a worktree root
 # that work/coordinator/PROJECT.md names), b0000001 in another folder, b0000002 in work-old (a folder
-# whose name starts with the project's), b0000003 in another folder with a0000001's name.
-mkdir -p "$tmp/bin" "$tmp/other" "$tmp/work-old" "$tmp/work-wt/14-x" "$tmp/work/coordinator"
+# whose name starts with the project's), b0000003 in another folder with a0000001's name, b0000004 in work-old
+# with that name too (#856: a third folder's session sharing a name when work and other are both roots).
+mkdir -p "$tmp/bin" "$tmp/other/.claude/worktrees/7-api" "$tmp/work-old" "$tmp/work-wt/14-x" "$tmp/work/coordinator"
 # #263: linked, a linked worktree of work (detached); work-wt/14-x, a repository of its own (a main checkout)
 # under that declared worktree root; work/.claude/worktrees/13-clone, one under work's worktrees' folder
 # (work/.claude/worktrees/12-fix/src stays a plain folder of work)
@@ -103,7 +104,7 @@ native() { (cd -P -- "$1" && case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) pwd -W 
   k=0
   for s in "a0000001 work #12 worker: Fix" "a0000002 work/.claude/worktrees/12-fix #13 worker: Own" \
     "a0000003 work-wt/14-x #14 worker: Wt" "b0000001 other Other Coordinator" "b0000002 work-old #15 worker: Old" \
-    "b0000003 other #12 worker: Fix"; do
+    "b0000003 other #12 worker: Fix" "b0000004 work-old #12 worker: Fix"; do
     id="${s%% *}"; r="${s#* }"; d="${r%% *}"; nm="${r#* }"
     cw="$(native "$tmp/$d" | sed 's/\\/\\\\/g')"
     [ $k = 0 ] || printf ','
@@ -442,6 +443,13 @@ rootmsg "an empty entry" "$wkm|" "entry 2 of 2 () is empty"
 rootmsg "an entry that is not absolute" "$wkm|other|$SG_TMP/other" "entry 2 of 3 (other) is not an absolute path"
 rootmsg "an entry that is no folder" "$SG_TMP/gone|$wkm" "entry 1 of 2 ($SG_TMP/gone) is not a folder on this machine"
 rootmsg "one root that is no folder" "$SG_TMP/gone" "entry 1 of 1 ($SG_TMP/gone) is not a folder on this machine"
+# #856: one root with the caller inside it - a session refusal's text is the one without COORD_PROTECTED_ROOT, byte for byte
+for js in '"tool_name":"SendMessage","tool_input":{"to":"Other Coordinator","message":"x"}' '"tool_name":"SendMessage","tool_input":{"to":"#12 worker: Fix","message":"x"}' \
+  '"tool_name":"Bash","tool_input":{"command":"claude stop b0000002"}' '"tool_name":"Bash","tool_input":{"command":"claude --resume b0000001-0000-4000-8000-000000000001"}'; do
+  n=$((n + 1)); js="{$js,\"cwd\":\"$wkm\"}"; was="$(printf '%s' "$js" | CLAUDE_PROJECT_DIR="$wkm" "${CMD[@]}" 2>&1 >/dev/null)"
+  err="$(printf '%s' "$js" | CLAUDE_PROJECT_DIR="$wkm" COORD_PROTECTED_ROOT="$wkm" "${CMD[@]}" 2>&1 >/dev/null)"; rc=$?
+  case "$rc:$err" in "2:Blocked by safety-guard: "*" of another project "*) [ "$err" = "$was" ] ;; *) false ;; esac || { echo "FAIL (#856) one root: expected the refusal without a roots list ($was), got (exit $rc): $err"; fail=1; }
+done
 
 # The self-test: OK for this hook; not OK for a copy that blocks every call (as a bash syntax error does).
 # #662: stt <command...>, a self-test call as a timed case runs (stdin /dev/null, SG_CASE_LIMIT; no answer: a FAIL): out its stdout without CR, rc its exit
