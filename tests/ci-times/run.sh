@@ -271,7 +271,9 @@ if [ "$kind" = sh ]; then   # #405: the split guard set, through a fixture hook 
       if [ "$v" = WK ]; then   # #777, the #774 bug again: in_dir moved from the set-up into the last section, called from an earlier one
         awk 'FNR == NR { if (/^# --- /) e = FNR; if (/^in_dir\(\)/) h = $0; next } !/^in_dir\(\)/ { print } FNR == e { print h }' "$rs" "$rs" > "$d/$v/run.sh"
         cmp -s "$rs" "$d/$v/run.sh" && bad split "#777: the in_dir mutation did not apply"
-        x="$(stray "$d/$v/run.sh" mutant)"; { [ "$(printf '%s\n' "$x" | grep -c .)" = 1 ] && printf '%s\n' "$x" | grep -q ': in_dir defined in the section at line [0-9]*, called at line [0-9]* '; } || bad split "#777: in_dir moved: expected one line naming it, got: $x"; fi
+        # the lines calling in_dir outside the last section, counted from the file (#882: a new last section left the #770 call outside it too)
+        w="$(tr -d '\r' < "$rs" | awk '/^# --- / { c = 0 } !/^in_dir\(\)/ && !/^[ \t]*#/ && /(^|[^A-Za-z0-9_])in_dir([^A-Za-z0-9_]|$)/ { c++; t++ } END { print t - c }')"
+        x="$(stray "$d/$v/run.sh" mutant)"; { [ "$w" -ge 1 ] && [ "$(printf '%s\n' "$x" | grep -c .)" = "$w" ] && ! printf '%s\n' "$x" | grep -qv ': in_dir defined in the section at line [0-9]*, called at line [0-9]* '; } || bad split "#777: in_dir moved: expected $w lines, one per call outside the last section, each naming it, got: $x"; fi
       for n in $ns; do : > "$d/u"; k=1; while [ "$k" -le "$n" ]; do lp "$v" "$rs" "$k/$n" > "$d/p"; c="$(grep -c . "$d/p")"; [ "$c" -gt 0 ] || bad split "$v part $k/$n holds no case"; [ "$c" -le $((2 * N / n + 1)) ] || bad split "$v part $k/$n holds $c of $N cases"; cat "$d/p" >> "$d/u"; k=$((k + 1)); done
         sort "$d/u" > "$d/us"; x="$(uniq -d "$d/us" | head -n 3 | tr '\n' ' ')"; [ -z "$x" ] || bad split "$v at n=$n: a case in two parts: $x"; x="$(comm -23 "$d/$v.all" "$d/us" | head -n 3 | tr '\n' ' ')"; [ -z "$x" ] || bad split "$v at n=$n: a case in no part: $x"; x="$(comm -13 "$d/$v.all" "$d/us" | sort -u | head -n 3 | tr '\n' ' ')"; [ -z "$x" ] || bad split "$v at n=$n: not a case: $x"; done; done; fi
 fi

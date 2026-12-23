@@ -369,7 +369,8 @@ ROOTS_END
   raw+=("${wt_rel[@]}"); n0=${#raw[@]}
   # #856: every sound entry of COORD_PROTECTED_ROOT (a project of several repositories lists each root, #613) is the
   # project's own folder for the session rule alone (rown: is_own's second argument), wherever the caller is. An entry
-  # that protects nothing (read_roots) is skipped here; no root's own coordinator/PROJECT.md is read for it.
+  # that protects nothing (read_roots) is skipped here; another root's own coordinator/PROJECT.md is not
+  # read for it (the caller's own project's still is).
   while [ -n "$rest" ]; do
     r="${rest%%|*}"; rest="${rest#*|}"
     case "$r" in /*|\\*|[A-Za-z]:*) [ -d "${r//\\//}" ] && raw+=("$r") ;; esac
