@@ -236,7 +236,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   Claude Code does not add a second copy; the worktrees' folder is kept out of the project's git by a
   local `.git/info/exclude` line (INIT 3.4), and an older lead's notes in `<worktree>/.lead/` by another;
   a lead's notes now live beside its worktree, in `<worktree>.lead/` inside that excluded folder
-  (start-worker makes it and names it in the lead's brief, cleanup-worker removes it with the worktree).
+  (start-worker makes it and names it in the lead's brief, cleanup-worker removes it with the worktree; the lead writes it with `cp` or `mv` from its job temp folder and one-line `printf` appends, never Write, Edit or a heredoc, which Claude Code's worktree isolation refuses outside the worktree: roles/lead.md step 2, #737).
   The coordinator's own session needs the same setting when it runs in the background in the isolating
   mode (reported on 2.1.310: two coordinators on the same version were never refused, and one's
   system prompt says it works in place — so it seems to depend on how the session was started, not
@@ -259,7 +259,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   and money gate (#381):** for a worker or a lead, from `<repo>/coordinator/RUNS.tsv` (or `--runs <log>` / `-Runs`, as check-contract takes it, which the earlier sessions' cleanup reads too, #525) through `scripts/runs task`:
   rounds = the id's worker rounds (its worker rows' distinct starts: a `--later-round` row adds none, #806) plus this start; round 3 or later, or the task's rows summing to at least twice
   `budget.cost`, is refused with the numbers (`refused: round <n>, task <id>, spent <sum> against estimate <cost>, API
-  list price`) unless `--owner-ok <the owner's words>` / `-OwnerOk`, printed (a contract's id with no `-<part>` ends the refusal with `(a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)`: a part of a task delivered in parts is its own id, counted on its own rows, #793); with no contract (#616) the id is the name's
+  list price`) unless `--owner-ok <the owner's words>` / `-OwnerOk`, printed (a contract's id with no `-<part>` - a part only when the text before its last dash ends in a digit, so a prefixed `gps-7` has none, #847 - ends the refusal with `(a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)`: a part of a task delivered in parts is its own id, counted on its own rows, #793); with no contract (#616) the id is the name's
   (`#<id> <role>:`; letters, digits, `_`, `-`; matched whole) and, when it has worker rows, the round count alone gates it, the line saying the cost rule could not
   apply; no log, no contract and no rows for the name's id, a lead's
   sub-contract, another role or an assistant is one `round gate:` line and no gate. A mistyped `-OwnerOk` is swallowed
@@ -416,7 +416,7 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   name or id — a descendant of a hung listing is left running. A list that goes empty while it runs: it reads
   the file every poll, without calling claude, and prints `EMPTY` only after `--empty-minutes` (default 30) (#471).
   **One per list** (#528, measured: a background watcher outlives its coordinator's `claude stop`): with entries, a watcher (not `--once`) writes its token to
-  `<temp>/watch-sessions-own/<the list's full path, all but A-Za-z0-9 as ->`; it ends without a line when another token is there (a newer watcher) or `CLAUDE_PID`'s process is gone. It kills nothing.
+  `<temp>/watch-sessions-own/<the list's full path, all but A-Za-z0-9 as ->`; it ends without a line when another token is there (a newer watcher) or `CLAUDE_PID`'s process is gone. It kills nothing. **Several lists** (#861): `--list <file>` may repeat (the `.ps1` shim: one `-List` value, `|` between the files) — one watcher for all of them, each file read again on every poll, a missing or empty one adding no session, `EMPTY` only when every file is missing or empty (at the start, or for `--empty-minutes`); the token is then the set's (the files' full paths, sorted): a newer watcher on the same set ends the older, another set is another watcher.
   **LONG**, the one line for a session at work: state `working`, its transcript (`<config>/projects/<cwd, all but A-Za-z0-9 as ->/<sessionId>.jsonl`) unchanged for `--long-minutes` (default 45) or its line's `@<n>`, once per stretch; no transcript, no LONG. Look at what it runs, against its brief's limit; a legitimately long command gets `@<n>` in the watch list.
   **OVER** (#831), a session at work whose line ends with ` $<limit>` (dollars at API list price, decimals allowed, after a ` @<n>` too; start-worker's `watch:` line carries it) and whose cost reaches it: `OVER <id> <name> $<cost> of $<limit>`, once per session and limit (`watch-sessions-over/<sessionId>`; a raised limit arms it again); stop the worker or raise the limit. The cost is `session-tokens --cost-only <sessionId>`, the status line's file: **OVER needs the status line** — without its file, no OVER and one WARN on stderr per session.
   **States, as measured:** the listing gives `state`, and `status` (`busy` / `idle`) only while the
@@ -858,7 +858,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   `tests/merge-queue/run.sh` (a stub `gh` answering from a state folder: merged, behind and updated, a
   conflict, a merge of main that touched the PR's files with and without shared globs, a re-run once and
   a second failure, the approved commit, a push while it waits, superseded runs cancelled, closed / draft
-  / no checks / a refused merge, a dry run, `status`, usage errors and a failing gh; the bounds: over, no
+  / no checks / a refused merge, a dry run, `status`, usage errors and a failing gh (#846: a failed read of the checks through the rollup, `FAILED` when that fails too, a failed `pr list --base` keeping the branch); the bounds: over, no
   contract, exit 2 fail-closed, `--over-bounds-ok`; the contract by the branch, the wrong folder, blank words), `tests/check-bounds/run.sh` (a throwaway repository: within,
   at and over a bound, a binary file, two globs, a rename, a CRLF contract, bounds in the body, usage errors),
   `tests/report-issue/run.sh` (a stub `gh` that logs every call: one signature from two machines' errors,
@@ -897,7 +897,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   --method squash --shared 'messages/*' --shared 'docs/decisions.md'` (Windows: `powershell -NoProfile
   -ExecutionPolicy Bypass -File <core>/scripts/merge-queue.ps1 land -Pr 12@5f3e2a1,14@9c0d1e2 -Method
   squash -Shared 'messages/*,docs/decisions.md'`), from the project's checkout, as a `run_in_background`
-  command (Windows too: the `.sh` in the Bash tool, not its `.ps1` shim, whose stop leaves bash to merge on): it polls each PR's checks every minute (`--poll`), up to two hours (`--timeout`); `--runs <log>` names the run log (default coordinator/RUNS.tsv) its session cleanup and AFTER MERGE run-stats line read. The method
+  command (Windows too: the `.sh` in the Bash tool, not its `.ps1` shim, whose stop leaves bash to merge on): it polls each PR's checks every minute (`--poll`), up to two hours (`--timeout`); a `gh pr checks` call that fails is read again from `gh pr view --json statusCheckRollup`, and both failing 5 polls in a row end the PR with `FAILED #<pr>: gh could not read its checks (<gh's first line>) - read them, never merge over it`, never `NO CHECKS` (#846); `--runs <log>` names the run log (default coordinator/RUNS.tsv) its session cleanup and AFTER MERGE run-stats line read. The method
   and the shared globs come from `PROJECT.md` *Shared files*; `@<sha>` is the commit the verifier
   approved. `status` (the same globs) before planning; `status --touches <path>…` (`-Touches a,b`) lists
   the open PRs changing a task's `touches` (start-worker runs it). Each merge ends with its
@@ -1129,7 +1129,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   (5 minutes at 1.25 times the input price, the rest at `prices.txt`'s write price); the number that counts is its parent's, which holds it exactly. **`runs add --in <parent> --tokens <n> --agent <agentId>`** (#490)
   writes that reading into the row: tokens, start, wall, active, `own_cost` at `prices.txt` next to the log and `machine`
   (`macos`, `linux`, `windows`); the cost cell stays `in <parent>`, `own_cost` is never summed; a transcript it cannot read leaves
-  the row as without `--agent`, with a note. `--findings "<the verifier's Fix now line>"` writes `fix_now`. These columns follow
+  the row as without `--agent`, with a note. **The later round of an agent (#863):** a subagent resumed by SendMessage appends to the same `agent-<id>.jsonl` (measured 2026-12-22: 21 → 26 lines), so its next `--agent` row subtracts as `--later-round` does: tokens, `own_cost` and active less the earlier rows of that transcript start, the same task and the same role whose cost is `in …` (floored at 0), start and wall the transcript's; no record since them: refused (exit 2, a line `runs:` naming their start, the file unchanged). The residual: two agents of one task and one role started in the same second are not told apart, the second one's row is read as the first one's later round. Earlier `--tokens 0` rows carry no start, so the first `--agent` row after them counts the whole transcript. `--findings "<the verifier's Fix now line>"` writes `fix_now`. These columns follow
   the header, else CORE §7's 15, and only when set, so older rows and readers by the header stay as they are. The task notification's
   `subagent_tokens` is the subagent's last context size, not its spend (#232). **Time per run** (CORE §7a): for one session or subagent
   the last line is `time` and, after a tab, `wall=<m>m active=<m>m start=<UTC> end=<UTC>`, from the timestamps of every
@@ -1171,7 +1171,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   previous row; so are a coordinator's. Both rest on the session's `priced` total at `prices.txt` next to the log, not on the `cost` line, which reads low when a process ended without a stop; the next row so makes up what earlier rows missed; no `prices.txt`, or a model not in it: the `cost` line as before, and a line `runs:` says why, #624). **The coordinator's own row, one per day (#389):** `add --log
   coordinator/RUNS.tsv --session <its id> --task - --role coordinator --kind coordinator --model <m> --effort <e>
   --estimate - --estimate-time - --result done` (`-Task:- -Role coordinator ...`): the task column `-`, as the
-  retro reads the coordinator's own line. The file keeps its BOM and line ends. A subagent's row: `add --log … --in <parent>
+  retro reads the coordinator's own line (none with a cost in the period: its `cost:coordinator` is `—` and one `retro:` stderr line says the totals leave that cost out, #863). The file keeps its BOM and line ends. A subagent's row: `add --log … --in <parent>
   --tokens <n> --task …` (`-In <parent> -Tokens <n>`), cost `in <parent>`, the time columns empty. Task rows
   stay `run-stats --task … --append`. **One task's numbers (#381):** `scripts/runs.sh task --log
   coordinator/RUNS.tsv --task <id>` (`… runs.ps1 task -Log … -Task <id>`), read-only, prints `<worker rounds>

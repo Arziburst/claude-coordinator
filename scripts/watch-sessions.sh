@@ -2,7 +2,7 @@
 # Watch the sessions a report is awaited from, in place of subscribing to their idle notices (#342): run
 # as one background command, it polls `claude agents --json --all` and ends - waking its caller once -
 # only when a listed session stopped, vanished, went quiet, blocked on a prompt (BLOCKED) or ran long (LONG) without its report.
-#   scripts/watch-sessions.sh --list <file> [--interval <s>] [--quiet-minutes <m>] [--quiet-seconds <s>]
+#   scripts/watch-sessions.sh --list <file> [--list <file> ...] [--interval <s>] [--quiet-minutes <m>] [--quiet-seconds <s>]
 #                             [--long-minutes <m>] [--long-seconds <s>] [--empty-minutes <m>] [--empty-seconds <s>]
 #                             [--agents-timeout <s>] [--once]
 # The list file: one awaited session per line, its short id (`id` in claude agents --json) or its whole
@@ -13,7 +13,7 @@
 # API list price, decimals allowed: `<id> $1.77`, `<id> @120 $3`; #831); the entry is the line without those
 # ends (a name may hold blanks). An entry matches a session by the whole id or the whole name, never a
 # part of it; a name several sessions have: the one at work, else a quiet one, else a stopped one. The
-# file is read again on every poll (it is edited while the watcher runs).
+# file is read again on every poll (it is edited while the watcher runs). --list may repeat (#861): the watched sessions are every file's, a missing or empty file adding none.
 # States, as measured: the listing gives `state`, and `status` (busy / idle) only while the session's
 # process lives - a live session between turns is `done` + `idle`, an exited one `done` with no status.
 # State working or status busy = at work, nothing printed; state stopped / failed (any status), or done
@@ -31,10 +31,10 @@
 # Output (stdout): the findings of one poll, one line each, then the end -
 #   STOPPED <id> <name> | GONE <entry> (claude does not list it) | QUIET <id> <name> <minutes> | LONG <id> <name> <minutes>
 #   | BLOCKED <id> <name> | OVER <id> <name> $<cost> of $<limit>
-#   EMPTY: the list file is missing or holds no session at the start (nothing to watch: it does not run), or it went
+#   EMPTY: the list file (several: every one) is missing or holds no session at the start (nothing to watch: it does not run), or it went
 #   empty and stayed so --empty-minutes (default 30; --empty-seconds for tests), read every poll, claude not called (#471)
 # One per list (#528): with entries, a watcher (not --once) writes its token to <temp>/watch-sessions-own/<the list's
-# full path, all but A-Za-z0-9 as ->; it ends without a line on another token there (a newer one) or CLAUDE_PID gone.
+# full path (several: the set's, sorted, a line each), all but A-Za-z0-9 as ->; it ends without a line on another token there (a newer one) or CLAUDE_PID gone.
 #   ERROR <first line of claude's stderr, or the timeout>: claude agents failed on two polls in a row
 #   (one failure is retried on the next poll; with --once there is no next poll)
 # --interval: seconds between polls (default 120). --agents-timeout: seconds one claude agents call may
@@ -50,14 +50,14 @@
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"   # agents-list.sh beside it reads the listing (#706)
 
-list="" interval=120 qmin=20 qsec="" lmin=45 lsec="" emin=30 esec="" atimeout=60 once=0
-usage="usage: --list <file> [--interval <s>] [--quiet-minutes <m>] [--quiet-seconds <s>] [--long-minutes <m>] [--long-seconds <s>] [--empty-minutes <m>] [--empty-seconds <s>] [--agents-timeout <s>] [--once]"
+lists=() interval=120 qmin=20 qsec="" lmin=45 lsec="" emin=30 esec="" atimeout=60 once=0
+usage="usage: --list <file> [--list <file> ...] [--interval <s>] [--quiet-minutes <m>] [--quiet-seconds <s>] [--long-minutes <m>] [--long-seconds <s>] [--empty-minutes <m>] [--empty-seconds <s>] [--agents-timeout <s>] [--once]"
 need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "missing value for $1; $usage" >&2; exit 2; }
          case "$2" in -*) echo "missing value for $1 (got the flag $2); $usage" >&2; exit 2 ;; esac; }
 num() { need "$@"; case "$2" in *[!0-9]*) echo "$1 takes a whole number (got $2); $usage" >&2; exit 2 ;; esac; }
 while [ $# -gt 0 ]; do
   case "$1" in
-    --list) need "$@"; list="$2"; shift 2 ;;
+    --list) need "$@"; lists+=("$2"); shift 2 ;;
     --interval) num "$@"; interval="$2"; shift 2 ;;
     --quiet-minutes) num "$@"; qmin="$2"; shift 2 ;;
     --quiet-seconds) num "$@"; qsec="$2"; shift 2 ;;
@@ -71,7 +71,7 @@ while [ $# -gt 0 ]; do
     *) echo "unknown argument: $1; $usage" >&2; exit 2 ;;
   esac
 done
-[ -n "$list" ] || { echo "$usage" >&2; exit 2; }
+[ ${#lists[@]} -gt 0 ] || { echo "$usage" >&2; exit 2; }
 [ "$atimeout" -gt 0 ] || { echo "--agents-timeout must be above 0; $usage" >&2; exit 2; }
 limit=$((qmin * 60)); [ -n "$qsec" ] && limit=$qsec
 llimit=$((lmin * 60)); [ -n "$lsec" ] && llimit=$lsec
@@ -79,10 +79,10 @@ elimit=$((emin * 60)); [ -n "$esec" ] && elimit=$esec
 tab="$(printf '\t')" nl='
 '
 
-# entries: the list file's sessions, one a line as `<own limit in seconds, or empty> TAB <entry>`, the
+# entries: the list files' sessions (#861: every --list in turn), one a line as `<own limit in seconds, or empty> TAB <entry>`, the
 # blanks around each trimmed (bytes as they are: C locale, so a BOM is three bytes)
-entries() {
-  [ -f "$list" ] || return 0
+entries() { local list; for list in "${lists[@]}"; do
+  [ -f "$list" ] || continue
   LC_ALL=C awk 'NR == 1 && substr($0, 1, 3) == "\357\273\277" { $0 = substr($0, 4) }
     { sub(/\r$/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
     $0 == "" || /^#([ \t]|$)/ { next }
@@ -91,7 +91,7 @@ entries() {
       if (match($0, /[ \t]+@[0-9]+s?$/)) {
         t = substr($0, RSTART); $0 = substr($0, 1, RSTART - 1); sub(/^[ \t]+@/, "", t)
         if (t ~ /s$/) l = substr(t, 1, length(t) - 1) + 0; else l = t * 60 }
-      print l "\t" c "\t" $0 }' "$list"
+      print l "\t" c "\t" $0 }' "$list"; done
 }
 # over: OVER (#831, the header) for the session at work in id, nm, w whose line's cost limit (clim) its cost reaches - the
 # status file's, through session-tokens --cost-only (the one place cost is read); once per session and limit (a file
@@ -161,10 +161,12 @@ pick() {
 # since <entry>: when the watcher first saw it quiet (empty: not quiet on the last poll)
 since() { printf '%s' "$timers" | E="$1" awk '{ i = index($0, "\t"); if (substr($0, i + 1) == ENVIRON["E"]) { print substr($0, 1, i - 1); exit } }'; }
 
-# claim: this watcher owns the list; still: ends it, without a line, if a newer one does or its coordinator is gone
+# claim: this watcher owns the list (several: their set, whatever the order given); still: ends it, without a line, if a newer one does or its coordinator is gone
 me="$$.$RANDOM.$(date +%s)" of=""
-claim() { local d="${TMPDIR:-/tmp}/watch-sessions-own" p; p="$(cd "$(dirname "$list")" && pwd)/${list##*/}"
-  command -v cygpath >/dev/null 2>&1 && p="$(cygpath -m "$p")"; of="$d/$(printf '%s' "$p" | tr -c 'A-Za-z0-9' '-')"
+claim() { local d="${TMPDIR:-/tmp}/watch-sessions-own" p l
+  p="$(for l in "${lists[@]}"; do l="$(cd "$(dirname "$l")" 2>/dev/null && pwd)/${l##*/}"
+    command -v cygpath >/dev/null 2>&1 && l="$(cygpath -m "$l")"; printf '%s\n' "$l"; done | LC_ALL=C sort -u)"
+  of="$d/$(printf '%s' "$p" | tr -c 'A-Za-z0-9' '-')"
   { mkdir -p "$d" && echo "$me" > "$of"; } 2>/dev/null; }
 still() { local o; o="$(cat "$of" 2>/dev/null)"; [ -z "$o" ] || [ "$o" = "$me" ] || exit 0; [ -n "${CLAUDE_PID:-}" ] || return 0
   if [ -r "/proc/$$/winpid" ]; then tasklist //FI "PID eq $CLAUDE_PID" //NH 2>/dev/null | grep -qw "$CLAUDE_PID" || exit 0
