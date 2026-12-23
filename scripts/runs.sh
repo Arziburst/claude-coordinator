@@ -11,13 +11,14 @@
 #                   refused (exit 2, the file unchanged) with no such row or one of another task id; a usage error with --in or
 #                   role assistant or coordinator (they subtract already)
 #   add --in ... --agent <agentId>: where its transcript reads, tokens, start, wall, active from it, own_cost at the list prices
-#                   of prices.txt next to the log (never summed: the cost cell stays `in <parent>`), machine macos|linux|windows;
+#                   of prices.txt next to the log (the cost cell stays `in <parent>`; `runs task` alone adds it), machine macos|linux|windows;
 #                   else the row without them and a note. New last columns own_cost machine fix_now: by the header, else after
 #                   CORE 7's 15, trailing empty ones not written. A resumed agent's later round (#863: its start, task and role have rows whose cost is
 #                   `in ...`): tokens, own_cost and active less those rows' (floored at 0), start and wall the transcript's; nothing new: exit 2, the file unchanged.
 #   scripts/runs.sh check --log <RUNS.tsv> --root <project root> [--self <session id>] [--since <YYYY-MM-DD>]
 #   scripts/runs.sh task --log <RUNS.tsv> --task <id>   read-only (#381, start-worker's gate): one line `<worker rounds> <spent>`,
-#                   the distinct starts of that exact id's worker rows (one without a start counts alone; a later round's row adds none); spent, two decimals, the cost cells' leading numbers of the task's rows (before the first dot)
+#                   the distinct starts of that exact id's worker rows (one without a start counts alone; a later round's row adds none); spent, two decimals, the cost cells' leading numbers of the task's rows (before the first dot),
+#                   and (#866) the own_cost of a row whose cost cell is `in <parent>`, found as add finds it; never a sub-contract's (`<n>.<k>`: the lead's session holds it)
 # add appends exactly one row (CORE 7) and prints it. Its cells follow the file's header (a first line whose
 # fields include `date` and `role`; a column it does not name stays empty, the names it lacks follow in CORE
 # 7's order), else CORE 7's order: date task role kind model effort estimate tokens cost result start wall
@@ -31,8 +32,8 @@
 # start, wall and active empty. wait stays empty (task rows: run-stats --task ... --append); date: --date,
 # else today (UTC). Result words: approved done pass `rework <n>` escalated failed dropped (stopped without a
 # result) ready. The file keeps its BOM and its line ends (a CRLF file gets a CRLF row); a last line
-# without its end gets one first. Refused, the file unchanged: another result word or a cell with a tab or
-# a line break (exit 2); no transcript for --session (exit 1); a run log that is no file or cannot be read
+# without its end gets one first. Refused, the file unchanged: another result word (the line says which word fits) or a cell with a tab or
+# a line break (exit 2); a missing argument or value, named in one line `runs:` (#884, exit 2); no transcript for --session (exit 1); a run log that is no file or cannot be read
 # or written (exit 1, a line `runs:`, no row printed); a row already there with the same start and role
 # (exit 1) - except roles assistant and coordinator, whose rows share their session's start, and --later-round.
 # check lists the project's finished sessions (`claude agents --json --all`: the process ended - state
@@ -50,17 +51,17 @@
 # Exit 0 (check: also when it lists some), 1 as above or when claude agents fails, 2 on a usage error.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
-usage() { sed -n '2,50s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() { sed -n '2,51s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 die() { echo "runs: $2" >&2; exit "$1"; }
 [ $# -ge 1 ] || usage
 cmd="$1"; shift
 case "$cmd" in add|check|task) ;; *) usage ;; esac
 log="" session="" task="" role="" kind="" model="" effort="" est="" estt="" result="" date="" in="" tokens=""
-root="" self="" since="" agent="" findings="" later=""
+root="" self="" since="" agent="" findings="" later="" nov=""
 seen=""
 while [ $# -gt 0 ]; do
   [ "$1" = --later-round ] && { later=1; seen="$seen $1"; shift; continue; }   # a switch, no value
-  [ $# -ge 2 ] || usage
+  [ $# -ge 2 ] || { [ "$cmd" = add ] || usage; nov="$1"; set -- "$1" ""; }   # #884: add names it, below (an unknown one: the usage)
   case "$1" in
     --log) log="$2" ;; --session) session="$2" ;; --task) task="$2" ;; --role) role="$2" ;; --kind) kind="$2" ;;
     --model) model="$2" ;; --effort) effort="$2" ;; --estimate) est="$2" ;; --estimate-time) estt="$2" ;;
@@ -68,6 +69,7 @@ while [ $# -gt 0 ]; do
     --root) root="$2" ;; --self) self="$2" ;; --since) since="$2" ;; --agent) agent="$2" ;; --findings) findings="$2" ;;
     *) usage ;;
   esac
+  [ -z "$nov" ] || die 2 "$nov is given without its value"
   seen="$seen $1"; shift 2
 done
 [ -n "$log" ] || usage
@@ -96,17 +98,19 @@ colno() { printf '%s\n' "$1" | tr ' ' '\n' | awk -v n="$2" 'NF { i++; if ($0 == 
 
 if [ "$cmd" = add ]; then
   for o in $seen; do case "$o" in --root|--self|--since) usage ;; esac; done
-  [ -n "$task" ] && [ -n "$role" ] && [ -n "$kind" ] && [ -n "$model" ] && [ -n "$effort" ] && [ -n "$est" ] &&
-    [ -n "$estt" ] && [ -n "$result" ] || usage
+  mi=""; for p in "task=$task" "role=$role" "kind=$kind" "model=$model" "effort=$effort" "estimate=$est" "estimate-time=$estt" "result=$result"; do
+    [ -n "${p#*=}" ] || mi="$mi --${p%%=*}"; done   # #884: what is missing is named, not the whole usage
+  case "$mi" in "") ;; *" "*" "*) die 2 "missing:$mi" ;; *) die 2 "${mi# } is missing" ;; esac
   [ -z "$agent" ] || [ -n "$in" ] || usage
   [ -z "$later" ] || { [ -z "$in" ] && [ "$role" != assistant ] && [ "$role" != coordinator ]; } || usage
   [ -z "$findings" ] || printf '%s\n' "$findings" | grep -Eqx 'Fix now: blocker=[0-9]+ major=[0-9]+ minor=[0-9]+ nit=[0-9]+' ||
     die 2 "--findings is one line: Fix now: blocker=<n> major=<n> minor=<n> nit=<n>"
   if [ -n "$session" ]; then [ -z "$in$tokens" ] || usage
-  else [ -n "$in" ] && [ -n "$tokens" ] || usage
+  else [ -n "$in$tokens" ] || die 2 "neither --session <id> (a session's row) nor --in <parent> --tokens <n> (a subagent's row) is given"
+       [ -n "$in" ] && [ -n "$tokens" ] || usage
        printf '%s' "$tokens" | grep -Eq '^[0-9]+$' || die 2 "--tokens must be a number: $tokens"; fi
   printf '%s\n' "$result" | grep -Eqx 'approved|done|pass|rework [0-9]+|escalated|failed|dropped|ready' ||
-    die 2 "result '$result' is not one of: approved done pass 'rework <n>' escalated failed dropped ready"
+    die 2 "result '$result' is not one of: approved done pass 'rework <n>' escalated failed dropped ready; a verdict that asks for changes is 'rework <n>', stopped by a limit with nothing pushed is failed, its head pushed but no report is ready"
   [ -n "$date" ] || date="$(date -u +%Y-%m-%d)"
   printf '%s\n' "$date" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}' || die 2 "--date must be YYYY-MM-DD: $date"
   for v in "$task" "$role" "$kind" "$model" "$effort" "$est" "$estt" "$date" "$in" "$session" "$agent"; do
@@ -207,11 +211,13 @@ fi
 if [ "$cmd" = task ]; then
   for o in $seen; do case "$o" in --log|--task) ;; *) usage ;; esac; done
   [ -n "$task" ] || usage
-  canread "$log"; c="$(cols "$log")"
-  rowsof "$log" | LC_ALL=C awk -F'\t' -v t="$(colno "$c" task)" -v r="$(colno "$c" role)" -v c="$(colno "$c" cost)" -v st="$(colno "$c" start)" -v T="$task" '
-    BEGIN { T = T ""; P = T; sub(/\..*/, "", P) }
-    t { id = $t ""; if (r && id == T && $r == "worker" && !(st && $st != "" && ($st in seen))) { w++; if (st) seen[$st] }; sub(/\..*/, "", id); v = c ? $c : ""
-      if (id == P && match(v, /^\$?[0-9]+(\.[0-9]+)?/)) { v = substr(v, RSTART, RLENGTH); sub(/^\$/, "", v); s += v } }
+  canread "$log"; c="$(cols "$log")"; no="$(colno "$c" own_cost)"; [ "$no" != 0 ] || no="$(( $(printf '%s\n' "$c" | wc -w) + 1 ))"
+  rowsof "$log" | LC_ALL=C awk -F'\t' -v t="$(colno "$c" task)" -v r="$(colno "$c" role)" -v c="$(colno "$c" cost)" -v st="$(colno "$c" start)" -v T="$task" -v o="$no" '
+    BEGIN { T = T ""; P = T; sub(/\..*/, "", P); N = "^\\$?[0-9]+(\\.[0-9]+)?" }
+    t { id = $t ""; if (r && id == T && $r == "worker" && !(st && $st != "" && ($st in seen))) { w++; if (st) seen[$st] }; d = index(id, "."); sub(/\..*/, "", id); v = c ? $c : ""
+      if (id != P) next   # #866: a row whose cost is `in <parent>` adds its own_cost; never one of a sub-contract, which the session of the lead holds
+      if (!match(v, N)) { if (d || v !~ /^in / || !match($o, N)) next; v = $o }
+      v = substr(v, RSTART, RLENGTH); sub(/^\$/, "", v); s += v }
     END { printf "%d %.2f\n", w, s + 1e-9 }'
   exit 0
 fi

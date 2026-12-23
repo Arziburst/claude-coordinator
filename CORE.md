@@ -664,7 +664,7 @@ never assumed (below).
   **A run's row is written by `scripts/runs add`** (TOOLKIT *Usage*), never by hand (#332): it takes the
   tokens, cost, start, wall and active from `scripts/session-tokens <id>` (a subagent's row: `--in
   <parent> --tokens <n>`), and refuses a result outside the words above, a missing transcript and a second row of the same start
-  and role (a resumed session's later round: `--later-round`, the spend since its earlier rows, #806). New last columns `own_cost machine fix_now` (#490): a subagent's own reading by `--agent`, never summed; the verifier's
+  and role (a resumed session's later round: `--later-round`, the spend since its earlier rows, #806). New last columns `own_cost machine fix_now` (#490): a subagent's own reading by `--agent`, added by `runs task` alone (#866); the verifier's
   line by `--findings`, as it wrote it, nobody re-counts it. **`scripts/runs check`** lists the project's finished sessions — the process ended: state
   done, stopped or failed and no status; a session waiting between rounds (status idle) is not listed, its
   row is written when it is stopped — whose start has no row yet (`MISSING …`, else `ALL LOGGED`): run at each sync (§4) and before the retro, each one listed gets its row

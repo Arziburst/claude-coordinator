@@ -305,6 +305,7 @@ run --list "$L" --once
 code 0; has "^GONE #13 worker: Gone away\$"
 
 # --- a hung listing: --agents-timeout
+# The three `-lt 25` below prove the watcher did not wait for the stub's 40 s sleep (#869). Measured, each case alone, 5 runs idle and 5 under 28 busy loops (14 cores, macOS): twice 5-6 and 5-6 s, once 3-4 and 3-4 s, --once 2-3 and 2-3 s; 25 is over 4 times the largest, 15 s under the sleep
 
 fresh "claude agents hanging twice: two failed polls, ERROR, exit 1, in bounded time"
 echo $A > "$L"; echo 40 > "$STUB_D/sleep-1"; echo 40 > "$STUB_D/sleep-2"; echo "$A done w-a" > "$STUB_D/list-3"
@@ -494,5 +495,31 @@ while [ "$(cat "$STUB_D/n" 2>/dev/null || echo 0)" -lt 4 ] && [ $t -lt 300 ]; do
 waitw a 1; code 124; waitw o 1; code 124; bgw b --list watch.txt.2 --list "$L" --interval 1
 waitw a 20; code 0; silent; waitw o 1; code 124; waitw b 1; code 124
 kill $SP; wait $SP 2>/dev/null; waitw o 20; waitw b 20; unset CLAUDE_PID
+# --- the token's name (#875): the set's paths with all but A-Za-z0-9 as `-` up to 200 characters, as before (key: that name, as main made it);
+# past it `set-<cksum of the paths>-<their bytes>`; a missing folder's list is keyed by its path as given; a token not written: one WARN on stderr
+key() { local l p; p="$(for l in "$@"; do l="$(cd "$(dirname "$l")" && pwd)/${l##*/}"; command -v cygpath >/dev/null 2>&1 && l="$(cygpath -m "$l")"
+  printf '%s\n' "$l"; done | LC_ALL=C sort -u)"; printf '%s' "$p" | tr -c 'A-Za-z0-9' '-'; }
+fresh "two watchers of one set of five lists, its name past 255 characters: the newer ends the older without a line, whatever the lists' order"
+sleep 300 & SP=$!; export CLAUDE_PID="$(cat /proc/$SP/winpid 2>/dev/null || echo $SP)"; n=-a-list-with-a-name-of-sixty-characters-to-pass-the-limit-xxx
+echo $A > "$L"; echo "$A working w-a" > "$STUB_D/list-1"; k="$(key "$L" "$L.1$n" "$L.2$n" "$L.3$n" "$L.4$n")"; t=0
+[ ${#k} -gt 255 ] && ok || bad "the set's name is ${#k} characters, the case needs more than 255"
+bgw a --list "$L" --list "$L.1$n" --list "$L.2$n" --list "$L.3$n" --list "$L.4$n" --interval 1
+while [ "$(cat "$STUB_D/n" 2>/dev/null || echo 0)" -lt 2 ] && [ $t -lt 300 ]; do sleep 0.1; t=$((t + 1)); done
+waitw a 1; code 124; bgw b --list "$L.4$n" --list "$L.2$n" --list "$L" --list "$L.3$n" --list "$L.1$n" --interval 1
+waitw a 20; code 0; silent; waitw b 1; code 124; kill $SP; wait $SP 2>/dev/null; waitw b 20; code 0; silent; unset CLAUDE_PID
+bfresh "the token's name: one list, a short set and a name of 200 characters as on main, of 201 set-<cksum>-201; two missing folders with one file name: two keys"
+sleep 300 & SP=$!; export CLAUDE_PID="$(cat /proc/$SP/winpid 2>/dev/null || echo $SP)"; own="$TMPDIR/watch-sessions-own"; k="$(key "$L")"
+p="$(printf "%$((200 - ${#k}))s" x | tr ' ' x)"; for f in "$L" "$L$p" "$L${p}x"; do echo $A > "$f"; done; echo "$A working w-a" > "$STUB_D/list-1"; t=0
+bgw a --list "$L" --interval 1; bgw b --list "$STUB_D.cwd/b" --list "$L" --interval 1; bgw c --list "$L$p" --interval 1; bgw d --list "$L${p}x" --interval 1
+bgw e --list "$L" --list "$STUB_D.cwd/no1/w.txt" --interval 1; bgw f --list no2/w.txt --list "$L" --interval 1
+while [ "$(ls "$own" 2>/dev/null | wc -l)" -lt 6 ] && [ $t -lt 100 ]; do sleep 0.1; t=$((t + 1)); done; out="$(ls "$own")"
+for k in "$(key "$L")" "$(key "$STUB_D.cwd/b" "$L")" "$(key "$L$p")"; do [ -f "$own/$k" ] && ok || bad "no token named as on main (${#k} characters): $k"; done
+[ ${#k} = 200 ] && [ "$(printf '%s\n' "$out" | grep -c '^set-')" = 1 ] && printf '%s\n' "$out" | grep -qE '^set-[0-9]+-201$' && ok || bad "expected one set-<cksum>-201, for the name of 201 characters alone"
+[ "$(printf '%s\n' "$out" | grep -c .)" = 6 ] && ok || bad "expected 6 tokens: the lists in the missing folders no1 and no2 have a key each"
+kill $SP; wait $SP 2>/dev/null; for w in a b c d e f; do waitw $w 20; code 0; done; unset CLAUDE_PID
+bfresh "a token that cannot be written: one WARN line on stderr naming it; stdout and the exit code as with it"
+echo $A > "$L"; echo "$A working w-a" > "$STUB_D/list-1"; echo "$A done w-a" > "$STUB_D/list-2"; : > "$TMPDIR/watch-sessions-own"
+erun --list "$L" --interval 1; code 0; [ "$out" = "STOPPED $A w-a" ] && ok || bad "expected exactly: STOPPED $A w-a"; calls -eq 2
+[ "$(printf '%s\n' "$err" | grep -c .)" = 1 ] && printf '%s\n' "$err" | grep -q "^watch-sessions: WARN .*watch-sessions-own/$(key "$L")" && ok || bad "expected one stderr line, watch-sessions: WARN naming the token; stderr: $err"
 echo "watch-sessions ($kind${1:+ $1}): $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

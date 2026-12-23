@@ -544,5 +544,32 @@ fresh "add --in --agent: the rows of its start are another task's and another ro
 printf '%s\n' "$H" > "$L"; for x in "50 verifier" "49 critic"; do printf '2026-10-30\t%s\tverifier\topus\tlow\t-\t99999\tin coordinator\tpass\t%s\t60\t99\t\t-\t9\twindows\n' "${x% *}	${x#* }" "$S3" >> "$L"; done
 agadd $AG3 49 verifier; code 0; agrow "$L" "5000 in coordinator $S3 60 3 0.5000"; rm -f "$tmp/prices.txt"
 
+# #866 (task 882): task adds a subagent's own_cost - a row whose cost cell is `in <parent>` - found by the header's name, else in the cell after CORE 7's
+# columns, as add finds it; never a sub-contract's `in <lead>` row, a row with a number in its cost cell, an empty or unreadable own_cost; the form, the rounds and the folding as before
+orow() { printf '2026-12-01\t%s\t%s\t%s\t%s\topus\n' "$1" "$2" "$3" "$4"; }   # orow <role> <task> <cost> <own_cost>
+fresh "task: own_cost by the header's name - an in <parent> row adds it (0.50); an empty one, an unreadable one, a row with a cost number (9), a sub-contract's in <lead> row (7), another task's (5) add nothing"
+{ printf 'date\trole\ttask\tcost\town_cost\tmodel\n'; orow worker 60 2.00 ''; orow critic 60 'in coordinator' 0.50; orow verifier 60 'in coordinator' ''; orow tester 60 'in coordinator' x; orow worker 60 1.00 9
+  orow tester 60.1 'in 60-lead' 7; orow worker 60.1 0.25 ''; orow critic 600 'in coordinator' 5; orow worker 61 1.00 ''; orow verifier 61 2.50 ''; } > "$L"; cp "$L" "$L.before"
+run task --log "$L" --task 60; code 0; has '^2 3\.75$'; same "$L" "$L.before"
+run task --log "$L" --task 60.1; code 0; has '^1 3\.75$'
+run task --log "$L" --task 61; code 0; has '^1 3\.50$'   # no subagent row: as before
+for hd in "$H" ""; do fresh "task: own_cost in the cell after CORE 7's columns (0.75; not a cost row's 9) - ${hd:+a header without the column}${hd:+, not }no header"
+  { [ -z "$hd" ] || printf '%s\n' "$hd"; printf '2026-12-01\t62\t%s\tordinary\topus\thigh\t3\t100\t%s\tdone\t\t\t\t\t30\t%s\n' worker 1.00 9 critic 'in coordinator' 0.75; } > "$L"
+  run task --log "$L" --task 62; code 0; has '^1 1\.75$'; done
+# #884 (task 882): add names what is missing in place of the usage - one line on stderr, exit 2, the log unchanged; a refused result word says which word fits
+# one882 <pattern>: exit 2, nothing on stdout, one line, which matches; the log byte for byte
+one882() { code 2; [ -z "$sout" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 1 ] && ok || bad "expected one line, on stderr"; has "$1"; same "$L" "$L.before"; }
+fresh "add: one missing argument, several, neither --session nor --in, an argument without its value - each named in one line; an unknown argument keeps the usage"
+printf '%s\n%s\n' "$H" "$OLD" > "$L"; cp "$L" "$L.before"; M=(--task 12 --role worker --kind ordinary --model opus --estimate 3 --result done)
+runio add --log "$L" --session $W1S "${M[@]}" --effort medium; one882 '^runs: --estimate-time is missing$'
+runio add --log "$L" --session $W1S "${M[@]}"; one882 '^runs: missing: --effort --estimate-time$'
+runio add --log "$L" "${A[@]}" --result done; one882 '^runs: .*(--session.*--in|--in.*--session)'
+runio add --log "$L" --session $W1S "${A[@]}" --result done --date; one882 '^runs: .*--date'
+run add --log "$L" --session $W1S "${A[@]}" --result done --bogus x; code 2; has 'scripts/runs\.sh add --log'; same "$L" "$L.before"
+fresh "add: a refused result word - today's line, then in the same line the words that fit: rework <n>, failed, ready"
+printf '%s\n%s\n' "$H" "$OLD" > "$L"; cp "$L" "$L.before"; T="runs: result 'changes requested' is not one of: approved done pass 'rework <n>' escalated failed dropped ready"
+runio add --log "$L" --session $W1S "${A[@]}" --result "changes requested"; one882 "^$T"; t="${out#"$T"}"
+case "$t" in *'rework <n>'*failed*ready*|*'rework <n>'*ready*failed*|*failed*'rework <n>'*ready*|*failed*ready*'rework <n>'*|*ready*'rework <n>'*failed*|*ready*failed*'rework <n>'*) ok ;; *) bad "after today's line, not all of: rework <n>, failed, ready" ;; esac
+
 echo "runs ($kind${1:+ $1}): $pass passed, $fail failed"
 [ "$fail" = 0 ]
