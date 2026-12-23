@@ -24,10 +24,10 @@
 # exit 4. Nothing is re-run or reverted. A PR based on another branch (stacked, #229): `MAIN #<pr>: skipped ...`. --no-wait-main, --dry-run: one line each, no wait.
 # No runner (#815), only where the default branch's .github/workflows/rerun-no-runner.yml is active (`gh api .../actions/workflows/rerun-no-runner.yml --jq .state`, read once,
 # at the first failure; not a PR's fork): when EVERY failed run (land: of the head; main: of the merge commit) is a check-core run, conclusion failure, whose latest attempt's
-# jobs not success/skipped are only no-runner macOS shards and their gate - the workflow's own marks, nrrun below - below attempt 3 it is pending: land neither re-runs it nor
+# jobs not success/skipped are only no-runner macOS shards and their gate - the workflow's own marks, nrrun below - below the cap (attempt 8) it is pending: land neither re-runs it nor
 # counts it as its re-run, main prints no RED, both wait (--timeout counts), never merging (CORE §1.7); one line per picture, `waiting #<pr>: run <id> lost macOS runners at
 # attempt <n> - the automatic rerun (rerun-no-runner) takes it`. Its attempt not moved after 3 polls and 300 s since the run's updatedAt: `no automatic rerun #<pr>: run <id>
-# still at attempt <n> ...`, then as before (land re-runs once; main RED). At attempt 3 or more: land `FAILED #<pr>: run <id>: no runner at attempt <n>, past the automatic rerun's cap - a rerun
+# still at attempt <n> ...`, then as before (land re-runs once; main RED). At the cap or past it: land `FAILED #<pr>: run <id>: no runner at attempt <n>, past the automatic rerun's cap - a rerun
 # is a human's choice`, no re-run; main `... RED (run <id>: <jobs>; no runner at attempt <n>, past the automatic rerun's cap)`. Any other failure, a gh failure: as before.
 # A failed read of the checks (#846): `gh pr checks` giving no row with a non-zero exit, its output not `no checks reported on the '<branch>' branch` (a head with no check: NO CHECKS after 5 empty polls),
 # is read again with `gh pr view <pr> --json statusCheckRollup`, mapped to the same buckets (T_ROLL, A_ROLL below; no row: an empty poll). That failing too, 5 polls in a row (a read between them starts the count again;
@@ -182,6 +182,7 @@ mark() { if [ -z "$def" ] || [ "$base" = "$def" ]; then last="$pr"; elif [ "$now
   echo "MAIN #$pr: skipped - based on $base, not the default branch $def (stacked, #229): main's run is read after the merge into $def"; fi; }
 gfail() { ml="MAIN #$last: $1 failed ($(printf '%s' "$2" | tr '\r\n' '  ' | cut -c1-200)) - main's run not read: gh run list --commit <its merge commit> --event push"; mrc=4; }
 # No runner (#815, the header). nrwf: the automatic rerun is active on the default branch - one gh call per run of this script, at the first failure
+NRCAP=8
 NRWF="" nrkey="" nrpolls=0
 nrwf() { [ -n "$NRWF" ] || { NRWF=absent; [ "$(gh api "repos/{owner}/{repo}/actions/workflows/rerun-no-runner.yml" --jq .state 2>/dev/null | tr -d '\r\n')" = active ] && NRWF=active; }; [ "$NRWF" = active ]; }
 # nrrun <run id> <attempt>: wait | cap | moving (a job of another attempt or not completed) | no. The marks are .github/workflows/rerun-no-runner.yml's, its
@@ -192,7 +193,7 @@ nrrun() { local x ja js jc jn jr s nm k=0; x="$(gh api "repos/{owner}/{repo}/act
   while IFS="$TAB" read -r ja js jc jn jr s nm; do [ "$js" = completed ] && [ "$ja" = "$2" ] || { echo moving; return; }; case "$s" in ''|*[!0-9]*) s=0 ;; esac
     case "$jc:$nm" in success:*|skipped:*) ;; "cancelled:shard-macos ("*) [ "$jn" = 0 ] && [ "$jr" = yes ] && [ "$s" -ge 840 ] || { echo no; return; }; k=$((k + 1)) ;;
       *":check (macos-latest)") ;; *) echo no; return ;; esac; done <<< "$x"
-  if [ $k = 0 ]; then echo no; elif [ "$2" -ge 3 ]; then echo cap; else echo wait; fi; }
+  if [ $k = 0 ]; then echo no; elif [ "$2" -ge "$NRCAP" ]; then echo cap; else echo wait; fi; }
 # isoage <yyyy-mm-ddThh:mm:ss...>: seconds since then (UTC; no `date -d`, BSD's date lacks it); unreadable: 999999
 isoage() { local re='^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})' y m d e; [[ "$1" =~ $re ]] || { echo 999999; return; }
   y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]})); [ $m -gt 2 ] || y=$((y - 1)); e=$((y / 400)); y=$((y - e * 400))

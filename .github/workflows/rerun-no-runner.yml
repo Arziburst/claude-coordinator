@@ -1,7 +1,7 @@
 name: rerun-no-runner
 # #814 (#808's CI audit: a quarter of check-core's runs lost macOS shards to GitHub's macOS capacity, each rerun by hand).
 # A failed check-core run whose only failures are macOS shards that got no runner is rerun with `gh run rerun --failed`
-# (the failed jobs and their dependents), up to attempt 3; past it a rerun is a human's choice. The no-runner marks, as
+# (the failed jobs and their dependents), up to attempt 8; past it a rerun is a human's choice. The no-runner marks, as
 # the jobs API (filter=latest) shows them on run 49912283161: the job `shard-macos (macos-<k>)` has conclusion cancelled,
 # no steps and an empty runner_name, about 15 minutes from started_at to completed_at (840 s or more here); the gate job
 # `check (macos-latest)` then fails on a runner. A real failure (conclusion failure, with steps and a runner), any other
@@ -33,6 +33,7 @@ jobs:
       WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
       HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
       HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      CAP: 8
     steps:
       - name: Fetch the run's jobs (latest attempt) and the workflow's recent runs
         env:
@@ -54,7 +55,7 @@ jobs:
           jq -e '(.jobs | type) == "array" and (.jobs | length) > 0 and .total_count == (.jobs | length)' "$d/jobs.json" > /dev/null ||
             { say "ERROR - the jobs of run $RUN_ID could not be read whole"; exit 1; }
           jq -e '.workflow_runs | type == "array"' "$d/runs.json" > /dev/null || { say "ERROR - the workflow's runs could not be read"; exit 1; }
-          if [ "$ATTEMPT" -ge 3 ]; then say "NO - run $RUN_ID is at attempt $ATTEMPT, the cap is 3: a further rerun is a human's choice"; exit 0; fi
+          if [ "$ATTEMPT" -ge "$CAP" ]; then say "NO - run $RUN_ID is at attempt $ATTEMPT, the cap is $CAP: a further rerun is a human's choice"; exit 0; fi
           newer="$(jq --argjson id "$RUN_ID" --arg b "$HEAD_BRANCH" --arg r "$HEAD_REPO" \
             '[.workflow_runs[] | select(.id > $id and .head_branch == $b and .head_repository.full_name == $r)] | length' "$d/runs.json")"
           if [ "$newer" != 0 ]; then say "NO - run $RUN_ID has $newer newer check-core run(s) for the same head: that run decides"; exit 0; fi
