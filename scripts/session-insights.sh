@@ -14,7 +14,7 @@
 #                               title, after the colon, only names it); --project keeps the sessions whose
 #                               first cwd is the folder or inside it (\ read as /, case ignored, C:/x as /c/x);
 #                               several folders joined by | (the root and its worktree roots: root|root-wt)
-#   [--window <n>] the compaction window for the context line (default 1000000, Claude Code's own window)
+#   [--window <n>] the compaction window for the context line (default 1000000, a main coordinator's window)
 # One session is its transcript and its subagents'; each transcript is read in order on its own. Lines,
 # tab-separated, one kind per line, no header (nothing at all for a session without messages):
 #   block  <reason>  count=<n> changed=<n> retried=<n> around=<n> stopped=<n>   — per safety-guard reason
