@@ -128,9 +128,10 @@ nat() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf
 jp() { nat "$1" | sed 's/\\/\\\\/g'; }
 cfg="$tmp/c"; root="$tmp/proj"; other="$tmp/proj-other"; wt="$root/.claude/worktrees/w"; up="$cfg/coordinator/core-upstream.txt"
 mkdir -p "$cfg/coordinator/sessions" "$cfg/projects/p" "$root/.claude" "$root/coordinator/briefs" "$other" "$tmp/bin" "$tmp/stub"
-# fx <session name> <model> <effort> <used tokens> <window> [,more top-level JSON]: the status JSON of the next draw
-fx() { printf '{"session_id":"t1","session_name":"%s","cwd":"%s","workspace":{"project_dir":"%s"},"model":{"display_name":"%s"},"effort":{"level":"%s"},"context_window":{"used_percentage":1,"context_window_size":%s,"current_usage":{"input_tokens":%s,"cache_read_input_tokens":0}}%s}\n' \
-    "$1" "$(jp "$root")" "$(jp "$root")" "$2" "$3" "$5" "$4" "${6:-}" > "$tmp/in.json"; in="$tmp/in.json"; }
+# fx <session name> <model> <effort> <used tokens> <window> <used_percentage> [,more top-level JSON]: the status JSON of the next draw;
+# the percent is the tokens' over the window its case means, to the nearest whole as Claude Code gives it (#906)
+fx() { printf '{"session_id":"t1","session_name":"%s","cwd":"%s","workspace":{"project_dir":"%s"},"model":{"display_name":"%s"},"effort":{"level":"%s"},"context_window":{"used_percentage":%s,"context_window_size":%s,"current_usage":{"input_tokens":%s,"cache_read_input_tokens":0}}%s}\n' \
+    "$1" "$(jp "$root")" "$(jp "$root")" "$2" "$3" "$6" "$5" "$4" "${7:-}" > "$tmp/in.json"; in="$tmp/in.json"; }
 export STUB_D; STUB_D="$(winpath "$tmp/stub")"
 printf '#!/usr/bin/env bash\ncat "$STUB_D/agents.json" 2>/dev/null || echo "[]"\n' > "$tmp/bin/claude"
 cat > "$tmp/bin/git" <<'EOF'
@@ -158,7 +159,7 @@ waitfor() { local i=0; while [ $i -lt 20 ]; do grep -q "^$1" "$up" 2>/dev/null &
 stamp() { local s=$(( $(date +%s) - $1 )); if date --version >/dev/null 2>&1; then date -d "@$s" +%Y%m%d%H%M.%S; else date -r "$s" +%Y%m%d%H%M.%S; fi; }
 gitcalls() { grep -c ls-remote "$tmp/stub/git.log" 2>/dev/null; }
 wk() { printf '"seven_day":{"used_percentage":%s,"resets_at":%s}' "$1" "$(( $(date +%s) + (1000 - $2) * 6048 / 10 ))"; }   # $2: the week gone, in tenths of a point
-C="CORE Coordinator"; M="Opus 5.5"; W400="400000 1000000"; L400="Opus 5.5 high $dot 400k/1M 40%"
+C="CORE Coordinator"; M="Opus 5.5"; W400="400000 1000000 40"; L400="Opus 5.5 high $dot 400k/1M 40%"
 # the coordinator's SessionStart hook on $tmp/hook.json: stdout in $tmp/out, exit in rc; hk <source> <session id> writes that JSON first
 hkrun() { if [ "$kind" = ps ]; then CLAUDE_CONFIG_DIR="$(winpath "$cfg")" "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$(winpath "$script.ps1")" -SessionStart; else CLAUDE_CONFIG_DIR="$cfg" bash "$script.sh" --session-start; fi < "$tmp/hook.json" > "$tmp/out" 2> "$tmp/err"; rc=$?; }
 hk() { printf '{"session_id":"%s","cwd":"%s","hook_event_name":"SessionStart","source":"%s"}\n' "$2" "$(jp "$root")" "$1" > "$tmp/hook.json"; hkrun; }
@@ -169,15 +170,14 @@ bar_cases() {
   for m in "Opus 5.5|high" "Fable 5.1|medium"; do e="${m#*|}"; m="${m%|*}"; fx x "$m" "$e" $W400; draw; bar "$m $e . 400k/1M 40%" 34 "green:14 grey:20"; done
   begin "the threshold: the project's local settings, the project's, the account's, else the model's window"
   printf '{"autoCompactWindow":100000}' > "$root/.claude/settings.local.json"; printf '{"autoCompactWindow":200000}' > "$root/.claude/settings.json"; printf '{"autoCompactWindow":300000}' > "$cfg/settings.json"
-  fx x "$M" high 60000 1000000
-  draw; bar "$M high . 60k/100k 60%" 34 "green:20 grey:14"; rm "$root/.claude/settings.local.json"
-  draw; bar "$M high . 60k/200k 30%" 34 "green:10 grey:24"; rm "$root/.claude/settings.json"
-  draw; bar "$M high . 60k/300k 20%" 34 "green:7 grey:27"; rm "$cfg/settings.json"
-  draw; bar "$M high . 60k/1M 6%" 34 "green:2 grey:32"
-  begin "the longest context bar holds its width, red and full past the threshold"; printf '{"autoCompactWindow":500000}' > "$cfg/settings.json"; fx x "Sonnet 5.5" medium 999000 1000000; draw; bar "Sonnet 5.5 medium . 999k/500k 199%" 34 "red:34"; rm "$cfg/settings.json"
+  fx x "$M" high 60000 1000000 60; draw; bar "$M high . 60k/100k 60%" 34 "green:20 grey:14"; rm "$root/.claude/settings.local.json"
+  fx x "$M" high 60000 1000000 30; draw; bar "$M high . 60k/200k 30%" 34 "green:10 grey:24"; rm "$root/.claude/settings.json"
+  fx x "$M" high 60000 1000000 20; draw; bar "$M high . 60k/300k 20%" 34 "green:7 grey:27"; rm "$cfg/settings.json"
+  fx x "$M" high 60000 1000000 6; draw; bar "$M high . 60k/1M 6%" 34 "green:2 grey:32"
+  begin "the longest context bar holds its width, red and full past the threshold"; printf '{"autoCompactWindow":500000}' > "$cfg/settings.json"; fx x "Sonnet 5.5" medium 999000 1000000 200; draw; bar "Sonnet 5.5 medium . 999k/500k 199%" 34 "red:34"; rm "$cfg/settings.json"
   begin "the context's colours at their edges: 70 and 90"
-  fx x "$M" high 699999 1000000; draw; bar "$M high . 699k/1M 69%" 34 "green:24 grey:10"; fx x "$M" high 700000 1000000; draw; bar "$M high . 700k/1M 70%" 34 "yellow:24 grey:10"
-  fx x "$M" high 900000 1000000; draw; bar "$M high . 900k/1M 90%" 34 "red:31 grey:3"
+  fx x "$M" high 699999 1000000 70; draw; bar "$M high . 699k/1M 69%" 34 "green:24 grey:10"; fx x "$M" high 700000 1000000 70; draw; bar "$M high . 700k/1M 70%" 34 "yellow:24 grey:10"
+  fx x "$M" high 900000 1000000 90; draw; bar "$M high . 900k/1M 90%" 34 "red:31 grey:3"
   begin "the 5-hour bar by the context's levels, only where it is passed"
   fx x "$M" high $W400 ",\"rate_limits\":{\"five_hour\":{\"used_percentage\":85},$(wk 30 502)}"; draw; bar "5h limit 85%" 14 "yellow:12 grey:2"
   begin "the week behind time: green to the limit, blue to the time, then grey"; fx x "$M" high $W400 ",\"rate_limits\":{$(wk 30 502)}"; draw; bar "week 30% . reset 50%" 26 "green:8 blue:5 grey:13"
@@ -287,11 +287,11 @@ bar_cases() {
   bar "$M high . 400k/1M 40%" 34 "green:14 grey:20"; g="$(sed -n 1p "$tmp/bars" | cut -f2)"; [ "$g" = restart ] || no "wants the mark first, before the context bar, got '$g'"
   begin "the hook on a start: the window recorded, prints nothing, no status file; the same window: no mark"; printf '{"autoCompactWindow":600000}' > "$WIN"; rm -f "$cfg/coordinator/statusline.json"
   hk startup t1; [ "$rc" = 0 ] && [ ! -s "$tmp/out" ] || no "wants exit 0 and no output, got $rc '$(cat "$tmp/out")'"; [ "$(tr -d '\r\n' < "$R" 2>/dev/null)" = 600000 ] || no "wants 600000 recorded, got '$(cat "$R" 2>/dev/null)'"
-  [ ! -f "$cfg/coordinator/statusline.json" ] || no "wants no statusline.json from the hook"; draw; is "$L6"
-  begin "the file edited: the bar shows the file's number, the mark says restart"; printf '{"autoCompactWindow":800000}' > "$WIN"; draw; is "restart $dot $M high $dot 400k/800k 50%"
+  [ ! -f "$cfg/coordinator/statusline.json" ] || no "wants no statusline.json from the hook"; fx "$C" "$M" high 400000 1000000 67; draw; is "$L6"
+  begin "the file edited: the bar shows the file's number, the mark says restart"; printf '{"autoCompactWindow":800000}' > "$WIN"; fx "$C" "$M" high 400000 1000000 50; draw; is "restart $dot $M high $dot 400k/800k 50%"
   begin "a compaction and /clear do not record: the mark stays, /clear's new id has no record"; hk compact t1; hk clear t1; draw; is "restart $dot $M high $dot 400k/800k 50%"; hk clear t2; [ ! -f "$cfg/coordinator/windows/t2" ] || no "wants no record on /clear"
   begin "a resume records: the mark goes"; hk resume t1; [ "$(tr -d '\r\n' < "$R" 2>/dev/null)" = 800000 ] || no "wants 800000 recorded on a resume, got '$(cat "$R" 2>/dev/null)'"; draw; is "$M high $dot 400k/800k 50%"
-  begin "past 100% with the record equal: the mark; not a coordinator: none, with a differing record too"; printf '{"autoCompactWindow":300000}' > "$WIN"; hk startup t1; draw; is "restart $dot $M high $dot 400k/300k 133%"; fx "#11 worker: x" "$M" high $W400; draw; is "$M high $dot 400k/300k 133%"; printf 1 > "$R"; draw; is "$M high $dot 400k/300k 133%"
+  begin "past 100% with the record equal: the mark; not a coordinator: none, with a differing record too"; printf '{"autoCompactWindow":300000}' > "$WIN"; hk startup t1; fx "$C" "$M" high 400000 1000000 133; draw; is "restart $dot $M high $dot 400k/300k 133%"; fx "#11 worker: x" "$M" high 400000 1000000 133; draw; is "$M high $dot 400k/300k 133%"; printf 1 > "$R"; draw; is "$M high $dot 400k/300k 133%"
   begin "the hook's root: CLAUDE_PROJECT_DIR over a cwd in a subfolder; a session id that is no plain name writes nothing"; printf '{"autoCompactWindow":700000}' > "$WIN"; mkdir -p "$root/sub"; printf '{"session_id":"t3","cwd":"%s","source":"startup"}\n' "$(jp "$root/sub")" > "$tmp/hook.json"; CLAUDE_PROJECT_DIR="$(nat "$root")" hkrun; [ "$(tr -d '\r\n' < "$cfg/coordinator/windows/t3" 2>/dev/null)" = 700000 ] || no "wants 700000 recorded from the project's settings, got '$(cat "$cfg/coordinator/windows/t3" 2>/dev/null)'"; hk startup '../../evil'; [ ! -e "$cfg/evil" ] && [ ! -e "$cfg/coordinator/evil" ] || no "wants nothing written outside the folder"
   begin "the hook removes a record older than 30 days, keeps a newer one"; printf x > "$cfg/coordinator/windows/old"; touch -t "$(stamp 2678400)" "$cfg/coordinator/windows/old"; hk startup t1; [ ! -e "$cfg/coordinator/windows/old" ] || no "wants the old record gone"; [ -e "$cfg/coordinator/windows/t3" ] || no "wants a newer record kept"
   rm -f "$root/.claude/settings.json" "$WIN"
