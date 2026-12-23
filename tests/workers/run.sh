@@ -1245,8 +1245,9 @@ expect_in "round gate: no contract, no gate"; rgone "gate, no contract: a lead's
 check 0 "gate, no contract: another role, as before" -- start --name "#502 verifier: G" "${NC[@]}" --branch 502-g
 expect_in "round gate: a verifier, no gate"; rgone "gate, no contract: another role"
 # a task in parts (#793, CORE §4 step 5): a part's own id `<n>-<part>` is counted on its own rows; a refusal of an id with no part points at the rule
-rgx() {   # rgx <what> <line>: one output line is exactly <line>
-  printf '%s\n' "$LAST" | tr -d '\r' | grep -Fxq -- "$2" || { echo "FAIL ($1): no line is exactly: $2"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }; }
+rgx() {   # rgx <what> <line>: one output line is exactly <line>; a refusal (`refused: ...`): exactly <line>, then the role tail (#882, decision (2)) - every refusal here is of a session named `worker`
+  local w="$2"; case "$w" in "refused: "*) w="$w - role worker read from the name (a role is written \`<role>:\` or \`<role> r<n>:\`, after an optional \`#<id> \`)" ;; esac
+  printf '%s\n' "$LAST" | tr -d '\r' | grep -Fxq -- "$w" || { echo "FAIL ($1): no line is exactly: $w"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }; }
 rgc 613 14 > "$tmp/rg613.md"; rgc 613-C 14 > "$tmp/rg613c.md"; rgc 501-B 14 > "$tmp/rg501b.md"
 RGP="API list price - a third round or twice the estimate needs the owner's word: --owner-ok <the owner's words> (CORE §6)"
 check 0 "parts: 613-C beside nine rounds of 613 is its round 1" -- start --name "#613-C worker: G" "${RG[@]}" --branch 613-C-g --brief-file "$tmp/brief.md" --contract "$tmp/rg613c.md" --dry-run
