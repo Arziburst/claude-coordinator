@@ -579,6 +579,7 @@ case "$t" in *'rework <n>'*failed*ready*|*'rework <n>'*ready*failed*|*failed*'re
 
 # #883: check --self also names that session's subagents with no row. Fixture agents of two sessions, each in a project folder of another name; no real transcript or text
 SX=1a2b3c4d-0000-4000-8000-000000000883 SY=2b3c4d5e-0000-4000-8000-000000000883; SD="$CLAUDE_CONFIG_DIR/projects"; mkdir -p "$SD/-any-883/$SX/subagents" "$SD/-else-883/$SY/subagents"
+n=883   # fresh's counter began again at 1 above (a `read -r n` of the #490 case): these logs get numbers no earlier case used, never a directory left in a log's place
 # sub <folder>/<session> <agent id> <the first record's timestamp|""> <agentType|- for no meta> [<isBuiltIn>]: the transcript's first record, the prompt in it, and its meta (one line, no line end)
 sub() { local f="$SD/$1/subagents/agent-$2"
   printf '{"parentUuid":null,"isSidechain":true,"agentId":"%s","type":"user","message":{"role":"user","content":"SECRET883 prompt"},"uuid":"u1"%s,"cwd":"/x"}\n' "$2" "${3:+,\"timestamp\":\"$3\"}" > "$f.jsonl"
