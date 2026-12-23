@@ -32,6 +32,12 @@
 # A failed read of the checks (#846): `gh pr checks` giving no row with a non-zero exit, its output not `no checks reported on the '<branch>' branch` (a head with no check: NO CHECKS after 5 empty polls),
 # is read again with `gh pr view <pr> --json statusCheckRollup`, mapped to the same buckets (T_ROLL, A_ROLL below; no row: an empty poll). That failing too, 5 polls in a row (a read between them starts the count again;
 # --dry-run: the first): `FAILED #<pr>: gh could not read its checks (<gh's first line>) - read them, never merge over it`. After the merge, a failed `gh pr list --base <branch>`: the branch is kept, the line naming gh's first line.
+# gh refused by its API limit (#860): `gh pr merge` or `gh pr update-branch` failing with a `rate limit` message (any case) goes on over REST; any other failure of theirs: as before, no REST call. The merge: the PR is read first
+# (`gh api repos/{owner}/{repo}/pulls/<n>`): merged at this head: the MERGED path; open at the proved head, its mergeable_state clean, unstable or has_hooks (unknown or empty: read again, 3 reads --poll apart at most): `gh api -X PUT .../pulls/<n>/merge
+# -f merge_method=<method> -f sha=<head>`, then `MERGED #<pr>: <sha7> (over REST: gh's API limit)`; any other state (a protection gh would have refused is never passed, an admin's token too), a failed read or a refused PUT: MERGE FAILED with both messages.
+# The update: `gh api -X PUT .../pulls/<n>/update-branch -f expected_head_sha=<head>`, then the wait as before; refused with a `conflict` message (any case): CONFLICT; refused otherwise: `UPDATE FAILED #<pr>: <both messages> - queue it again`, never CONFLICT.
+# A queued rerun (#860): a failed check ends the PR (`no run of it can be re-run`, `its checks failed twice`) only when a run on the head finished failed or none is unfinished; else it is pending, polled under --timeout (the no-runner wait and cap first).
+# After a merge, the open PRs unread: `AFFECTED #<pr>: not read (<gh's first line>) - read the open PRs that touch its files`, the AFTER MERGE lines printed, the queue goes on.
 # The queue never resolves a conflict and never merges a commit it was not given or did
 # not make itself. --shared: a file the project lets every task append to or regenerate (PROJECT.md
 # *Shared files*); a glob, `*` crosses folders, `**/` zero or more (#529). status: each open PR's merge state, the CONFLICTING ones
@@ -39,7 +45,7 @@
 # --touches (a task's `touches`: a file, a folder or a glob), the open PRs changing anything under them,
 # as TOUCHES - the conflict foresight before a task (CORE §4a; start-worker runs it).
 # Lines (wrappers read them), each `<TAG> #<pr>: ...`: MERGED, AFFECTED, AFTER MERGE, SKIP, NOT APPROVED,
-# CONFLICT, REVIEW, HEAD MOVED, FAILED, NO CHECKS, TIMEOUT, MERGE FAILED, MAIN; status: CONFLICTING, OVERLAP,
+# CONFLICT, UPDATE FAILED, REVIEW, HEAD MOVED, FAILED, NO CHECKS, TIMEOUT, MERGE FAILED, MAIN; status: CONFLICTING, OVERLAP,
 # TOUCHES.
 # The bounds (#381, #387), land: the contract at <state>/briefs/<head branch, / as ->-contract.md (start-worker saves it there), else by the id its branch starts with (<state>/briefs/<id>-contract.md, the exact name; the id: a prefixed one, `gps-7` of `gps-7-x`, #633; a numeric one the longest first, `426-1` of `426-1-x`, then `426`, #645; the AFTER MERGE lines name it, `gps-7` or the number, else `<n>`),
 # scripts/check-bounds on origin/<base>...<head>. OVER on a bound whose glob matches or holds an important glob (#419; check-contract's list, its --important): `OVER BOUNDS <pr> <glob> <added>/<max>`, left; any other OVER: `bounds over, not important: <pr> <glob> <added>/<max>`, it goes on. Its exit 2: `BOUNDS #<pr>: check-bounds ...`, left,
@@ -92,6 +98,7 @@ NL='
 # gh's --template prints plain lines (no JSON to read); a literal newline or tab, never a quoted "\n", so
 # Windows PowerShell 5.1 hands gh the same template
 T_PR="{{.state}} {{.isDraft}} {{.headRefOid}} {{.headRefName}} {{.baseRefName}} {{.isCrossRepository}}$NL"
+T_REST="{{.state}} {{.merged}} {{.head.sha}} {{.mergeable_state}}"   # the REST read of a PR (#860): mergeable_state last, it can be empty
 T_FILES="{{range .files}}{{.path}}$NL{{end}}"
 T_CMPFILES="{{range .files}}{{.filename}}$NL{{end}}"
 # a check name can run more than once on one head (a pull_request run and a later workflow_dispatch run):
@@ -248,7 +255,12 @@ for item in "${prs[@]}"; do
   k="$(behind "$base" "$head")" || exit 1
   if [ "${k:-0}" != 0 ]; then
     [ "$dry" = 1 ] && { echo "[dry-run] gh pr update-branch $pr"; leave "$pr" SKIP "dry run - $k behind $base, would update its branch and wait for its checks"; continue; }
-    out="$(gh pr update-branch "$pr" 2>&1)" ||
+    out="$(gh pr update-branch "$pr" 2>&1)"; urc=$?
+    if [ $urc != 0 ] && printf '%s' "$out" | grep -qi 'rate limit'; then   # gh refused by its API limit (#860, the header): over REST; gh's body is on stdout, its message on stderr
+      x="$(gh api -X PUT "repos/{owner}/{repo}/pulls/$pr/update-branch" -f "expected_head_sha=$head" 2>&1 >/dev/null)" && urc=0 || { printf '%s' "$x" | grep -qi conflict && out="$(l1 "$x")" ||
+        { leave "$pr" "UPDATE FAILED" "$(l1 "$out"); over REST: $(l1 "$x") - queue it again"; continue; }; }
+    fi
+    [ $urc = 0 ] ||
       { leave "$pr" CONFLICT "$branch - $base did not merge in ($(printf '%s' "$out" | tr '\n' ' ')); its worker merges $base by hand, runs its checks and pushes, then queue it again"; continue; }
     # GitHub answers before the PR shows its new head: read it again until it moves (about 90 s)
     new="$head" n=0
@@ -288,17 +300,19 @@ for item in "${prs[@]}"; do
         x="$(gh run list --commit "$head" --limit 50 --json "$J_RUNS" --template "$T_RUNS" 2>/dev/null)" && nrjudge "$(printf '%s\n' "$x" | tr -d '\r')" "$pr"; fi
       if [ "$nr" = wait ]; then :
       elif [ "$nr" = cap ]; then result="FAILED|run $nrids: no runner at attempt $nra, past the automatic rerun's cap - a rerun is a human's choice; classify it from its log (CORE §4 step 4), never merge over it"; break
-      elif [ $retried = 0 ]; then
-        r="$(q run list --commit "$head" --limit 50 --json "$J_RUNS" --template "$T_RUNS")" || exit 1
+      elif [ $retried = 1 ] && [ $seen = 0 ] && [ $rpoll -lt 3 ]; then rpoll=$((rpoll + 1))
+      elif r="$(q run list --commit "$head" --limit 50 --json "$J_RUNS" --template "$T_RUNS")" || exit 1
         ids="$(printf '%s\n' "$r" | awk '$4 ~ /^(failure|cancelled|timed_out|startup_failure)$/ { n = split($1, p, "/"); print p[n] }')"
+        # a queued rerun (#860, the header): no run on the head finished failed and one is not over yet -> pending, neither exit below counts
+        [ -z "$ids" ] && printf '%s\n' "$r" | awk 'NF >= 3 && $3 != "completed" { f = 1 } END { exit !f }'; then :
+      elif [ $retried = 0 ]; then
         [ -n "$ids" ] || { result="FAILED|a check failed on ${head:0:7} and no run of it can be re-run - classify it from its log (CORE §4 step 4), never merge over it"; break; }
         if [ "$dry" = 1 ]; then for id in $ids; do echo "[dry-run] gh run rerun $id --failed"; done
           result="SKIP|dry run - a check failed, would re-run it once"; break; fi
         for id in $ids; do gh run rerun "$id" --failed >/dev/null 2>&1; done
         echo "re-ran #$pr's failed runs once:" $ids; retried=1 seen=0 rpoll=0
-      elif [ $seen = 1 ] || [ $rpoll -ge 3 ]; then
-        result="FAILED|its checks failed twice on ${head:0:7} - read the log before anything else: the queue re-ran them once, so a flake is a flake bug; classify it (CORE §4 step 4), never merge over it"; break
-      else rpoll=$((rpoll + 1)); fi
+      else
+        result="FAILED|its checks failed twice on ${head:0:7} - read the log before anything else: the queue re-ran them once, so a flake is a flake bug; classify it (CORE §4 step 4), never merge over it"; break; fi
     else result=green; break; fi
     [ "$dry" = 1 ] && { result="SKIP|dry run - its checks are pending"; break; }
     [ $(( $(date +%s) - start )) -ge $((timeout * 60)) ] && { result="TIMEOUT|its checks still pending after $timeout min"; break; }
@@ -309,9 +323,19 @@ for item in "${prs[@]}"; do
     leave "$pr" SKIP "dry run - green, would merge"; continue; fi
   # no --delete-branch: gh would also delete the local branch and with it the worker's worktree, past
   # cleanup-worker's checks (CORE §8); only the remote branch goes, cleanup-worker removes the rest
-  out="$(gh pr merge "$pr" "--$method" --match-head-commit "$head" 2>&1)" ||
-    { leave "$pr" "MERGE FAILED" "$(printf '%s' "$out" | tr '\n' ' ')"; continue; }
-  merged=$((merged + 1)); echo "MERGED #$pr: ${head:0:7}"
+  out="$(gh pr merge "$pr" "--$method" --match-head-commit "$head" 2>&1)"; mrg=$? via="" rn=0
+  # gh refused by its API limit (#860, the header): the PR read over REST, merged there only when open at the proved head and clean, unstable or has_hooks
+  while [ $mrg != 0 ] && printf '%s' "$out" | grep -qi 'rate limit'; do rn=$((rn + 1)); o="$(l1 "$out")"
+    x="$(gh api "repos/{owner}/{repo}/pulls/$pr" --template "$T_REST" 2>&1)" || { out="$o; the REST read of it failed: $(l1 "$x")"; break; }
+    read -r rs rmg rh rg <<< "$(printf '%s' "$x" | tr -d '\r')"
+    if [ "$rmg" = true ] && [ "$rh" = "$head" ]; then mrg=0 via=" (already merged, read over REST: gh's API limit)"; break; fi
+    ro=0; [ "$rs" != open ] || [ "$rh" != "$head" ] || ro=1
+    case "$ro$rg" in 1|1unknown) [ $rn -ge 3 ] || { sleep "$poll"; continue; } ;;
+      1clean|1unstable|1has_hooks) x="$(gh api -X PUT "repos/{owner}/{repo}/pulls/$pr/merge" -f "merge_method=$method" -f "sha=$head" 2>&1 >/dev/null)" && mrg=0 via=" (over REST: gh's API limit)" || out="$o; over REST: $(l1 "$x")"; break ;; esac
+    out="$o; over REST it is $rs, merged $rmg, at ${rh:0:7}, mergeable_state ${rg:-unknown} - not merged: it lands only open at the proved ${head:0:7} and clean, unstable or has_hooks"; break
+  done
+  [ $mrg = 0 ] || { leave "$pr" "MERGE FAILED" "$(printf '%s' "$out" | tr '\n' ' ')"; continue; }
+  merged=$((merged + 1)); echo "MERGED #$pr: ${head:0:7}$via"
   # a branch other open PRs are based on stays: GitHub closes a PR whose base is deleted (#229)
   deps="$(gh pr list --state open --base "$branch" --json number --template "{{range .}}#{{.number}} {{end}}" 2>&1)"; drc=$?
   # a fork's PR: its branch is not on origin, and that name there may be someone else's branch (#392)
@@ -320,14 +344,14 @@ for item in "${prs[@]}"; do
   elif [ -n "$deps" ]; then echo "kept the remote branch $branch: ${deps% } use it as their base"
   else gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/$branch" >/dev/null 2>&1 && echo "deleted the remote branch $branch"; fi
   # the open PRs that change a file this one changed (shared ones too): their workers merge main now
-  list="$(open_prs)" || exit 1
+  list="$(open_prs 2>&1)" || { echo "AFFECTED #$pr: not read ($(l1 "${list#gh pr list failed: }")) - read the open PRs that touch its files"; list=""; }   # the merge is done: the queue goes on (#860)
   while IFS= read -r l; do [ -n "$l" ] || continue
     num="${l%%"$TAB"*}"; [ "$num" = "$pr" ] && continue
     both="$(meet "$(pr_files "$l")" "$files" all)"
     [ -n "$both" ] && echo "AFFECTED #$num: $(printf '%s\n' "$l" | cut -f4) - merge $base now: $both"
   done <<< "$list"
   # the merge row of CORE §4's event table, one thing a line, filled in; printed only, nothing here runs a duty (#242, #466)
-  n="$tid"
+  n="$tid" cw=" --task $rt --runs $rlog"; [ "$rt" != '<n>' ] || cw=""   # one cleanup-worker call writes the task row before the worktree goes (#879); no task id: the line as before
   # the task's finished sessions of this project (#493, #521): listed with their launch folder only (measured), so the brief kept by the sessionId
   # names the task's worktree (any id) or a sub-task's `<n>.<k>-...` (n: the contract's id or the branch's, #629), else (no brief kept) the name `#<n> ` or `#<n>.`; with a run row (runs check) removed, the rest named with
   # their rm; a failing listing or none found: no line
@@ -346,7 +370,7 @@ for item in "${prs[@]}"; do
       for (i in rt) if (rt[i] != "" && (cw == c(rt[i]) || index(cw, c(rt[i]) "/") == 1)) ok = 1
       if (ok && $1 != "" && (st == "done" || st == "stopped" || st == "failed") && $3 == "") print $1 "\t" $2 "\t" nm }')"
   while IFS= read -r l; do [ -z "$l" ] || echo "AFTER MERGE #$pr: $l"; done <<EOF
-cleanup-worker --worktree .claude/worktrees/$branch (CORE §8)
+cleanup-worker --worktree .claude/worktrees/$branch$cw (CORE §8)
 the run rows of task $rt (branch $branch), then runs check, and the journal line (CORE §7)
 ${rmd:+removed the finished sessions of this task whose run rows are written: $rmd}
 ${fin:+other finished sessions of task $n are still listed; claude rm only after the run rows above: $fin}
