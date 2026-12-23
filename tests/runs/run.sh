@@ -507,5 +507,42 @@ printf '\xEF\xBB\xBF%s\r\n2026-10-30\t80\tworker\tordinary\topus\thigh\t3\t1000\
 run add --log "$L" "${LA[@]}" --result done --later-round; code 0; lrrow "4000 3.2500 2026-10-11T10:00:00Z 7 6"
 [ "$(grep -c $'\xEF\xBB\xBF' "$L")" = 1 ] && [ "$(tail -c 2 "$L" | od -An -c | tr -d ' ')" = '\r\n' ] && [ "$(tr -cd '\n' < "$L" | wc -c | tr -d ' ')" = "$(crs "$L")" ] && ok || bad "the BOM or a CRLF was lost"
 
+# #863: a subagent resumed for another round appends to its own agent-<id>.jsonl. A later `add --in --agent` row holds the
+# transcript's tokens, own cost and active less the earlier rows of its start whose cost is `in ...`; the start and the wall
+# stay the transcript's; nothing new since those rows: refused, exit 2, a `runs:` line naming their start, the file unchanged
+AG3=abc863; AGF="$CLAUDE_CONFIG_DIR/projects/p490/parent490/subagents/agent-$AG3.jsonl"; S3=2026-10-13T10:00:00Z
+# around <HH:MM>...: the agent's transcript gets one message of 1000 tokens (0.1000 at the prices below) at each 2026-10-13T<HH:MM>
+around() { local m; for m in "$@"; do printf '{"type":"assistant","message":{"id":"msg_r%s","model":"claude-opus-5-5","usage":{"input_tokens":1000,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}},"timestamp":"2026-10-13T%s:00.000Z"}\n' "$m" "$m" >> "$AGF"; done; }
+# agrow <file> <want "tokens cost start wall active own_cost">: the file's last row
+agrow() { local g; g="$(lastline "$1" | awk -F'\t' '{ print $8, $9, $11, $12, $13, $16 }')"; [ "$g" = "$2" ] && ok || bad "the row: '$g', want '$2'"; }
+fresh "add --in --agent, an agent resumed for rounds 2 and 3: each row the new records' tokens, own cost and active; the start and the wall the transcript's (#863)"
+printf '%s\n' "$H" > "$L"; printf 'claude-opus-5-5 100 0 0 0\n' > "$tmp/prices.txt"; RA=(--in coordinator --tokens 1 --agent $AG3 "${V[@]}")
+around 10:00 10:02; run add --log "$L" "${RA[@]}"; code 0; agrow "$L" "2000 in coordinator $S3 2 2 0.2000"
+around 10:30 10:31; run add --log "$L" "${RA[@]}"; code 0; agrow "$L" "2000 in coordinator $S3 31 1 0.2000"
+printf '%s\n' "$out" | grep -qxF -- "$(lastline "$L")" && ok || bad "the written row is not printed"
+around 11:00; run add --log "$L" "${RA[@]}"; code 0; agrow "$L" "1000 in coordinator $S3 60 0 0.1000"
+name="add --in --agent: the three rows together are one row over the whole transcript (tokens, active, own cost)"
+printf '%s\n' "$H" > "$L.one"; run add --log "$L.one" "${RA[@]}"; code 0; agrow "$L.one" "5000 in coordinator $S3 60 3 0.5000"
+g="$(tr -d '\r' < "$L" | awk -F'\t' 'NR > 1 { k += $8; a += $13; o += $16 } END { printf "%d %d %d %.4f", NR - 1, k, a, o }')"
+[ "$g" = "3 5000 3 0.5000" ] && ok || bad "the rows' count and sums: '$g', want '3 5000 3 0.5000'"
+name="add --in --agent, no record since its rows: refused, exit 2, a line naming their start, the file unchanged"
+cp "$L" "$L.before"; run add --log "$L" "${RA[@]}"; code 2; has "^runs: .*$S3"; same "$L" "$L.before"
+# round 2 of #863: the earlier rows are the agent's own only when their task and role are the new row's too. Two agents of one
+# parent whose first records share a second (parallel critics and verifiers) are not each other's earlier rounds.
+# agadd <agentId> <task> <role>: its `add --in coordinator --agent` row
+agadd() { run add --log "$L" --in coordinator --tokens 1 --agent "$1" --task "$2" --role "$3" --kind "$3" --model opus --effort low --estimate - --estimate-time - --result pass --date 2026-10-31; }
+# twins <id1> <task1> <role1> <id2> <task2> <role2>: agent 1 of two records, agent 2 of three, both from 10:00:00; then agent 1 resumed
+twins() { printf '%s\n' "$H" > "$L"; AGF="${AGF%/*}/agent-$1.jsonl"; around 10:00 10:02; AGF="${AGF%/*}/agent-$4.jsonl"; around 10:00 10:01 10:02
+  agadd "$1" "$2" "$3"; code 0; agrow "$L" "2000 in coordinator $S3 2 2 0.2000"
+  agadd "$4" "$5" "$6"; code 0; agrow "$L" "3000 in coordinator $S3 2 2 0.3000"
+  AGF="${AGF%/*}/agent-$1.jsonl"; around 10:30; agadd "$1" "$2" "$3"; code 0; agrow "$L" "1000 in coordinator $S3 30 0 0.1000"; [ "$(rows "$L")" = 3 ] && ok || bad "rows: $(rows "$L"), want 3"; }
+fresh "add --in --agent, two agents of one task started in the same second, roles critic and verifier: each first row its whole transcript; the critic's round 2 less its own row only"
+twins c863a 49 critic v863a 49 verifier
+fresh "add --in --agent, two verifiers of tasks 49 and 50 started in the same second: each first row its whole transcript; round 2 of the first less its own row only"
+twins v863b 49 verifier v863c 50 verifier
+fresh "add --in --agent: the rows of its start are another task's and another role's, each more than its transcript - not refused, its whole transcript"
+printf '%s\n' "$H" > "$L"; for x in "50 verifier" "49 critic"; do printf '2026-10-30\t%s\tverifier\topus\tlow\t-\t99999\tin coordinator\tpass\t%s\t60\t99\t\t-\t9\twindows\n' "${x% *}	${x#* }" "$S3" >> "$L"; done
+agadd $AG3 49 verifier; code 0; agrow "$L" "5000 in coordinator $S3 60 3 0.5000"; rm -f "$tmp/prices.txt"
+
 echo "runs ($kind${1:+ $1}): $pass passed, $fail failed"
 [ "$fail" = 0 ]
