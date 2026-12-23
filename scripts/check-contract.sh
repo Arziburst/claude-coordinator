@@ -2,7 +2,7 @@
 # Check a contract against CONTRACT.md before it is delegated (the implementation on every OS, no dependencies;
 # check-contract.ps1 is a thin shim over it).
 #   scripts/check-contract.sh <contract.md|contract.yaml> ...
-# The contract is the YAML header between `---` lines, or a top-level `contract:` block.
+# The contract is the YAML header between `---` lines, or a top-level `contract:` block, read only through `check-bounds.sh --parse` beside this script (#849; its header: the block, a fence line, the bounds).
 # ERROR (exit 1) — the contract must not go out:
 #   - id, title, intent, acceptance, non_goals or do_not_decide missing; id, title or intent empty;
 #   - an acceptance item not led by `criterion:`; a criterion without `check`, with a check other than
@@ -62,6 +62,7 @@
 # `--field budget.cost`: budget's cost as written, for start-worker's gate.
 # A bound on tests (#390): `tests_first: yes` with no well-formed line under `bounds:` is an ERROR naming `tests_first`, in
 # every mode. An important-file contract keeps its own ERROR: a malformed line there is that ERROR alone.
+# A malformed bound (#849, as check-bounds reads it; one quoted whole, `- "*.lua 1400"`, with its right form) is always an ERROR naming the line, one for the field: the important ERROR holding it, else its own; never the #390 ERROR beside it.
 # `--important`, alone (#419): read-only, the list above (the defaults and the project's row), one glob a line, exit 0; merge-queue asks it.
 # High-risk areas (#713): every backtick item of the row *High-risk areas* (*Risk tiers*, the same PROJECT.md) is a
 # glob, matched as the important ones, one ending in `/` read as `<glob>*`; free words and `<fill>` add nothing. A
@@ -69,7 +70,7 @@
 # in a high-risk area (<glob>, PROJECT.md Risk tiers): extra rules there: <the row *Extra rules there*>; budget model
 # <m>, effort <e or none>` (`none written`: that row missing, empty, `<fill>` or `—`). Counted with the warnings,
 # never an ERROR, the exit unchanged; not with --field or --important.
-usage() { sed -n '2,71s/^# \{0,1\}//p' "$0"; exit 2; }
+usage() { sed -n '2,72s/^# \{0,1\}//p' "$0"; exit 2; }
 guard_words='payment|price|billing|invoice|refund|money|role|permission|auth|access|customer|personal data|pii|gdpr'
 important='scripts/hooks/* .github/workflows/* tests/*/run.*'
 [ $# -gt 0 ] || usage
@@ -159,7 +160,7 @@ forecast() {   # <kind> <budget.model> <budget.cost> <budget.time>
         print "W\tbudget.time " t " is outside run-stats " p ": median " $8 ", range " $9 "-" $10 ", " $7 " tasks" }'
 }
 prog='
-    BEGIN { F = ENVIRON["F"]; K = ENVIRON["K"]; B = ENVIRON["B"]; CR = tolower(ENVIRON["CR"]); q = sprintf("%c", 39) }
+    BEGIN { F = ENVIRON["F"]; K = ENVIRON["K"]; CR = tolower(ENVIRON["CR"]); q = sprintf("%c", 39) }
     # touches without the core own role files (#362): each item on its own line, a core role file left out
     function nocoreroles(t,   n, it, i, s, o) {
       n = split(t, it, /[,\n]/); o = ""
@@ -197,21 +198,11 @@ prog='
     function bval(t, k,   v) { if (!match(t, "\n[ \t]+" k ":[ \t]*[^ \t\n#]+")) return ""
                               v = substr(t, RSTART, RLENGTH); sub(/^[^:]*:[ \t]*/, "", v); return v }
     function brank(m) { m = tolower(m); return m ~ /fable/ ? 4 : m ~ /opus/ ? 3 : m ~ /sonnet/ ? 2 : m ~ /haiku/ ? 1 : 0 }
-    # CRLF files read like LF ones, and a UTF-8 BOM is dropped (as in check-contract.ps1)
-    { sub(/\r$/, ""); if (NR == 1 && index($0, B) == 1) $0 = substr($0, length(B) + 1); L[++n] = $0 }
+    # the input is check-bounds --parse (#849): the block lines (`//l `), a well-formed bound counted, the malformed ones kept in ml
+    { if (index($0, "//l ") == 1) L[++n] = substr($0, 5); else if ($0 ~ /^ /) { sub(/^[ \t]+/, ""); ml = ml (ml == "" ? "" : "; ") $0 }
+      else if ($0 != "" && index($0, "//") != 1) nb++ }
     END {
-      # the contract block: front matter, or the body of a top-level "contract:", else the whole file
       s = 1; e = n
-      if (L[1] ~ /^---[ \t]*$/) { s = 2; for (i = 2; i <= n; i++) if (L[i] ~ /^---[ \t]*$/) { e = i - 1; break } }
-      else for (i = 1; i <= n; i++) if (L[i] ~ /^contract:[ \t]*$/) {
-        s = i + 1; e = n; ind = 1000
-        for (j = s; j <= n; j++) {
-          if (L[j] ~ /^[^ \t]/) { e = j - 1; break }
-          if (L[j] ~ /[^ \t]/) { match(L[j], /^[ \t]*/); if (RLENGTH < ind) ind = RLENGTH }
-        }
-        for (j = s; j <= e; j++) L[j] = substr(L[j], ind + 1)
-        break
-      }
       # top-level keys and the text of each
       for (i = s; i <= e; i++) {
         if (match(L[i], /^[a-z_]+:/)) { key = substr(L[i], 1, RLENGTH - 1); has[key] = 1; txt[key] = substr(L[i], RLENGTH + 1); first[key] = i }
@@ -297,13 +288,13 @@ prog='
       tc = txt["touches"]; gsub(/#[^\n]*/, "", tc); gsub(/[ \t\n-]/, "", tc); gsub(/\[|\]/, "", tc)
       if (tc == "") warn("touches missing or empty (no conflict foresight, CORE §4a)")
       # important components (#381, the header): bounds and wall
-      ig = imp(txt["touches"], ENVIRON["IMP"], " ", 0); nb = 0; bad = !("bounds" in has); m = split(txt["bounds"], BL, "\n"); if (BL[1] !~ /^[ \t]*(#.*)?$/) bad = 1
-      for (i = 2; i <= m; i++) { if (BL[i] ~ /^[ \t]*-[ \t]+[^ \t]+[ \t]+[0-9]+([ \t]+#.*)?[ \t]*$/) nb++; else if (BL[i] !~ /^[ \t]*(#.*)?$/) bad = 1 }
+      ig = imp(txt["touches"], ENVIRON["IMP"], " ", 0)
       if (ig != "") {
-        if (bad || !nb) err("`bounds` missing or malformed (lines `- <glob> <max added lines>`): touches holds the important " ig " (CONTRACT.md)")
+        if (!nb || ml != "") err("`bounds` missing or malformed (lines `- <glob> <max added lines>`): touches holds the important " ig " (CONTRACT.md)" (ml == "" ? "" : ": " ml))
         if (!("wall" in has) || blank("wall")) err("`wall` missing or empty (what really protects it, one line): touches holds the important " ig " (CONTRACT.md)") }
+      else if (ml != "") err("`bounds` holds a malformed line (lines `- <glob> <max added lines>`, CONTRACT.md): " ml)
       # a bound on tests (#390, the header)
-      if (("tests_first" in has) && tf ~ /^yes([ \t,:;(]|$)/ && !nb && (ig == "" || !bad || !("bounds" in has)))
+      if (("tests_first" in has) && tf ~ /^yes([ \t,:;(]|$)/ && !nb && ml == "")
         err("`tests_first` is yes but `bounds` has no line (`- <glob> <max added lines>`): name the size of the tests this task adds (CONTRACT.md)")
       # the guard on tests_first: no (#334, the header): the first field, then the first word of the list in it
       if (("tests_first" in has) && tf ~ /^no([^a-z0-9]|$)/) {
@@ -329,18 +320,18 @@ prog='
       exit (ne ? 1 : 0)
     }'
 failed=0
-B="$(printf '\357\273\277')"
 for f in "${files[@]}"; do
   { [ -f "$f" ] && [ -r "$f" ]; } || { echo "$f: cannot read"; failed=1; continue; }
+  P="$(bash "$here/check-bounds.sh" --parse "$f")" || { echo "$f: cannot read through $here/check-bounds.sh --parse"; failed=1; continue; }
   R=""
   if [ -n "$hasruns" ]; then
     # the contract's kind, budget.model, budget.cost and budget.time, as the checks read them; a `kind:` field wins
     IFS=$'\037' read -r ck cm cc ct <<EOF
-$(F="$f" X=1 B="$B" awk "$prog" "$f")
+$(printf '%s\n' "$P" | F="$f" X=1 awk "$prog")
 EOF
     R="$(forecast "${ck:-$rkind}" "$cm" "$cc" "$ct")"
   fi
   # the name via the environment: awk -v would read C:\Users as escapes (Git Bash)
-  F="$f" K="$field" R="$R" B="$B" GW="$guard_words" CR="$core_roles" IMP="$important" RISK="$risk" EXTRA="$extra" awk "$prog" "$f" || failed=1
+  F="$f" K="$field" R="$R" GW="$guard_words" CR="$core_roles" IMP="$important" RISK="$risk" EXTRA="$extra" awk "$prog" <<<"$P" || failed=1
 done
 exit $failed

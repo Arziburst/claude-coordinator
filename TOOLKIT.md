@@ -1006,7 +1006,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   <added>/<max>`; exit 0 / 1, usage 2; a binary file counts as 0 and is named; no `bounds:` is `check-bounds: no
   bounds`, exit 0. Run by the worker, the tester, the verifier and `merge-queue land` (CONTRACT.md). A folder that is
   not the contract's repository is refused, exit 2 and why, never OK (#615): none of its `touches` among the folder's
-  tracked files or the range's (a bound over is still reported there, `OVER`, exit 1), or an origin that is not its `repository: <owner>/<name>`. A glob's one pair of surrounding quotes is dropped, and a glob matching no file of the diff or the head is named, `check-bounds: WARN <glob> matches no file`, a warning only (#586). Run it from the project's root or the worktree, in the same command, never from `coordinator/` (the state repository: exit 2), where a subagent verifier's cwd can reset (#617).
+  tracked files or the range's (a bound over is still reported there, `OVER`, exit 1), or an origin that is not its `repository: <owner>/<name>`. A glob's one pair of surrounding quotes is dropped, and a glob matching no file of the diff or the head is named, `check-bounds: WARN <glob> matches no file`, a warning only (#586). Run it from the project's root or the worktree, in the same command, never from `coordinator/` (the state repository: exit 2), where a subagent verifier's cwd can reset (#617). `--parse <contract>` (#849; no range, no git) prints the contract as it is read (the block's lines, the touches, each bound, a malformed one marked), and check-contract reads every contract through it, so the two cannot disagree: a fence line around the front matter (at line 1 only) is not part of it, and no last key holds the closing `---`.
 - `scripts/ci-times.sh|.ps1 [--baseline <file>] [--jobs <regex>] <run id | file>` (#373) — the seconds of a check-core run from
   `gh run view <id> --json jobs` (or that JSON in a file): `wall <s>`, `total <os> <s>`, `shard <name> <s>` (a shard job's end - its start), `step <os> <s> <name>` (a
   step completed and not skipped, the shards of an OS summed), with `--baseline` one `over <os> <s> <limit> <name>`
@@ -1017,7 +1017,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
 - `scripts/check-contract.sh|.ps1 <contract>` — a contract against CONTRACT.md (CORE §4): ERROR blocks
   delegation, WARN goes into the brief. A contract whose `touches` holds an important component (the default list
   and `PROJECT.md` *Important components*) without `bounds:` and `wall:` is an ERROR naming the glob (#381);
-  `tests_first: yes` with no well-formed `bounds:` line is an ERROR naming `tests_first` (#390);
+  `tests_first: yes` with no well-formed `bounds:` line is an ERROR naming `tests_first` (#390); a malformed bound line is an ERROR naming the line in every contract, one quoted whole (`- "*.lua 1400"`) with its right form (#849);
   `--important` / `-Important` (read-only, #419) prints that list, one glob a line, for merge-queue;
   `--field budget.cost` gives budget's cost as written. `--field <key>` / `-Field <key>` (read-only): when the contract
   passes, only that key's value as the checks read it, on one line, exit 0; else the usual ERROR lines

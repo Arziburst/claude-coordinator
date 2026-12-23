@@ -249,7 +249,7 @@ gname="roles/ alone"; gwarn g-roles-dir.md touches role
 gname="a core role file in touches, role in the title"; gwarn g-core-title.md title role
 # the core is the one check-contract runs from (its ../roles/), not the working directory: copies of the scripts
 for d in nocore onlyworker; do
-  mkdir -p "$d/scripts"; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" "$d/scripts/"
+  mkdir -p "$d/scripts"; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" "$core/scripts/check-bounds.sh" "$d/scripts/"
 done
 mkdir onlyworker/roles; cp "$core/roles/worker.md" onlyworker/roles/
 ccore="$(pwd)/nocore"; [ -n "$win" ] && ccore="$(cygpath -m "$ccore")"
@@ -312,7 +312,7 @@ imk i-none1.md 'sort.sh, src/x.sh' ''; iname="no important file"; inone i-none1.
 imk i-none2.md 'scripts/hooks.sh, scripts/hooksy/x.sh, tests/run.sh, docs/tests/a/run.sh, tests/a/runner.sh, .github/workflows.yml' ''; iname="near misses"; inone i-none2.md
 # the project's row: PROJECT.md two folders above the script's own (the header), from copies of the scripts
 for d in proj fillp wordp nonep; do
-  mkdir -p "$d/coordinator/core/scripts"; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" "$d/coordinator/core/scripts/"
+  mkdir -p "$d/coordinator/core/scripts"; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" "$core/scripts/check-bounds.sh" "$d/coordinator/core/scripts/"
 done
 printf '| Setting | Value | Source | Since | Options |\n|---|---|---|---|---|\n| Work mode | by task | owner | 2026-11-02 | - |\n| **Important components** (CONTRACT.md) | `src/pay/* lib/core/* src/i18n/**/*.test.*` | owner | 2026-11-02 | added to the default list |\n' > proj/coordinator/PROJECT.md
 printf '| Setting | Value | Source | Since | Options |\n|---|---|---|---|---|\n| **Important components** (CONTRACT.md) | `<fill>` | `<fill>` | `<date>` | added to the default list |\n' > fillp/coordinator/PROJECT.md
@@ -367,7 +367,7 @@ rname="tests_first: yes and no bound, --runs"; crun i-tf1.md --runs runs.tsv; re
 cfield i-tf1.md; [ "$FRC" = 1 ] && case "$FO" in *"i-tf1.md: ERROR $tfm"*) true ;; *) false ;; esac ||
   { echo "FAIL: $fopt tests_first i-tf1.md: expected exit 1 and the ERROR, got exit $FRC:"; printf '%s\n' "$FO" | sed 's/^/    /'; fail=1; }
 # high-risk areas (#713): the backtick globs of the *Risk tiers* row *High-risk areas*, one WARN with *Extra rules there*
-mkdir -p risk/coordinator/core/scripts; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" risk/coordinator/core/scripts/
+mkdir -p risk/coordinator/core/scripts; cp "$core/scripts/check-contract.sh" "$core/scripts/check-contract.ps1" "$core/scripts/check-bounds.sh" risk/coordinator/core/scripts/
 hrow='money `src/pay/*.sql`, the guard `scripts/hooks/`, `lib/**/login.*`'; hex='Opus at `high` effort, negative tests'
 hproj() { { printf '## Risk tiers\n| Question | This project | Default to offer |\n|---|---|---|\n| High-risk areas | %s | `docs/` |\n' "$1"; [ $# -lt 2 ] || printf '| Extra rules there |%s| owner told |\n' "$2"; } > risk/coordinator/PROJECT.md; }
 hfail() { echo "FAIL: high-risk $hname: $1 (exit $CRC):"; printf '%s\n' "$CO" | sed 's/^/    /'; fail=1; }
@@ -399,5 +399,20 @@ hproj "$hrow"; hname="no Extra rules row"; hwarn h-dir.md scripts/hooks/x.sh scr
 for v in '  ' ' `<fill>` ' ' — '; do hproj "$hrow" "$v"; hname="Extra rules '$v'"; hwarn h-dir.md scripts/hooks/x.sh scripts/hooks/ 'none written'; done
 for v in 'money, roles, scripts/hooks/ (CORE §1)' '`<fill>`'; do hproj "$v" "$hex"; hname="a row without backtick globs: $v"; hnone h-dir.md; done
 ccore=""
+# #849: a front matter fenced at line 1 ("```yaml", `---` ... `---`, "```", the body below) reads as the same contract unfenced:
+# the last key (touches here) holds neither the closing `---`, the fence nor the body - the plain check and --field
+{ printf '```yaml\n'; cat runs-lf.md; printf '```\n\nThe body.\n'; } > f-fen.md; iname="a fenced contract, touches last: the plain check"; inone f-fen.md
+for k in touches tests_first; do iname="a fenced contract, touches last: --$fopt $k as unfenced"; crun "--$fopt" "$k" runs-lf.md; w="$CO"; crun "--$fopt" "$k" f-fen.md
+  [ "$CRC" = 0 ] && [ -n "$w" ] && [ "$CO" = "$w" ] || ifail "want exit 0 and the unfenced contract's value: $w"; done
+# #849 (#845): a bound quoted whole is one ERROR holding the line as written and its right form, whatever touches holds;
+# on an important file it stays one ERROR (the important one or this one), not two
+QB='bounds:\n  - sort.sh 10\n  - "*.lua 1400"\n'; imk q-plain.md sort.sh "$QB"; imk q-imp.md scripts/hooks/x.sh "$QB$W1"
+iname="a bound quoted whole"; crun q-plain.md; e="$(printf '%s\n' "$CO" | grep -F -- 'q-plain.md: ERROR ')"
+[ "$CRC" = 1 ] && [ "$(printf '%s\n' "$e" | grep -c .)" = 1 ] && printf '%s\n' "$e" | grep -F -- '- "*.lua 1400"' | grep -qF -- '- "*.lua" 1400' && printf '%s\n' "$CO" | grep -qxF -- 'q-plain.md: FAIL (1 errors, 0 warnings)' ||
+  ifail 'want exit 1 and one ERROR line holding `- "*.lua 1400"` and `- "*.lua" 1400`, 1 error counted'
+iname="a bound quoted whole, an important file"; crun q-imp.md
+[ "$CRC" = 1 ] && [ "$(printf '%s\n' "$CO" | grep -c -- ': ERROR ')" = 1 ] && printf '%s\n' "$CO" | grep -qxF -- 'q-imp.md: FAIL (1 errors, 0 warnings)' || ifail "want exit 1 and exactly one ERROR"
+# #849 round 2: `bounds: []`, an empty inline list, is no bound and no malformed line - today's output; on an important file the important ERROR
+imk q-emp.md sort.sh 'bounds: []\n'; iname="bounds: [] is no bound"; inone q-emp.md; imk q-empi.md scripts/hooks/x.sh "bounds: []\n$W1"; iname="bounds: [], an important file"; ierr q-empi.md bounds 'scripts/hooks/*'
 echo "check-contract ($kind): $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail
