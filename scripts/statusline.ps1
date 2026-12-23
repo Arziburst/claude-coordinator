@@ -1,11 +1,11 @@
 # Status line for coordinator machines (Windows; macOS / Linux: statusline.sh). Prints bars with their text inside
 #   Opus 5.5 high . 837k/1M 83% . 5h limit 14% . week 92% . reset 50% . #449 W 7/12$   (the separator is U+00B7, a middle dot)
-# - model effort, context used against the threshold set | 5-hour and weekly limits (claude.ai Pro / Max only); in a
+# - model effort, context used over the window in force | 5-hour and weekly limits (claude.ai Pro / Max only); in a
 # coordinator's session also a newer core and the tasks at work - and saves Claude Code's status JSON to
 # ~/.claude/coordinator/statusline.json for the coordinator.
 #   statusline.ps1 -Install    copies this script to <config>/coordinator/statusline/, unless the same or a newer version is there
 #   statusline.ps1 -SessionStart    a coordinator's SessionStart hook: records the window this session starts with (TOOLKIT *Usage*)
-# statusline-version: 7
+# statusline-version: 8
 param([switch]$Install, [switch]$SessionStart)
 $ErrorActionPreference = 'SilentlyContinue'
 function Get-ScriptVersion([string]$f) {
@@ -99,9 +99,10 @@ if ($SessionStart) {
 }
 # Does this session need a restart for the window? The record differs from the file; or none is there and the project has
 # the hook: the session started before it. No hook in the project: an older core, a restart would change nothing.
+$rec = if ($sid -cmatch '^[0-9a-zA-Z-]+$') { Join-Path $windows $sid } else { '' }
+$record = if ($rec -and (Test-Path -LiteralPath $rec)) { "$(Get-Content -LiteralPath $rec -Raw)".Trim() } else { $null }
 function Test-WindowStale {
-	$rec = if ($sid -cmatch '^[0-9a-zA-Z-]+$') { Join-Path $windows $sid } else { '' }
-	if ($rec -and (Test-Path -LiteralPath $rec)) { return "$(Get-Content -LiteralPath $rec -Raw)".Trim() -cne $windowText }
+	if ($null -ne $record) { return $record -cne $windowText }
 	foreach ($f in '.claude/settings.local.json', '.claude/settings.json') {
 		$p = Join-Path $root $f
 		if ((Test-Path -LiteralPath $p) -and (Select-String -LiteralPath $p -CaseSensitive -Quiet -Pattern 'statusline\.(sh|ps1).*(--session-start|-SessionStart)')) { return $true }
@@ -185,9 +186,10 @@ if ($isCoordinator -and $root) { try { if (Test-CoreBehind) { $parts += Format-G
 $model = if ($j.model.display_name) { "$($j.model.display_name)" } else { 'Claude' }
 if ($j.effort.level) { $model += " $($j.effort.level)" }
 
-# Beside the number: the window in force is not the one shown. Past 100% is itself a sign: a compaction comes before it, or one large turn after.
-$restart = $false
-if ($isCoordinator -and $root) { try { $restart = Test-WindowStale } catch { } }
+# Beside the bar: the window in force is not the file's. Past 100% is itself a sign: a compaction comes before it, or one large turn after.
+# Where the file holds a number and the record differs or the percent contradicts it, the mark names it (#906).
+$restart = $false; $named = $false
+if ($isCoordinator -and $root) { try { $restart = Test-WindowStale; $named = $restart -and $set -gt 0 -and $null -ne $record } catch { } }
 $cw = $j.context_window
 if ($cw -and $null -ne $cw.used_percentage) {
 	$u = $cw.current_usage
@@ -195,9 +197,19 @@ if ($cw -and $null -ne $cw.used_percentage) {
 	$limit = if ($set -gt 0) { $set } else { [double]$cw.context_window_size }
 	$pct = if ($limit -gt 0) { $used * 100 / $limit } else { 0 }
 	if ($isCoordinator -and $root -and $set -gt 0 -and $used -gt $limit) { $restart = $true }
-	if ($restart) { $parts += Format-Gradient 'restart' }
-	$parts += Format-Bar ('{0} {1} {2}/{3} {4}%' -f $model, [char]0x00B7, (Format-Tokens $used), (Format-Tokens $limit), [math]::Floor($pct)) $pct 34 (Get-LevelColour $pct)   # 34 holds the longest: Sonnet 5.5 medium, three-digit tokens, three-digit percent
-} else { if ($restart) { $parts += Format-Gradient 'restart' }; $parts += $model }
+	# The bar (#906): used_percentage counts over the window in force. More than 2 points off the tokens over the file's number (else the model's
+	# size), it is the percent shown, over the first size it agrees with: this session's record, the model's size; else its own, tokens * 100 / it.
+	$q = [double]$cw.used_percentage
+	if ($used -gt 0 -and $q -gt 0 -and $q -lt 100 -and [math]::Abs($pct - $q) -gt 2) {
+		if ($isCoordinator -and $root -and $set -gt 0) { $restart = $named = $true }
+		$limit = $used * 100 / $q; $limit = if ($limit -ge 150000) { (Get-Nearest ($limit / 1e5)) * 1e5 } else { (Get-Nearest ($limit / 1e4)) * 1e4 }
+		foreach ($s in [double]$cw.context_window_size, ($record -as [double])) { if ($s -gt 0 -and [math]::Abs($used * 100 / $s - $q) -le 2) { $limit = $s } }
+		$pct = $q
+	}
+	$bar = Format-Bar ('{0} {1} {2}/{3} {4}%' -f $model, [char]0x00B7, (Format-Tokens $used), (Format-Tokens $limit), [math]::Floor($pct)) $pct 34 (Get-LevelColour $pct)   # 34 holds the longest: Sonnet 5.5 medium, three-digit tokens, three-digit percent
+} else { $bar = $model }
+if ($restart) { $parts += Format-Gradient ('restart' + $(if ($named) { " $([char]0x2192) $(Format-Tokens $set)" })) }
+$parts += $bar
 
 $rl = $j.rate_limits
 # The 5-hour limit only where Claude Code passes it (a plan with one): by its level.
