@@ -2214,5 +2214,71 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
   LC_ALL=C grep -q "$(printf '\357\273\277')" "$STUB_LOG.arg" && { echo "FAIL: the brief's BOM is in the launch text"; fail=1; }
   git -C "$tmp/repo" worktree remove "$tmp/rel/wtrel$$/770-rel" && rmdir "$tmp/rel/wtrel$$" ;;
 esac
+# --- #882, #884, #866: the role from a name with a round number, each role refusal's last part, --base origin/<branch>, the critic WARN, the --state line, runs task's sum in the gate line - dry runs, nothing made ---
+# Access points (the contract fixes the rest): a role refusal goes on, in its own line, after today's text, with `role <role>` (the role read) or `no role` and `worker` (none read),
+# and the two forms `<role>:` and `<role> r<n>:`; the critic WARN's line holds the contract's id as a word; the --state line's folder is `cd <the folder of --runs> && pwd -P`, through `cygpath -m` where there is one.
+x="$tmp/x882"; git init -q -b main "$x"; g -C "$x" commit -q --allow-empty -m init; mkdir -p "$x/coordinator" "$tmp/o882"; xs="$(git -C "$x" rev-parse HEAD)"
+{ printf 'date\trole\ttask\tcost\tkind\tmodel\tresult\tstart\town_cost\n'   # 7: two worker rounds; 9: one, and a critic's own cost; a critic of 613 and of gps
+  while read -r a b c d e; do printf '2026-12-01\t%s\t%s\t%s\tordinary\topus\tdone\t%s\t%s\n' "$a" "$b" "$(printf '%s' "$c" | tr _ ' ')" "$d" "$e"; done <<'EOF'
+worker 7 1.00 s1
+worker 7 1.00 s2
+worker 9 2.00 s3
+critic 9 in_coordinator s4 1.50
+critic 613 in_coordinator s5
+critic gps in_coordinator s6
+EOF
+} > "$x/coordinator/RUNS.tsv"; sed -n 1p "$x/coordinator/RUNS.tsv" > "$tmp/o882/RUNS.tsv"
+od="$(cd "$tmp/o882" && pwd -P)"; od="$(cygpath -m "$od" 2>/dev/null || printf '%s' "$od")"
+c882() { rgc "$1" 14 | awk -v y="${2:-no}" -v k="${3:-ordinary}" '/^tests_first:/ && y == "yes" { $0 = "tests_first: yes" } { print } /^title:/ { print "kind: " k }'; }   # c882 <id> [yes|no [<kind>]]
+c882 7 > "$tmp/c7.md"; c882 7 yes > "$tmp/c7y.md"; c882 9 > "$tmp/c9.md"; c882 9 yes > "$tmp/c9y.md"; c882 8 yes > "$tmp/c8y.md"; c882 8.1 > "$tmp/c81.md"; c882 613-C > "$tmp/c613c.md"
+c882 gps-7 > "$tmp/cg.md"; c882 gps-7 no trivial > "$tmp/cgt.md"; sed '/^bounds:/,/^  - /d' "$tmp/cg.md" > "$tmp/cgn.md"; { printf 'Fix it.\n\n'; cat "$tmp/cg.md"; } > "$tmp/b882.md"
+X=(--repo "$x" --model opus --safety "$tmp/safety.json" --report-to x --brief-file "$tmp/brief.md" --dry-run)
+ran() { [ "$LRC" = 0 ]; }   # the lines of a start that went on are read only when it did
+crit() {   # crit <what> <0|1> [<id>]: that many lines `WARN ... unless PROJECT.md Settings, Critic, is off`; the one names the id and CORE §4 step 2
+  local l; l="$(printf '%s\n' "$LAST" | tr -d '\r' | grep '^WARN.*unless PROJECT\.md Settings, Critic, is off$')"
+  [ "$(printf '%s' "$l" | grep -c .)" = "$2" ] && { [ "$2" = 0 ] || printf '%s\n' "$l" | grep -F 'CORE §4 step 2' | grep -Eq "(^|[^A-Za-z0-9_.-])$3([^A-Za-z0-9_.-]|\$)"; } ||
+    { echo "FAIL (critic, $1): want $2 line 'WARN ... ${3:+$3 ... }CORE §4 step 2 ... unless PROJECT.md Settings, Critic, is off'"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }; }
+stl() {   # stl <what> <0|1>: no `another repository of one project:` line, or the one, whole, with the real folder of --runs
+  local w=""; [ "$2" = 0 ] || w="another repository of one project: add --state $od, and use it in merge-queue and cleanup-worker too (TOOLKIT, several repositories)"
+  [ "$(printf '%s\n' "$LAST" | tr -d '\r' | grep '^another repository of one project: ')" = "$w" ] || { echo "FAIL (--state line, $1): want ${w:-none}"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }; }
+rtail() {   # rtail <what> <today's refusal, whole> <role | ->: a line starts with it, word for word (a pin), and goes on with the role read (-: none, taken for a worker) and the name's two forms
+  local t s m=""; t="$(printf '%s\n' "$LAST" | tr -d '\r' | P="$2" awk 'index($0, ENVIRON["P"]) == 1 { print "=" substr($0, length(ENVIRON["P"]) + 1); exit }')"
+  [ -n "$t" ] || { echo "FAIL ($1): no line starts with today's refusal: $2"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; return; }
+  for s in "$([ "$3" = - ] && echo "no role" || echo "role $3")" "$([ "$3" = - ] && echo worker || echo "$3")" "<role>:" "<role> r<n>:"; do
+    case "$t" in *"$s"*) ;; *) m="$m '$s'" ;; esac; done; [ -z "$m" ] || { echo "FAIL ($1): after today's refusal, no$m: ${t#=}"; fail=1; }; }
+# (1) the three roles written with a round, in every reader: the contract and tests_first, the round gate, the role file, the foresight, the board and watch lines
+check 0 "name: '#7 tester r2: x' is a tester" -- start "${X[@]}" --name "#7 tester r2: x" --branch 7-t --contract "$tmp/c7y.md"
+ran && { expect_in "round gate: a tester, no gate"; expect_in "role tester: roles/tester.md heads the brief"; expect_in "board: move issue #7 "; expect_no_line "foresight:"; says "a tester's watch limit" "watch: " '#7 tester r2: x $3.5'; crit "a tester" 1 7; stl "no --runs" 0; }
+check 0 "name: '#7 verifier 3: x' is a verifier" -- start "${X[@]}" --name "#7 verifier 3: x" --branch 7-v --contract "$tmp/c7y.md"
+ran && { expect_in "round gate: a verifier, no gate"; expect_in "role verifier: roles/verifier.md heads the brief"; expect_no_line "foresight:"; expect_no_line "board:"; crit "a verifier" 0; }
+check 0 "name: 'worker r2: x' is a worker; the contract in the brief" -- start "${X[@]}" --name "worker r2: x" --branch w-r2 --brief-file "$tmp/b882.md"
+expect_in "role worker: roles/worker.md heads the brief"; expect_in "board: move issue "; expect_in "foresight: "; crit "a worker written with a round, the contract in the brief, gps-7 no part of gps" 1 gps-7
+# (1) pins, green before the change: a name with no role, a number or a round in it, is gated as a worker - by tests_first (#8: no rows) and by the round gate (#7: two rounds); (2) each refusal's last part
+check 1 "name: '#8 part 2: x' has no role, tests_first gates it as a worker" -- start "${X[@]}" --name "#8 part 2: x" --branch 8-p --contract "$tmp/c8y.md"
+rtail "tests_first, no role" "refused: $tmp/c8y.md has tests_first: yes - start the worker with the tester's tests: --tester-commit <sha> or --tester-tests <path> (CORE §4 step 3)" -
+check 1 "name: '#7 fix r2: x' has no role, the round gate gates it as a worker" -- start "${X[@]}" --name "#7 fix r2: x" --branch 7-f --contract "$tmp/c7.md"
+rtail "the round gate, no role" "refused: round 3, task 7, spent 2.00 against estimate 14, API list price - a third round or twice the estimate needs the owner's word: --owner-ok <the owner's words> (CORE §6) (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)" -
+check 1 "name: '#9 lead r2: x' is a lead: no task-level tester" -- start "${X[@]}" --name "#9 lead r2: x" --branch 9-l --contract "$tmp/c9.md" --tester-tests "$tmp/brief.md"
+rtail "a lead with the tester's tests" 'refused: a lead'"'"'s task gets no task-level tester - start the lead without --tester-commit / --tester-tests; its contract has `tests_first: no - the lead runs the tester per sub-contract` (roles/lead.md step 3)' lead
+check 1 "name: '#9 lead 2: x' is a lead: tests_first yes" -- start "${X[@]}" --name "#9 lead 2: x" --branch 9-l --contract "$tmp/c9y.md"
+rtail "a lead, tests_first yes" "refused: $tmp/c9y.md has tests_first: yes, but a lead's task gets no task-level tester - a lead's contract has "'`tests_first: no - the lead runs the tester per sub-contract`, yes belongs only in its sub-contracts (roles/lead.md step 3)' lead
+for v in "lead r2" "lead 2"; do check 1 "go: a sub-task reporting to '#8 $v: x', no go" -- start "${X[@]}" --name "#8 worker: G" --branch 8-g --report-to "#8 $v: x"; says "go: reporting to a $v" "refused: " "send the plan, wait for go"; done
+# (8) the gate line shows runs task's sum, a critic's own_cost in it; (4) and (5), each condition and each exclusion
+check 0 "gate: spent holds a subagent's own_cost (#866); a critic row, --runs inside --repo" -- start "${X[@]}" --name "#9 worker: G" --branch 9-g --contract "$tmp/c9.md" --runs "$x/coordinator/RUNS.tsv"
+expect_in "round gate: round 2, task 9, spent 3.50 against estimate 14, API list price"; crit "a critic row of the id" 0; stl "--runs inside --repo" 0
+check 0 "critic: a name with no role, as a worker" -- start "${X[@]}" --name "#gps-7 part 2: x" --branch gps-7-p --contract "$tmp/cg.md"; crit "no role" 1 gps-7
+so882() { start "$@" 2>/dev/null; }   # stdout alone
+check 0 "critic: a lead; --runs outside --repo, no --state: the line, on stdout" -- so882 "${X[@]}" --name "#gps-7 lead: G" --branch gps-7-l --contract "$tmp/cg.md" --runs "$tmp/o882/RUNS.tsv"; crit "a lead" 1 gps-7; stl "--runs outside --repo" 1
+check 0 "critic: kind trivial; --state beside --runs; no origin, a sha as --base" -- start "${X[@]}" --name "#gps-7 worker: G" --branch gps-7-t --contract "$tmp/cgt.md" --state "$tmp/o882" --runs "$tmp/o882/RUNS.tsv" --base "$xs"
+crit "kind trivial" 0; stl "--state given" 0; expect_in " $xs"; case "$LAST" in *"never a commit"*) echo "FAIL (no origin): a sha as --base got the clause"; fail=1 ;; esac
+check 0 "critic: a sub-contract" -- start "${X[@]}" --name "#8.1 worker: G" --branch 8-1-g --contract "$tmp/c81.md" --go go; crit "a sub-contract" 0
+check 0 "critic: no contract" -- start "${X[@]}" --name "#8 worker: G" --branch 8-g; crit "no contract" 0
+check 0 "critic: a part whose task has a critic row" -- start "${X[@]}" --name "#613-C worker: G" --branch 613-C-x --contract "$tmp/c613c.md"; crit "613-C, a critic row of 613" 0
+# (3) --base origin/main is --base main; a sha where origin is: today's line and the clause; no run log: no critic WARN
+B=("${F[@]}" --name "#gps-7 worker: G" --branch gps-7-b --brief-file "$tmp/brief.md" --contract "$tmp/cgn.md" --dry-run); bs="$(git -C "$tmp/repo" rev-parse main)"
+check 0 "base: --base main" -- start "${B[@]}" --base main; bm="$LAST"; crit "no run log" 0; expect_in " origin/main"
+check 0 "base: --base origin/main, the output of --base main" -- start "${B[@]}" --base origin/main
+[ "$LAST" = "$bm" ] || { echo "FAIL (base: origin/main): not the output of --base main"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }
+check 1 "base: a sha where origin is" -- start "${B[@]}" --base "$bs"; says "base: a sha" "base $bs: not on origin and no local branch" '--base takes a branch name (`main` or `origin/main`), never a commit'
 echo "worker scripts ($kind${WK_PART:+ part $pk/$pn}): $n checks ($nr agreement-guard starts kept from earlier cases), $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
 exit $fail
