@@ -99,14 +99,14 @@ Free text: context, known traps, parallel work nearby, launch and test limits, t
   an oracle, and `scripts/merge-queue land` on the contract it finds at `coordinator/briefs/<head branch>-contract.md`
   (a branch's `/` as `-`), then by the id the PR's branch starts with, `coordinator/briefs/<id>-contract.md`.
   Bounds are measured over the whole PR, `origin/<base>...<head>` (`<base>`: main, or a stacked PR's parent branch; a lead's sub-task: the integration branch): a later round's own contract on the same branch states
-  the whole PR's bounds, earlier rounds' lines included, since start-worker writes it over the queue's copy and the land checks that copy on the PR's range (#840).
+  the whole PR's bounds, earlier rounds' lines included, since start-worker writes it over the queue's copy and the land checks that copy on the PR's range (#840); a contract lacking a bound glob of that copy (a merge round's own bounds) is never written over it: start-worker keeps the copy and names the globs (#864).
   Run in a folder that is not the contract's repository it refuses (exit 2), never OK (#615): none of `touches` is among the folder's
-  files or the range's (a bound over is still reported there, `OVER`, exit 1), or the folder's origin is not `repository:`.
+  files or the range's (a bound over is still reported there, `OVER`, exit 1), or the folder's origin is not `repository:`. Inside a git nested in another repository (the state repository, `coordinator/`) such a refusal, or a range it cannot read, is tried once in the enclosing repository; a relative contract path is read from the caller's folder (#857).
   At the queue (#419) an OVER stops the PR only when its glob matches or holds an important glob (the list above);
   any other OVER prints one line (`bounds over, not important: <pr> <glob> <added>/<max>`) and the PR goes on. The worker
   still stops and asks past any bound, and the verifier still reads it.
   `scripts/start-worker` saves that copy when a worker or a lead starts, in a repository with `coordinator/briefs/`,
-  over an older copy and never committed (#387), for the queue; the session gets the contract in its brief, or in its launch text when its brief holds none (#504); a contract of a task with no `bounds:` needs no copy. Without `coordinator/briefs/` the copy goes to `<config>/coordinator/briefs/`; the launch text names the copy as the file to run check-bounds on (#745). A contract written before this change is not rejected at a merge:
+  over an older copy (one holding a bound glob the new contract lacks is kept instead, one line naming the globs, #864) and never committed (#387), for the queue; the session gets the contract in its brief, or in its launch text when its brief holds none (#504); a contract of a task with no `bounds:` needs no copy. Without `coordinator/briefs/` the copy goes to `<config>/coordinator/briefs/`; the launch text names the copy as the file to run check-bounds on (#745). A contract written before this change is not rejected at a merge:
   no `bounds:` is `check-bounds: no bounds`, exit 0. **What it does not stop:** a wrong bound, or a component
   left off the list, slips through; a glob that only overlaps an important one (`*.sh` over `scripts/hooks/x.sh`) stays
   ordinary at the queue; `--over-bounds-ok` for two PRs goes in two runs (`.ps1 -File` does not

@@ -2,6 +2,8 @@
 # A contract's bounds against the real diff (#381; the implementation on every OS; check-bounds.ps1 is a thin shim over it - the same lines and codes).
 #   scripts/check-bounds.sh <contract> <base>...<head>|<merge>^!      run from inside the repository
 #   scripts/check-bounds.sh --parse <contract>      the one reader of a contract (#849): no range, no git; check-contract reads through it
+# The repository is the caller's folder's, a relative contract path is read from that folder. Inside a git nested in another repository (the state repository,
+# <project>/coordinator) a refusal for the folder (#615, or a range it cannot read) is tried once more in the repository enclosing its top level (#857).
 # `<merge>^!` (#738, a merge commit): per file only the lines the merge itself added, in neither parent (all `+` columns of
 # the combined patch). In touches and a bound's glob `[` `]` are literal (#747): an inline list drops only its outer pair
 # and splits on `,`; a block item is one item. A touches item found nowhere: `check-bounds: WARN touches <item> ...`.
@@ -64,7 +66,12 @@ tch="$(printf '%s\n' "$b" | sed -n 's#^//t ##p')"; repo="$(printf '%s\n' "$b" | 
 bad="$(printf '%s\n' "$b" | sed -n 's/^ //p' | head -n 1)"
 [ -z "$bad" ] || { echo "check-bounds: a malformed bound (- <glob> <max added lines>): $bad"; exit 2; }
 [ -n "$b" ] || { echo "check-bounds: no bounds"; exit 0; }
-noread() { echo "check-bounds: cannot read $range in the repository $(git rev-parse --show-toplevel 2>/dev/null || echo '(none)'): $(printf '%s' "$1" | head -n 1); run it from the project's root"; exit 2; }
+# #857: up, before a refusal for the folder: once, the same check in the repository enclosing this one's top level, the contract's path made absolute first;
+# only for a nested git that is another repository: a worktree of the enclosing one (the same git folder) keeps its own refusal
+up() { local t e; [ -z "${CHECK_BOUNDS_UP:-}" ] && t="$(git rev-parse --show-toplevel 2>/dev/null)" && e="$(git -C "$t/.." rev-parse --show-toplevel 2>/dev/null)" && [ -n "$e" ] &&
+    [ "$(cd "$t" && cd "$(git rev-parse --git-common-dir)" && pwd -P)" != "$(cd "$e" && cd "$(git rev-parse --git-common-dir)" && pwd -P)" ] || return 0
+  case "$c" in /*|[A-Za-z]:[\\/]*) ;; *) c="$PWD/$c" ;; esac; t="$(cd "$(dirname "$0")" && pwd)/${0##*/}"; cd "$e" && CHECK_BOUNDS_UP=1 exec bash "$t" "$c" "$range"; }
+noread() { up; echo "check-bounds: cannot read $range in the repository $(git rev-parse --show-toplevel 2>/dev/null || echo '(none)'): $(printf '%s' "$1" | head -n 1); run it from the project's root"; exit 2; }
 if [ -z "$m" ]; then dr="$range"; nums="$(git -c core.quotePath=false diff --numstat --no-renames "$range" 2>&1)" || noread "$nums"
 else
   pl="$(git rev-list --parents -n 1 "$m" -- 2>&1)" || noread "$pl"
@@ -82,7 +89,7 @@ fi
 # #615: a folder that is not the contract's repository counts 0 for every bound: its OK is refused (an OVER is still said)
 top="$(git rev-parse --show-toplevel 2>/dev/null)"; lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }; wrong=""
 if [ -n "$repo" ]; then o="$(git remote get-url origin 2>/dev/null)"; u="${o%/}"
-  case "$(lc "/${u%.git}")" in *[/:]"$(lc "${repo%.git}")") ;; *) echo "check-bounds: the origin of the repository $top (${o:-none}) is not the contract's repository $repo: run it inside that repository"; exit 2 ;; esac; fi
+  case "$(lc "/${u%.git}")" in *[/:]"$(lc "${repo%.git}")") ;; *) up; echo "check-bounds: the origin of the repository $top (${o:-none}) is not the contract's repository $repo: run it inside that repository"; exit 2 ;; esac; fi
 warn="" any=0 nl=$'\n'
 if [ -n "$tch" ]; then while IFS= read -r x; do
     P=("$x"); case "$x" in *'**/'*) P+=("${x//\*\*\//}") ;; esac
@@ -92,7 +99,7 @@ if [ -n "$tch" ]; then while IFS= read -r x; do
   done <<IN
 $tch
 IN
-  [ $any = 1 ] || { warn=""; wrong="check-bounds: none of the contract's touches ($(printf '%s' "$tch" | tr '\n' ' ' | sed 's/ $//')) is in the repository $top or in $range: run it inside the contract's repository"; }
+  [ $any = 1 ] || { up; warn=""; wrong="check-bounds: none of the contract's touches ($(printf '%s' "$tch" | tr '\n' ' ' | sed 's/ $//')) is in the repository $top or in $range: run it inside the contract's repository"; }
 fi
 over="" outl="" hd="${m:-${range#*...}}" trk="" tl=0
 while read -r g m; do

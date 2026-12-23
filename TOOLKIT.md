@@ -141,7 +141,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   worked on both versions; a `--worktree-root` outside the root and macOS are not measured), and the brief's first line enters the worktree
   with the `EnterWorktree` tool (`path` of a worktree of that repository — no prompt; a worktree of
   another repository asks for permission and the session waits). Trusting a folder is the **owner's**
-  step — never written into config by the coordinator.
+  step — never written into config by the coordinator; when claude refuses the launch as not trusted, start-worker adds one line after `launch failed` naming it: the owner opens `claude` in that folder once and accepts the trust prompt (#864).
 - **Headless alternative:** `claude -p "<prompt>" --output-format stream-json --max-turns N` for short,
   non-interactive jobs (no idle notices, no messages).
 - **Subagents vs sessions:** subagents (the Agent tool) for short focused jobs — research, review, a
@@ -921,7 +921,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   journaled by the coordinator; two PRs go in two runs (`.ps1 -File` does not repeat a parameter); blank words are no words, a usage error.
   `scripts/start-worker` saves the copy (#387): a worker or a lead whose contract has `bounds:`, in a repository with
   `coordinator/briefs/`, copies it to `coordinator/briefs/<branch>-contract.md` (a branch's `/` as `-`) just before the launch, over
-  an older copy, one line naming it, never committed; a contract of a task with no `bounds:` needs no copy.
+  an older copy, one line naming it, never committed; a contract of a task with no `bounds:` needs no copy. An existing copy holding a bound glob the new contract lacks (a merge round's own bounds) is kept, nothing written: one line names the copy, the missing globs and CONTRACT.md's whole-PR rule, and the start goes on (#864).
   **The copy goes stale (#394):** a restart whose contract has no `bounds:` keeps the old copy, and the queue reads it (a false, loud stop);
   a contract tightened needs a restart, else the queue checks the older copy;
   a bound raised on a running task: edit the saved copy too, or the queue stops falsely (a fresh start-worker round recopies; `--over-bounds-ok` exists);
@@ -1006,7 +1006,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   <added>/<max>`; exit 0 / 1, usage 2; a binary file counts as 0 and is named; no `bounds:` is `check-bounds: no
   bounds`, exit 0. Run by the worker, the tester, the verifier and `merge-queue land` (CONTRACT.md). A folder that is
   not the contract's repository is refused, exit 2 and why, never OK (#615): none of its `touches` among the folder's
-  tracked files or the range's (a bound over is still reported there, `OVER`, exit 1), or an origin that is not its `repository: <owner>/<name>`. A glob's one pair of surrounding quotes is dropped, and a glob matching no file of the diff or the head is named, `check-bounds: WARN <glob> matches no file`, a warning only (#586). Run it from the project's root or the worktree, in the same command, never from `coordinator/` (the state repository: exit 2), where a subagent verifier's cwd can reset (#617). `--parse <contract>` (#849; no range, no git) prints the contract as it is read (the block's lines, the touches, each bound, a malformed one marked), and check-contract reads every contract through it, so the two cannot disagree: a fence line around the front matter (at line 1 only) is not part of it, and no last key holds the closing `---`.
+  tracked files or the range's (a bound over is still reported there, `OVER`, exit 1), or an origin that is not its `repository: <owner>/<name>`. A glob's one pair of surrounding quotes is dropped, and a glob matching no file of the diff or the head is named, `check-bounds: WARN <glob> matches no file`, a warning only (#586). Run it from the project's root or the worktree, in the same command (a subagent verifier's cwd can reset, #617); a relative contract path is read from the caller's folder, and from `coordinator/` (the state repository, a git nested in the project) the refusal is tried once in the enclosing repository (#857); a folder that is really not the contract's repository is still refused. `--parse <contract>` (#849; no range, no git) prints the contract as it is read (the block's lines, the touches, each bound, a malformed one marked), and check-contract reads every contract through it, so the two cannot disagree: a fence line around the front matter (at line 1 only) is not part of it, and no last key holds the closing `---`.
 - `scripts/ci-times.sh|.ps1 [--baseline <file>] [--jobs <regex>] <run id | file>` (#373) — the seconds of a check-core run from
   `gh run view <id> --json jobs` (or that JSON in a file): `wall <s>`, `total <os> <s>`, `shard <name> <s>` (a shard job's end - its start), `step <os> <s> <name>` (a
   step completed and not skipped, the shards of an OS summed), with `--baseline` one `over <os> <s> <limit> <name>`
