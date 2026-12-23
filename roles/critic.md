@@ -32,7 +32,7 @@ you work by this role file and your brief (#148).
 Rules for this review:
 - Read only the contract, the task text and the code at the base commit.
 - Do not run `gh`, `git fetch` or anything that reaches the network. Use no web tools. Do not read any other folder.
-- Change nothing. You are read-only.
+- Change nothing.
 - At the end, list every file you read.
 
 Look for these defects, and only report the ones real use would meet:

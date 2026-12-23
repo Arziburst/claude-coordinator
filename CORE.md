@@ -328,8 +328,7 @@ The continuous work:
    the lead runs the tester for each sub-contract whose `tests_first` is `yes` (roles/lead.md step 3).
    start-worker refuses a worker whose contract has `tests_first: yes` unless it names the tester's
    tests: `--tester-commit <sha>` (on the worker's start point) or, a lead's case, `--tester-tests <path>` (#276).
-   A task given to a lead gets no task-level tester: its parent contract says `tests_first: no - the
-   lead runs the tester per sub-contract`, `yes` belongs only in its sub-contracts, and start-worker
+   A task given to a lead gets no task-level tester (its contract's `tests_first`: the event table, *A task starts*); start-worker
    refuses a lead whose contract has `tests_first: yes` or that is given `--tester-commit` /
    `--tester-tests` (#289).
 4. **Control:** every session started, by any script, has a brief that names the coordinator's
@@ -400,7 +399,7 @@ The continuous work:
    sends the worker back names the tester's new commit (#276). A small later round on a lead's PR
    goes to a fresh worker (step 2). A fix round may also go to a fresh worker on the pushed branch
    with a short note instead of the same session when that session's context has grown long — each
-   turn re-reads it (a lead's small rounds cost $10–24 each against a $4–6 worker change, #292;
+   turn re-reads it (#292;
    TOOLKIT *Pause and resume*). Each round's start removes the task's earlier finished sessions whose run rows are written (§8, #521). **The finding split (#381):** §6, *Fix now or a new issue*. **Round 3 is always a fresh worker on the pushed branch:** a message to a live session passes no
    gate. Under three times `budget.cost` the coordinator itself passes round 3 or twice the estimate, journaling
    whether every member a finding listed is closed (§6, #822). At three times, or round 3 with no estimate, start-worker refuses
@@ -586,8 +585,8 @@ never assumed (below).
   never proof). *Answers:* a probe cannot tell an included model from a paid one (below), so the owner is
   asked at init and on a plan change (a new `subscriptionType`, or the owner says so): "does `/usage` show
   a *Current week (Fable)* row? are usage credits on?" (one-time step `fable-on-plan`; kept in BINDINGS
-  *Models*). *Available:* one probe per model in the cheap form (TOOLKIT *Usage*; Haiku ≈ $0.0005–0.0012,
-  Fable ≈ $0.016–0.12, set mostly by the prompt cache); a non-zero exit or `"is_error": true`
+  *Models*). *Available:* one probe per model in the cheap form (TOOLKIT *Usage*, its cost too);
+  a non-zero exit or `"is_error": true`
   means not available (never `subtype`: it can say `success` on an error) — at init, when the hint changes,
   once a week, and after any run that fails with "model not available" or a model's limit. In `-p` mode
   Claude Code bills a Fable request to usage credits without asking when they are on ([model-config](https://code.claude.com/docs/en/model-config),
@@ -634,10 +633,7 @@ never assumed (below).
   forecast (§7a) fits the limits, else Sonnet, a high-risk task on Opus, Fable
   within rails (a)–(c); **thorough** Opus at least, a high-risk task on Fable within the rails, Opus when
   one fails. Never Haiku for a check; the light rung otherwise only for mechanical work (moving code, wording, a
-  scout's summary). A `PROJECT.md` standing rule wins; a checking subagent gets the level's model explicitly. The
-  owner (#788): "Я понимаю, но у людей может быть план $20, и опус у них сразу же сжирают всю неделю, и у них
-  сонет это единственный выход. Должно быть отталкиваться от плана, который выбран у человека, режима, который
-  выбран. У нас же есть экономный, баланс и вдумчивый."
+  scout's summary). A `PROJECT.md` standing rule wins; a checking subagent gets the level's model explicitly (#788).
 - **Floors, at every level:** risk-tier work (§5) runs on Opus with high effort, or on the top rung with
   high where Opus is missing; the checking roles as above; the quality checks (contract, oracles, independent review, green CI) never
   depend on the level.
@@ -652,12 +648,12 @@ never assumed (below).
   tester, reviewer or researcher run, a tester or verifier run as a subagent too (its cost `in <the
   parent>`, so it is not counted twice; a lead's `runs` list them, roles/lead.md step 7) — date · task (`37`, or `37.2` under a lead) · role · kind (a row
   of the table by its name, or a project's own kind under one) · model · effort · estimate (the contract's `budget.cost`) · tokens (from the session's transcript, TOOLKIT *Usage*; never
-  the worker's own count) · cost (`scripts/session-tokens`'s `cost` line, else the transcript's tokens
-  per model times the ladder's list prices, §7a; a cell is read by its leading number, so `0.0648 prices`
+  the worker's own count) · cost (§7a *The unit*;
+  a cell is read by its leading number, so `0.0648 prices`
   is 0.0648) · result (`approved` / `rework <n>` / `escalated` / `failed`, a lead's `ready`, `dropped` for
   a run stopped without a result; read by its
-  first word — `done` and `pass` are synonyms of `approved`, any other word is no approval) · start (UTC) · wall · active (minutes; the `time` line of
-  `scripts/session-tokens`, from the transcript's timestamps, never a self-reported time, §7a; rows
+  first word — `done` and `pass` are synonyms of `approved`, any other word is no approval) · start (UTC) · wall · active (minutes;
+  §7a *Time is measured*; rows
   written before these three columns leave them empty) · wait (task rows only, below) · estimate_time
   (the contract's `budget.time` as logged when the run started: minutes or a range `18-40`). The
   coordinator's own model and effort get a line per day.
@@ -681,7 +677,7 @@ never assumed (below).
   role `assistant` with `--per-run`, and the retro report leaves them out.
   **A task row** per finished task (role `task`), appended when its PR merges — or when the block is
   analysed with the task ready but unmerged — written by `scripts/run-stats <RUNS.tsv> --task <n> … --append`,
-  never copied by hand (a printed row was once taken for a written one, #242); after a merge by a human, `cleanup-worker --task <id>` writes it when the log has no merged one (#784) (§7a): the task's kind and model, `start` = its first run's start, `wall` = time to ready, `active` = its
+  never copied by hand (#242); after a merge by a human, `cleanup-worker --task <id>` writes it when the log has no merged one (#784) (§7a): the task's kind and model, `start` = its first run's start, `wall` = time to ready, `active` = its
   work, `wait` = the owner wait in minutes (`<m>+` while unmerged: still open), result `merged` / `ready`,
   effort to cost `-`. A later task row of the same task replaces the earlier for the forecast (append, never
   edit). It repeats its runs' work, so the forecast's cost and work skip it; a header without `wait` or `estimate_time` gets
@@ -693,7 +689,7 @@ never assumed (below).
 ## 7a. Spend: forecast and analysis
 
 The coordinator's job, not a lead's or a worker's: only it sees every task, the limits and the run log.
-- **The unit is cost at API list price**, not tokens: most of a run's tokens are cheap cache reads (98% on a real project),
+- **The unit is cost at API list price**, not tokens: most of a run's tokens are cheap cache reads,
   so tokens measure context times turns, and they weigh differently per model. Cost is the
   `scripts/session-tokens` `cost` line (the status line's, cumulative), or, where a session never drew
   one, its tokens per model times the ladder's list prices. Tokens stay in the run log for diagnosis.
@@ -708,12 +704,12 @@ The coordinator's job, not a lead's or a worker's: only it sees every task, the 
   ends near twice a budget estimated by eye, the worker's own part (one from run-stats' history is the whole cycle): the plan names both. The first estimate stands: a new one with its reason counts only
   before any spend, a raised watch limit never. No history →
   seeded at init from the project's existing transcripts (`scripts/session-tokens` over
-  `~/.claude/projects/<project>/`; on a real project this changed the first guess about 10×), else the
+  `~/.claude/projects/<project>/`), else the
   coordinator's own estimate; either is marked `guess` in the plan. Transcripts carry no task kind, so
   a seed is a median **per model**, not per kind, until the run log has the kind's own runs. A guess for
   a kind with under 4 tasks on the model is multiplied by the model's measured actual over estimate,
   `scripts/run-stats <RUNS.tsv> --ratio --model <m>` (`cost_ratio`; `time_ratio` for `budget.time`), and
-  stays marked `guess` (#333: forecasts ran about 2× above actual where they were made by eye). At every
+  stays marked `guess` (#333). At every
   task start the coordinator runs `scripts/check-contract <contract> --runs <RUNS.tsv>` (`--kind <k>` when
   the contract has no `kind:` field); for a pair with history it prints the plan line
   (`run-stats <kind>/<model>: cost median …, range …, time median …, range …, <n> tasks`), which the
@@ -735,10 +731,8 @@ The coordinator's job, not a lead's or a worker's: only it sees every task, the 
   weekly one (none known today; Fable is not one) would be marked `not-weekly` in the prices file and
   left out of the weekly sum.
 - **Time is measured the same way, never self-reported:** a run's `start`, `wall` and `active` come
-  from its transcript's timestamps (`scripts/session-tokens`, the `time` line; active leaves out every
-  gap over 5 minutes between records — a limit, an answer, a sleeping machine — unless a tool call
-  spans it, from its `tool_use` to its own `tool_result`: a running build is work, up to 30 minutes a
-  gap; a call that asks a person never is; a subagent working while its parent is quiet counts). Per task, derived from the run log and `gh`
+  from its transcript's timestamps (`scripts/session-tokens`, the `time` line; what `active` counts and leaves out:
+  TOOLKIT *Usage*, *Time per run*). Per task, derived from the run log and `gh`
   by `scripts/run-stats <RUNS.tsv> --task <n> --pr-json <file> --waits <file>` — the PR's `gh pr view <PR>
   --json statusCheckRollup,mergedAt,createdAt` and the task's owner waits (TOOLKIT *Usage*) — never by
   hand, and kept as the task's row (§7):
