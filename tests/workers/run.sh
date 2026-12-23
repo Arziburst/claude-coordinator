@@ -9,11 +9,15 @@
 # has no id yet, so its line holds the session's name.
 # Access points of the round and money gate (#381): --owner-ok <the owner's words>; the log
 # is <repo>/coordinator/RUNS.tsv, columns by its header. For the contract's id (--contract, or the contract in the
-# brief): rounds = its worker rows + the session starting; round 3 or later, or its rows of every role summing to at
-# least twice budget.cost, is refused, exit 1, before the [dry-run] lines: one line starting `refused: ` holding
-# `round <n>`, `task <id>`, `spent <sum, two decimals> against estimate <budget.cost as written>` and
-# `API list price`. A cell without a number (`in <parent>`) adds nothing; another task's rows (5010 is not 501) neither.
-# Words of blanks only are no words: refused the same. With --owner-ok the start goes on and one line holds the words. No log, a lead's sub-contract (an id `<task>.<n>`,
+# brief): rounds = its worker rows + the session starting; today's numbers are `round <n>`, `task <id>`, `spent <sum, two decimals>
+# against estimate <budget.cost as written>` and `API list price`. Its rows of every role (a subagent's own_cost too) summing to at least
+# three times budget.cost: refused whatever the round, exit 1, before the [dry-run] lines, one line `refused: <today's numbers> - three
+# times the estimate needs the owner's word, for this task and up to a named amount: --owner-ok <the owner's words> (CORE §4 step 5)`,
+# then the clause on a new part and the role tail. Under three times, round 3 or later or at least twice budget.cost (#886): the start
+# goes on, one line `round gate: <today's numbers> - the coordinator's own decision (under 3x): journal it`. No estimate (no contract,
+# no budget.cost): round 3 or later is refused, `... - a third round with no estimate needs the owner's word: --owner-ok <the owner's
+# words> (CORE §4 step 5)`. A cell without a number (`in <parent>`) adds nothing; another task's rows (5010 is not 501) neither.
+# Words of blanks only are no words: refused the same. With --owner-ok the start goes on and one line holds the words, `round gate: <today's numbers> - passed on the owner's words: <words>`. No log, a lead's sub-contract (an id `<task>.<n>`,
 # roles/lead.md step 2) or an assistant: no gate, exactly one line starting `round gate: `.
 # Access point of the contract's copy (#387): a start of a worker or a lead whose contract (--contract or in the brief) has `bounds:` leaves
 # <repo>/coordinator/briefs/<branch, / as ->-contract.md; exactly one output line names that file name, a dry run's too (which writes nothing).
@@ -1194,7 +1198,7 @@ rg="$tmp/rgrepo"; git init -q -b main "$rg"; git -C "$rg" config core.autocrlf f
 } > "$rg/coordinator/RUNS.tsv"
 g -C "$rg" add -A; g -C "$rg" commit -q -m init
 rgr="$tmp/rgnolog"; git init -q -b main "$rgr"; g -C "$rgr" commit -q --allow-empty -m init
-rgc 501 14 > "$tmp/rg501.md"; rgc 502 14 > "$tmp/rg502.md"; rgc 503 6 > "$tmp/rg503.md"
+rgc 501 14 > "$tmp/rg501.md"; rgc 502 14 > "$tmp/rg502.md"; rgc 503 6 > "$tmp/rg503.md"; rgc 502 1 > "$tmp/rg502t.md"   # rg502t: 5.00 is past three times 1
 { printf 'Fix it.\n\n'; cat "$tmp/rg502.md"; } > "$tmp/brief-rg502.md"
 RG=(--repo "$rg" --model opus --safety "$tmp/safety.json" --report-to x)
 rgone() {   # rgone <what>: exactly one line starting `round gate: `
@@ -1204,15 +1208,15 @@ rgone() {   # rgone <what>: exactly one line starting `round gate: `
 rgrefused() { case "$LAST" in *"[dry-run]"*) echo "FAIL ($1): the dry run went on after the refusal"; fail=1 ;; esac; }
 check 0 "gate: a second round starts, other tasks' spend aside" -- start --name "#501 worker: G" "${RG[@]}" --branch 501-g --brief-file "$tmp/brief.md" --contract "$tmp/rg501.md" --dry-run
 expect_in "[dry-run]"; case "$LAST" in *"refused"*) echo "FAIL (gate: a second round): refused"; fail=1 ;; esac
-check 1 "gate: a third round is refused" -- start --name "#502 worker: G" "${RG[@]}" --branch 502-g --brief-file "$tmp/brief-rg502.md" --dry-run
-says "gate: a third round is refused" "refused: " "round 3" "task 502" "spent 5.00 against estimate 14" "API list price"; rgrefused "gate: a third round"
-check 1 "gate: twice the estimate is refused" -- start --name "#503 worker: G" "${RG[@]}" --branch 503-g --brief-file "$tmp/brief.md" --contract "$tmp/rg503.md" --dry-run
-says "gate: twice the estimate is refused" "refused: " "round 2" "task 503" "spent 12.00 against estimate 6" "API list price"; rgrefused "gate: twice the estimate"
+check 0 "gate: a third round under twice the estimate goes on, journaled" -- start --name "#502 worker: G" "${RG[@]}" --branch 502-g --brief-file "$tmp/brief-rg502.md" --dry-run
+says "gate: a third round under twice" "round gate: " "round 3" "task 502" "spent 5.00 against estimate 14" "API list price - the coordinator's own decision (under 3x): journal it"; expect_in "[dry-run]"; rgone "gate: a third round under twice"
+check 0 "gate: exactly twice the estimate in round 2 goes on, journaled" -- start --name "#503 worker: G" "${RG[@]}" --branch 503-g --brief-file "$tmp/brief.md" --contract "$tmp/rg503.md" --dry-run
+says "gate: exactly twice the estimate" "round gate: " "round 2" "task 503" "spent 12.00 against estimate 6" "API list price - the coordinator's own decision (under 3x): journal it"; expect_in "[dry-run]"; rgone "gate: exactly twice the estimate"
 check 0 "gate: --owner-ok passes and prints the words" -- start --name "#502 worker: G" "${RG[@]}" --branch 502-g --brief-file "$tmp/brief-rg502.md" --owner-ok "the owner said go on" --dry-run
 expect_in "the owner said go on"; expect_in "[dry-run]"
-check 1 "gate: blank --owner-ok words pass nothing" -- start --name "#502 worker: G" "${RG[@]}" --branch 502-g --brief-file "$tmp/brief-rg502.md" --owner-ok " " --dry-run
+check 1 "gate: blank --owner-ok words pass nothing" -- start --name "#502 worker: G" "${RG[@]}" --branch 502-g --brief-file "$tmp/brief.md" --contract "$tmp/rg502t.md" --owner-ok " " --dry-run
 says "gate: blank --owner-ok words pass nothing" "refused: " "round 3" "task 502"; rgrefused "gate: blank --owner-ok words"
-check 1 "gate: the log given by --runs" -- start --name "#502 worker: G" --repo "$rgr" --model opus --safety "$tmp/safety.json" --report-to x --runs "$rg/coordinator/RUNS.tsv" --branch 502-g --brief-file "$tmp/brief-rg502.md" --dry-run; says "gate: --runs" "refused: " "round 3" "task 502"; rgrefused "gate: --runs"
+check 1 "gate: the log given by --runs" -- start --name "#502 worker: G" --repo "$rgr" --model opus --safety "$tmp/safety.json" --report-to x --runs "$rg/coordinator/RUNS.tsv" --branch 502-g --brief-file "$tmp/brief.md" --contract "$tmp/rg502t.md" --dry-run; says "gate: --runs" "refused: " "round 3" "task 502"; rgrefused "gate: --runs"
 check 0 "gate: no log, no gate" -- start --name "#502 worker: G" --repo "$rgr" --model opus --safety "$tmp/safety.json" --report-to x --branch 502-g --brief-file "$tmp/brief-rg502.md" --dry-run
 expect_in "[dry-run]"; rgone "gate: no log"
 rgc 504.1 14 > "$tmp/rg504.md"
@@ -1248,23 +1252,42 @@ expect_in "round gate: a verifier, no gate"; rgone "gate, no contract: another r
 rgx() {   # rgx <what> <line>: one output line is exactly <line>; a refusal (`refused: ...`): exactly <line>, then the role tail (#882, decision (2)) - every refusal here is of a session named `worker`
   local w="$2"; case "$w" in "refused: "*) w="$w - role worker read from the name (a role is written \`<role>:\` or \`<role> r<n>:\`, after an optional \`#<id> \`)" ;; esac
   printf '%s\n' "$LAST" | tr -d '\r' | grep -Fxq -- "$w" || { echo "FAIL ($1): no line is exactly: $w"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }; }
-rgc 613 14 > "$tmp/rg613.md"; rgc 613-C 14 > "$tmp/rg613c.md"; rgc 501-B 14 > "$tmp/rg501b.md"
-RGP="API list price - a third round or twice the estimate needs the owner's word: --owner-ok <the owner's words> (CORE §6)"
+rgc 613 14 > "$tmp/rg613.md"; rgc 613-C 14 > "$tmp/rg613c.md"; rgc 501-B 0.5 > "$tmp/rg501b.md"; rgc 613 12 > "$tmp/rg613t.md"   # 36.00 is exactly three times 12
+RGP="API list price - three times the estimate needs the owner's word, for this task and up to a named amount: --owner-ok <the owner's words> (CORE §4 step 5)"
+RG3="API list price - a third round with no estimate needs the owner's word: --owner-ok <the owner's words> (CORE §4 step 5)"; RGJ="API list price - the coordinator's own decision (under 3x): journal it"
 check 0 "parts: 613-C beside nine rounds of 613 is its round 1" -- start --name "#613-C worker: G" "${RG[@]}" --branch 613-C-g --brief-file "$tmp/brief.md" --contract "$tmp/rg613c.md" --dry-run
 rgx "parts: 613-C round 1" "round gate: round 1, task 613-C, spent 1.25 against estimate 14, API list price"; expect_in "[dry-run]"; rgone "parts: 613-C round 1"
-check 1 "parts: 613's tenth round is refused, pointing at the rule" -- start --name "#613 worker: G" "${RG[@]}" --branch 613-g --brief-file "$tmp/brief.md" --contract "$tmp/rg613.md" --dry-run
-rgx "parts: 613 refused" "refused: round 10, task 613, spent 36.00 against estimate 14, $RGP (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)"; rgrefused "parts: 613 refused"
+check 1 "parts: 613's tenth round is refused, pointing at the rule" -- start --name "#613 worker: G" "${RG[@]}" --branch 613-g --brief-file "$tmp/brief.md" --contract "$tmp/rg613t.md" --dry-run
+rgx "parts: 613 refused" "refused: round 10, task 613, spent 36.00 against estimate 12, $RGP (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)"; rgrefused "parts: 613 refused"
 check 1 "parts: a part's own third round is refused, no clause" -- start --name "#501-B worker: G" "${RG[@]}" --branch 501-B-g --brief-file "$tmp/brief.md" --contract "$tmp/rg501b.md" --dry-run
-rgx "parts: 501-B refused" "refused: round 3, task 501-B, spent 2.00 against estimate 14, $RGP"; rgrefused "parts: 501-B refused"
+rgx "parts: 501-B refused" "refused: round 3, task 501-B, spent 2.00 against estimate 0.5, $RGP"; rgrefused "parts: 501-B refused"
 check 0 "parts: --owner-ok passes 613, the line as before" -- start --name "#613 worker: G" "${RG[@]}" --branch 613-g --brief-file "$tmp/brief.md" --contract "$tmp/rg613.md" --owner-ok "the owner said go on" --dry-run
 rgx "parts: 613 --owner-ok" "round gate: round 10, task 613, spent 36.00 against estimate 14, API list price - passed on the owner's words: the owner said go on"; expect_in "[dry-run]"; rgone "parts: 613 --owner-ok"
 check 1 "parts: no contract, 613 refused as before, no clause" -- start --name "#613 worker: G" "${NC[@]}" --branch 613-g
-rgx "parts: no contract" "refused: round 10, task 613, spent 36.00, no contract so no estimate: the cost rule could not apply, the round count only, $RGP"; rgrefused "parts: no contract"
+rgx "parts: no contract" "refused: round 10, task 613, spent 36.00, no contract so no estimate: the cost rule could not apply, the round count only, $RG3"; rgrefused "parts: no contract"
 # #847: an id is a part only when the text before its last dash ends in a digit (613-C, 613-2, gps-7-C); a prefixed id (gps-7, ARXVR-12) is no part: the clause
 { sed -n 1p "$rg/coordinator/RUNS.tsv"; RGN=1; for i in gps-7 ARXVR-12 613-C 613-2 gps-7-C; do rgl worker $i 1.00; rgl worker $i 1.00; done; } > "$tmp/rg847.tsv"
-for i in gps-7:clause ARXVR-12:clause 613-C: 613-2: gps-7-C:; do h="${i#*:}"; i="${i%:*}"; rgc "$i" 14 > "$tmp/rg847.md"
+for i in gps-7:clause ARXVR-12:clause 613-C: 613-2: gps-7-C:; do h="${i#*:}"; i="${i%:*}"; rgc "$i" 0.5 > "$tmp/rg847.md"
   check 1 "parts (#847): $i's third round is refused" -- start --name "#$i worker: G" "${RG[@]}" --runs "$tmp/rg847.tsv" --branch "$i-g" --brief-file "$tmp/brief.md" --contract "$tmp/rg847.md" --dry-run
-  rgx "parts (#847): $i, ${h:-no clause}" "refused: round 3, task $i, spent 2.00 against estimate 14, $RGP${h:+ (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)}"; rgrefused "parts (#847): $i"; done
+  rgx "parts (#847): $i, ${h:-no clause}" "refused: round 3, task $i, spent 2.00 against estimate 0.5, $RGP${h:+ (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)}"; rgrefused "parts (#847): $i"; done
+# #886: the owner is asked at three times the estimate, whatever the round; under it round 3 or twice is the coordinator's own, one line. 503 spent 12.00, round 2:
+G3=(--name "#503 worker: G" "${RG[@]}" --branch 503-g --brief-file "$tmp/brief.md" --contract "$tmp/rg886.md" --dry-run)
+for e in "6.01:API list price" "4.01:$RGJ"; do h="${e#*:}"; e="${e%%:*}"; rgc 503 "$e" > "$tmp/rg886.md"; check 0 "gate (#886): 12.00 against $e goes on" -- start "${G3[@]}"
+  rgx "gate (#886): 12.00 against $e" "round gate: round 2, task 503, spent 12.00 against estimate $e, $h"; expect_in "[dry-run]"; rgone "gate (#886): 12.00 against $e"; done
+rgc 503 4 > "$tmp/rg886.md"; check 1 "gate: three times the estimate is refused" -- start "${G3[@]}"
+rgx "gate: exactly three times, round 2" "refused: round 2, task 503, spent 12.00 against estimate 4, $RGP (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)"; rgrefused "gate: exactly three times, round 2"
+check 0 "gate (#886): --owner-ok passes three times the estimate" -- start "${G3[@]}" --owner-ok "the owner said go on"
+rgx "gate (#886): three times, --owner-ok" "round gate: round 2, task 503, spent 12.00 against estimate 4, API list price - passed on the owner's words: the owner said go on"; expect_in "[dry-run]"; rgone "gate (#886): three times, --owner-ok"
+rgc 613-C 0.4 > "$tmp/rg886.md"; check 1 "gate (#886): past three times in round 1 is refused; a part, no clause" -- start --name "#613-C worker: G" "${RG[@]}" --branch 613-C-g --brief-file "$tmp/brief.md" --contract "$tmp/rg886.md" --dry-run
+rgx "gate (#886): past three times, round 1" "refused: round 1, task 613-C, spent 1.25 against estimate 0.4, $RGP"; rgrefused "gate (#886): past three times, round 1"
+# a contract with no budget.cost: no estimate, so round 2 goes on with today's line and round 3 needs the owner's words, as with no contract
+for i in 501 502; do rgc $i 14 | sed '/^  cost: /d' > "$tmp/rg886-$i.md"; done; G3=("${RG[@]}" --brief-file "$tmp/brief.md" --dry-run)
+check 0 "gate (#886): no budget.cost, a second round starts" -- start --name "#501 worker: G" "${G3[@]}" --branch 501-g --contract "$tmp/rg886-501.md"
+says "gate (#886): no budget.cost, round 2" "round gate: " "round 2" "task 501" "spent 5.50"; expect_in "[dry-run]"; case "$LAST" in *"journal it"*) echo "FAIL (gate (#886): no budget.cost, round 2): the line of an estimate"; fail=1 ;; esac
+check 1 "gate (#886): no budget.cost, a third round is refused" -- start --name "#502 worker: G" "${G3[@]}" --branch 502-g --contract "$tmp/rg886-502.md"
+says "gate (#886): no budget.cost, round 3" "refused: round 3, task 502, spent 5.00" "$RG3 (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)"; rgrefused "gate (#886): no budget.cost, round 3"
+check 0 "gate (#886): no budget.cost, --owner-ok passes the third round" -- start --name "#502 worker: G" "${G3[@]}" --branch 502-g --contract "$tmp/rg886-502.md" --owner-ok "the owner said go on"
+says "gate (#886): no budget.cost, --owner-ok" "round gate: round 3, task 502, spent 5.00" "API list price - passed on the owner's words: the owner said go on"; expect_in "[dry-run]"; rgone "gate (#886): no budget.cost, --owner-ok"
 # the watch: line's cost limit (#831): ` $<limit>` at its end (dollars; trailing zeros allowed) by the round gate's numbers; dry runs print the name
 wend() { local l; l="$(printf '%s\n' "$LAST" | tr -d '\r' | grep '^watch:')"; printf '%s\n' "$l" | grep -Eq -- "list: $2\$" || { echo "FAIL (watch limit: $1): the watch: line does not end with /list: $2/: $l"; fail=1; }; }
 check 0 "watch limit: a second round, the remainder" -- start --name "#501 worker: G" "${RG[@]}" --branch 501-g --brief-file "$tmp/brief.md" --contract "$tmp/rg501.md" --dry-run
@@ -1354,8 +1377,8 @@ g -C "$s2" commit -q --allow-empty -m init; git -C "$s2" remote add origin "$tmp
 { printf 'date\trole\ttask\tcost\tkind\tmodel\tresult\tstart\n'; for sth in 1 2; do printf '2026-11-01\tworker\tgps-7\t1.00\tordinary\topus\tdone\t2026-11-01T0%s:00:00Z\n' "$sth"; done; } > "$st/RUNS.tsv"
 { printf -- '---\nwall: only a test\n'; rgc gps-7 14 | sed -e 1d -e 's|^  - sort.sh 10|  - tests/*/run.* 3|'; } > "$tmp/st.md"
 ST=(--name "#gps-7 worker: S" --repo "$s2" --model opus --safety "$tmp/safety.json" --report-to x --brief-file "$tmp/brief.md" --branch gps-7-x --contract "$tmp/st.md")
-check 1 "state: the round gate reads <state>/RUNS.tsv" -- start "${ST[@]}" --state "$st" --dry-run
-says "state: the round gate" "refused: " "round 3" "task gps-7," "spent 2.00 against estimate 14"
+sed 's/^  cost: .*/  cost: 0.5/' "$tmp/st.md" > "$tmp/st3x.md"; check 1 "state: the round gate reads <state>/RUNS.tsv" -- start "${ST[@]}" --contract "$tmp/st3x.md" --state "$st" --dry-run
+says "state: the round gate" "refused: " "round 3" "task gps-7," "spent 2.00 against estimate 0.5"
 check 0 "state: without it, as before - no run log, no copy" -- start "${ST[@]}" --dry-run
 expect_in "round gate: no run log, no gate"; case "$LAST" in *"copy the contract"*) echo "FAIL (state: without it): a copy is named"; fail=1 ;; esac
 check 1 "state: not a folder is refused" -- start "${ST[@]}" --state "$tmp/st1/no-such" --dry-run; says "state: not a folder" "tate" "st1/no-such" "not a folder"
@@ -2231,7 +2254,7 @@ EOF
 } > "$x/coordinator/RUNS.tsv"; sed -n 1p "$x/coordinator/RUNS.tsv" > "$tmp/o882/RUNS.tsv"
 od="$(cd "$tmp/o882" && pwd -P)"; od="$(cygpath -m "$od" 2>/dev/null || printf '%s' "$od")"
 c882() { rgc "$1" 14 | awk -v y="${2:-no}" -v k="${3:-ordinary}" '/^tests_first:/ && y == "yes" { $0 = "tests_first: yes" } { print } /^title:/ { print "kind: " k }'; }   # c882 <id> [yes|no [<kind>]]
-c882 7 > "$tmp/c7.md"; c882 7 yes > "$tmp/c7y.md"; c882 9 > "$tmp/c9.md"; c882 9 yes > "$tmp/c9y.md"; c882 8 yes > "$tmp/c8y.md"; c882 8.1 > "$tmp/c81.md"; c882 613-C > "$tmp/c613c.md"
+c882 7 > "$tmp/c7.md"; c882 7 yes > "$tmp/c7y.md"; c882 9 > "$tmp/c9.md"; c882 9 yes > "$tmp/c9y.md"; c882 8 yes > "$tmp/c8y.md"; c882 8.1 > "$tmp/c81.md"; c882 613-C > "$tmp/c613c.md"; rgc 7 0.5 > "$tmp/c7t.md"; rgc 9 1.1 > "$tmp/c9t.md"   # #886: 2.00 past three times 0.5; 3.50 past three times 1.1, its worker's 2.00 under twice
 c882 gps-7 > "$tmp/cg.md"; c882 gps-7 no trivial > "$tmp/cgt.md"; sed '/^bounds:/,/^  - /d' "$tmp/cg.md" > "$tmp/cgn.md"; { printf 'Fix it.\n\n'; cat "$tmp/cg.md"; } > "$tmp/b882.md"
 X=(--repo "$x" --model opus --safety "$tmp/safety.json" --report-to x --brief-file "$tmp/brief.md" --dry-run)
 ran() { [ "$LRC" = 0 ]; }   # the lines of a start that went on are read only when it did
@@ -2257,8 +2280,8 @@ expect_in "role worker: roles/worker.md heads the brief"; expect_in "board: move
 # (1) pins, green before the change: a name with no role, a number or a round in it, is gated as a worker - by tests_first (#8: no rows) and by the round gate (#7: two rounds); (2) each refusal's last part
 check 1 "name: '#8 part 2: x' has no role, tests_first gates it as a worker" -- start "${X[@]}" --name "#8 part 2: x" --branch 8-p --contract "$tmp/c8y.md"
 rtail "tests_first, no role" "refused: $tmp/c8y.md has tests_first: yes - start the worker with the tester's tests: --tester-commit <sha> or --tester-tests <path> (CORE §4 step 3)" -
-check 1 "name: '#7 fix r2: x' has no role, the round gate gates it as a worker" -- start "${X[@]}" --name "#7 fix r2: x" --branch 7-f --contract "$tmp/c7.md"
-rtail "the round gate, no role" "refused: round 3, task 7, spent 2.00 against estimate 14, API list price - a third round or twice the estimate needs the owner's word: --owner-ok <the owner's words> (CORE §6) (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)" -
+check 1 "name: '#7 fix r2: x' has no role, the round gate gates it as a worker" -- start "${X[@]}" --name "#7 fix r2: x" --branch 7-f --contract "$tmp/c7t.md"
+rtail "the round gate, no role" "refused: round 3, task 7, spent 2.00 against estimate 0.5, API list price - three times the estimate needs the owner's word, for this task and up to a named amount: --owner-ok <the owner's words> (CORE §4 step 5) (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)" -
 check 1 "name: '#9 lead r2: x' is a lead: no task-level tester" -- start "${X[@]}" --name "#9 lead r2: x" --branch 9-l --contract "$tmp/c9.md" --tester-tests "$tmp/brief.md"
 rtail "a lead with the tester's tests" 'refused: a lead'"'"'s task gets no task-level tester - start the lead without --tester-commit / --tester-tests; its contract has `tests_first: no - the lead runs the tester per sub-contract` (roles/lead.md step 3)' lead
 check 1 "name: '#9 lead 2: x' is a lead: tests_first yes" -- start "${X[@]}" --name "#9 lead 2: x" --branch 9-l --contract "$tmp/c9y.md"
@@ -2272,6 +2295,8 @@ ran && { expect_in "round gate: a tester, no gate"; expect_in "role tester: role
 # (8) the gate line shows runs task's sum, a critic's own_cost in it; (4) and (5), each condition and each exclusion
 check 0 "gate: spent holds a subagent's own_cost (#866); a critic row, --runs inside --repo" -- start "${X[@]}" --name "#9 worker: G" --branch 9-g --contract "$tmp/c9.md" --runs "$x/coordinator/RUNS.tsv"
 expect_in "round gate: round 2, task 9, spent 3.50 against estimate 14, API list price"; crit "a critic row of the id" 0; stl "--runs inside --repo" 0
+check 1 "gate (#886): a subagent's own_cost carries the task past three times the estimate" -- start "${X[@]}" --name "#9 worker: G" --branch 9-g --contract "$tmp/c9t.md"
+rtail "the round gate, own_cost" "refused: round 2, task 9, spent 3.50 against estimate 1.1, API list price - three times the estimate needs the owner's word, for this task and up to a named amount: --owner-ok <the owner's words> (CORE §4 step 5) (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)" worker
 check 0 "critic: a name with no role, as a worker" -- start "${X[@]}" --name "#gps-7 part 2: x" --branch gps-7-p --contract "$tmp/cg.md"; crit "no role" 1 gps-7
 so882() { start "$@" 2>/dev/null; }   # stdout alone
 check 0 "critic: a lead; --runs outside --repo, no --state: the line, on stdout" -- so882 "${X[@]}" --name "#gps-7 lead: G" --branch gps-7-l --contract "$tmp/cg.md" --runs "$tmp/o882/RUNS.tsv"; crit "a lead" 1 gps-7; stl "--runs outside --repo" 1
