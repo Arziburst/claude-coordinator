@@ -2263,6 +2263,11 @@ rtail "a lead with the tester's tests" 'refused: a lead'"'"'s task gets no task-
 check 1 "name: '#9 lead 2: x' is a lead: tests_first yes" -- start "${X[@]}" --name "#9 lead 2: x" --branch 9-l --contract "$tmp/c9y.md"
 rtail "a lead, tests_first yes" "refused: $tmp/c9y.md has tests_first: yes, but a lead's task gets no task-level tester - a lead's contract has "'`tests_first: no - the lead runs the tester per sub-contract`, yes belongs only in its sub-contracts (roles/lead.md step 3)' lead
 for v in "lead r2" "lead 2"; do check 1 "go: a sub-task reporting to '#8 $v: x', no go" -- start "${X[@]}" --name "#8 worker: G" --branch 8-g --report-to "#8 $v: x"; says "go: reporting to a $v" "refused: " "send the plan, wait for go"; done
+# the worker's additions (task 882): a refusal with the role read `worker`; the bare `<n>` form for a worker and a tester
+check 1 "name: '#8 worker 2: x' is a worker, tests_first refuses it and names the role" -- start "${X[@]}" --name "#8 worker 2: x" --branch 8-w --contract "$tmp/c8y.md"
+rtail "tests_first, the role worker" "refused: $tmp/c8y.md has tests_first: yes - start the worker with the tester's tests: --tester-commit <sha> or --tester-tests <path> (CORE §4 step 3)" worker
+check 0 "name: '#7 tester 2: x' is a tester" -- start "${X[@]}" --name "#7 tester 2: x" --branch 7-t2 --contract "$tmp/c7y.md"
+ran && { expect_in "round gate: a tester, no gate"; expect_in "role tester: roles/tester.md heads the brief"; crit "a tester, the bare <n> form" 1 7; }
 # (8) the gate line shows runs task's sum, a critic's own_cost in it; (4) and (5), each condition and each exclusion
 check 0 "gate: spent holds a subagent's own_cost (#866); a critic row, --runs inside --repo" -- start "${X[@]}" --name "#9 worker: G" --branch 9-g --contract "$tmp/c9.md" --runs "$x/coordinator/RUNS.tsv"
 expect_in "round gate: round 2, task 9, spent 3.50 against estimate 14, API list price"; crit "a critic row of the id" 0; stl "--runs inside --repo" 0

@@ -30,6 +30,11 @@
 # that is not the repository's root (the self-test: the state repository's worktrees under the trusted
 # project), the brief says to work in the worktree by absolute path instead. A repository without an
 # origin, or a --base not on origin yet (a lead's integration branch), starts the branch from the local --base.
+# --base origin/<branch> is read as <branch> (#882); where origin is, a base neither on it nor a local branch is refused: a branch name, never a commit.
+# The role is read from the name once (#882): `<role>:`, or with a round `<role> r<n>:` / `<role> <n>:` for worker, lead, tester, verifier, critic, researcher
+# and scout, each after an optional `#<id> `; any other name has no role and is gated as a worker. A refusal resting on the role ends with the role read and the two forms.
+# The critic (#882): a worker's, a lead's or a tester's contract of a kind other than trivial (not a sub-contract), a run log with no row of role critic for its id
+# (a part's, #847: or its task's id): one line `WARN ... unless PROJECT.md Settings, Critic, is off`, never a stop. --runs outside --repo's folder without --state: one line naming the --state to add.
 # The hook path in --safety uses forward slashes: on Windows hooks run through Git Bash, which drops
 # backslashes, and a hook that fails to run blocks nothing.
 # The worktrees' folder, a coordinator/ state repository at the root and a lead's .lead/ notes in any
@@ -141,6 +146,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$owok" in *[![:space:]]*) ;; *) owok="" ;; esac   # words of blanks only are no words (#381)
+base="${base#origin/}"   # --base origin/<branch> is <branch> (#882)
 # an assistant (#281): a session beside the coordinator, no worktree and no branch - a worker's flags are refused
 asst=""; case "$name" in "assistant:"*) asst=1 ;; esac
 if [ -n "$asst" ] && [ -n "$given" ]; then
@@ -312,7 +318,9 @@ fi
 # the first block after a `---` line of the brief - up to the next `---` or the brief's end - that holds
 # any key check-contract requires at its top level but title (id, intent, acceptance, non_goals,
 # do_not_decide, tests_first; title is common in quoted front matter, #267): a contract missing some of them is still checked, never "none found"
-crole="$(printf '%s' "$name" | sed -n 's/^\(#[^ ]* \)\{0,1\}\([a-z]*\):.*/\2/p')"
+crole="$(printf '%s' "$name" | sed -nE -e 's/^(#[^ ]* )?([a-z]*):.*/\2/p' -e 's/^(#[^ ]* )?(worker|lead|tester|verifier|critic|researcher|scout) r?[0-9]+:.*/\2/p')"   # #882: the one reader of the role
+rwho="role $crole read from the name"; [ -n "$crole" ] || rwho="no role read from the name, so the session is taken for a worker"
+rwho=" - $rwho (a role is written \`<role>:\` or \`<role> r<n>:\`, after an optional \`#<id> \`)"   # #882: the last part of a refusal that rests on the role
 cfile="$contract" clabel="$contract" ctmp=""
 if [ -z "$contract" ]; then case "$crole" in worker|lead|"")
   ctmp="$(mktemp "${TMPDIR:-/tmp}/start-worker-contract.XXXXXX")"
@@ -378,10 +386,17 @@ else
   if [ -n "$rnc" ] && [ "$rn" = 1 ]; then echo "round gate: no contract, no gate$okt"
   elif [ "$rn" -ge 3 ] || awk -v s="$rsp" -v e="${rest#\$}" 'BEGIN { exit !(e + 0 > 0 && s + 0 >= 2 * e) }'; then
     rpt=""; [ -n "$rnc" ] || case "${rid%-*}" in "$rid"|*[!0-9]) rpt=" (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)" ;; esac
-    [ -n "$owok" ] || { echo "refused: $rline - a third round or twice the estimate needs the owner's word: --owner-ok <the owner's words> (CORE §6)$rpt" >&2; exit 1; }
+    [ -n "$owok" ] || { echo "refused: $rline - a third round or twice the estimate needs the owner's word: --owner-ok <the owner's words> (CORE §6)$rpt$rwho" >&2; exit 1; }
     echo "round gate: $rline - passed on the owner's words: $owok"
   else echo "round gate: $rline$okt"; fi
 fi
+# the critic (#882, the header): one WARN, never a stop; a part (the round gate's rule, #847) also by its task's id
+if [ -n "$cfile" ] && [ -n "$rid" ] && [ -f "$rl" ] && case "$crole" in worker|lead|tester|"") true ;; *) false ;; esac; then case "$rid" in *.*) ;; *)
+  rp="${rid%-*}"; case "$rp" in *[!0-9]) rp="$rid" ;; esac
+  [ "$(bash "$sd/check-contract.sh" --field kind "$cfile" 2>/dev/null | tr -d '\r' || true)" = trivial ] || LC_ALL=C awk -F'\t' -v a="$rid" -v b="$rp" '
+    { sub(/\r$/, "") } NR == 1 { sub(/^\357\273\277/, ""); t = 2; r = 3; for (i = 1; i <= NF; i++) { if ($i == "task") ht = i; if ($i == "role") hr = i; if ($i == "date") hd = i }
+      if (hr && hd) { t = ht; r = hr; next } } t && $r == "critic" && ($t == a || $t == b) { f = 1 } END { exit !f }' "$rl" ||
+    echo "WARN: no row of role critic for task $rid${rp:+$([ "$rp" = "$rid" ] || echo " or $rp")} in $rl - a contract goes to the critic before the tester or the worker starts (CORE §4 step 2), unless PROJECT.md Settings, Critic, is off" ;; esac; fi
 # the watch line's cost limit (#831, the header): the round's remainder, else a quarter; budget.cost where none was computed; a tester's quarter
 wlim="" wc=""
 case "$rno" in "a tester"|"a sub-contract"|"no run log"|"") [ -z "$cfile" ] || [ -n "$rnc" ] ||
@@ -390,7 +405,7 @@ case "$rno" in "a tester"|"a sub-contract"|"no run log"|"") [ -z "$cfile" ] || [
   v = (k == "a tester") ? c / 4 : (k != "") ? c : c - s; if (v <= 0) v = c / 4; printf "%.2f", v }')"
 # the lead's go gate (#558, the header): a lead's sub-task starts only after the coordinator's go
 gsub="" gw="" gt="" n0="${name%% *}"; case "$n0" in "#"*.*) gsub="named $n0" ;; esac
-[ -n "$gsub" ] || case "$report" in "#"*" lead:"*) gsub="reporting to $report" ;; esac
+[ -n "$gsub" ] || case "$report" in "#"*" lead:"*) gsub="reporting to $report" ;; *) ! printf '%s' "$report" | grep -Eq '^#[^ ]* lead r?[0-9]+:' || gsub="reporting to $report" ;; esac
 if [ -n "$gsub" ] && [ -z "$asst" ]; then
   case "$go" in *[![:space:]]*) gw="the coordinator's words: $go" ;; esac
   gt="$(git -C "$root" worktree list --porcelain 2>/dev/null | B="branch refs/heads/$base" awk '/^worktree / { w = substr($0, 10) } $0 == ENVIRON["B"] && !f { print w; f = 1 }' || true)"
@@ -402,13 +417,13 @@ if [ -n "$gsub" ] && [ -z "$asst" ]; then
   echo "go gate: $gsub - passed on $gw"
 fi
 if [ "$crole" = lead ] && { [ -n "$tcommit" ] || [ -n "$ttests" ]; }; then
-  echo "refused: a lead's task gets no task-level tester - start the lead without --tester-commit / --tester-tests; its contract has \`tests_first: no - the lead runs the tester per sub-contract\` (roles/lead.md step 3)" >&2; exit 1
+  echo "refused: a lead's task gets no task-level tester - start the lead without --tester-commit / --tester-tests; its contract has \`tests_first: no - the lead runs the tester per sub-contract\` (roles/lead.md step 3)$rwho" >&2; exit 1
 fi
 if [ "$crole" = lead ] && [ "$tfyes" = 1 ]; then
-  echo "refused: $clabel has tests_first: yes, but a lead's task gets no task-level tester - a lead's contract has \`tests_first: no - the lead runs the tester per sub-contract\`, yes belongs only in its sub-contracts (roles/lead.md step 3)" >&2; exit 1
+  echo "refused: $clabel has tests_first: yes, but a lead's task gets no task-level tester - a lead's contract has \`tests_first: no - the lead runs the tester per sub-contract\`, yes belongs only in its sub-contracts (roles/lead.md step 3)$rwho" >&2; exit 1
 fi
 if [ "$tfyes" = 1 ] && [ -z "$tcommit" ] && [ -z "$ttests" ]; then
-  echo "refused: $clabel has tests_first: yes - start the worker with the tester's tests: --tester-commit <sha> or --tester-tests <path> (CORE §4 step 3)" >&2; exit 1
+  echo "refused: $clabel has tests_first: yes - start the worker with the tester's tests: --tester-commit <sha> or --tester-tests <path> (CORE §4 step 3)$rwho" >&2; exit 1
 fi
 if [ -n "$ttests" ]; then
   [ -e "$ttests" ] || { echo "--tester-tests: $ttests does not exist - give the tester's tests file or folder (CORE §4 step 3)" >&2; exit 1; }
@@ -436,7 +451,7 @@ elif [ -n "$(git -C "$root" config --get remote.origin.url)" ]; then
   if [ "$rc" -eq 0 ]; then run git -C "$root" fetch -q origin "$base"; start="origin/$base"
   elif [ "$rc" -eq 2 ] && git -C "$root" show-ref -q --verify "refs/heads/$base"; then
     echo "base $base is not on origin yet: the branch starts from the local $base"; start="$base"
-  elif [ "$rc" -eq 2 ]; then echo "base $base: not on origin and no local branch" >&2; exit 1
+  elif [ "$rc" -eq 2 ]; then echo "base $base: not on origin and no local branch - --base takes a branch name (\`main\` or \`origin/main\`), never a commit" >&2; exit 1
   else
     err="$(printf '%s\n' "$err" | tr -d '\r' | grep -v '^ *$' | head -n 1)"
     echo "cannot reach origin to read the base $base: $err" >&2; exit 1
@@ -481,7 +496,7 @@ else first="$first
 Report to: the session named \"$report\" (SendMessage) - your report and your questions; if SendMessage is deferred, load it first with ToolSearch (select:SendMessage)."; fi
 # the role from the name (#<task> <role>: <title>): a session is not a subagent, so its role file's body
 # heads the brief (TOOLKIT Roles) - from this core's roles/, unless the brief already carries it
-role="$(printf '%s' "$name" | sed -n 's/^\(#[^ ]* \)\{0,1\}\([a-z]*\):.*/\2/p')"
+role="$crole"
 rolef="$(dirname "$0")/../roles/$role.md" roletext="" rolemsg=""
 if [ -n "$role" ] && [ -f "$rolef" ]; then
   body="$(awk 'NR == 1 && /^---/ { f = 1; next } f && /^---/ { f = 0; next } !f' "$rolef")"
@@ -632,6 +647,8 @@ if [ -n "$cto" ]; then
 fi
 [ -z "$ctmp" ] || { rm -f "$ctmp"; trap - EXIT HUP INT TERM; }
 [ -z "$notice" ] || echo "$notice"
+if [ -n "$runs" ] && [ -z "$state" ]; then rd="$(winp "$(cd "$(dirname "$runs")" && pwd -P)")"   # #882: a run log outside --repo's folder (real paths, one form)
+  case "$(fold "$rd")/" in "$(fold "$(winp "$(cd "$root" && pwd -P)")")/"*) ;; *) echo "another repository of one project: add --state $rd, and use it in merge-queue and cleanup-worker too (TOOLKIT, several repositories)" ;; esac; fi
 [ -z "$rolemsg" ] || echo "$rolemsg"
 # conflict foresight (CORE §4a, #242): the open PRs changing what the brief's `touches` names (none: --contract's, #514) - inline
 # `touches: [a, b]` or a block list (`touches:` then one `- a` per line, as check-contract takes it, #258) -,
