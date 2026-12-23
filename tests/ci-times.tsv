@@ -5,6 +5,7 @@
 # (PR 816, 165f466), not yet a median of three. From #812's own runs, not yet a median of three: the workers set on Windows in four parts
 # from run 49988148355 (2013ced); check-shims on Windows, one step a shell, the mean of runs 49988148355 and 49989752349 (f172d07).
 # #832: the rows flagged over (Windows merge-queue, check-shims 5.1, workers part 2/4) - the medians of main's runs 50246673100 (0bac684), 50255372127 and 50258124086 (c19ca36).
+# #855: the rows flagged over (Windows merge-queue, workers part 3/4) - the medians of main's runs 51294763931 (50141aa), 51302449673 (b116267) and 51311174073 (120982d).
 ubuntu	7	Set up job
 ubuntu	10	Run actions/checkout@v4
 ubuntu	1	Which heavy steps run (a pull request - by the files it changes; any other run - all)
@@ -99,7 +100,7 @@ windows	19	Post Run actions/checkout@v4
 windows	0	Complete job
 windows	27	check-scripts.sh and .ps1 print the same on Windows (Git Bash, Windows PowerShell 5.1)
 windows	74	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 5/5
-windows	300	merge-queue against a stub gh (Git Bash)
+windows	487	merge-queue against a stub gh (Git Bash)
 windows	173	safety-guard blocks and allows the shared cases (Git Bash, without jq) - part 1/5
 windows	45	reset-coordinator on scratch projects (Git Bash)
 windows	19	check-scripts on temporary folders (Git Bash, Windows PowerShell 5.1 and pwsh)
@@ -127,7 +128,7 @@ windows	60	retro measures the fixture weeks (Git Bash)
 windows	16	run-stats computes the forecast numbers of the fixture run logs (Git Bash)
 windows	450	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 1/4
 windows	530	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 2/4
-windows	339	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 3/4
+windows	551	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 3/4
 windows	320	start-worker and cleanup-worker against temporary repositories (Git Bash) - part 4/4
 windows	66	start-worker and cleanup-worker - an assistant's fail-closed checks and one folder comparison (Git Bash)
 windows	28	selftest prepare and verify - CORE-FINDINGS.md, a base only on the remote, a non-ASCII folder, the sessions left (Git Bash)
