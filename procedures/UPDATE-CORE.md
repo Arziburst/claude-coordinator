@@ -129,4 +129,4 @@ Run only on the owner's command ("update the core", "обнови ядро", any
    and resumed.
 
 **The update's very end** (only when it set or removed the window, the PreCompact hook or the window mark's hook, or moved one of the coordinator's own settings files to the bash guard — hooks load at start, so the running session stays on the shim until then, #620): the coordinator prints the owner
-the commands of TOOLKIT *Pause and resume*, as RESET.md step 6 does; a session cannot restart itself. For a foreground coordinator that is `/exit`, then `claude --resume <its session id>` from the project's root; RESET.md's "NEW session, never --resume" is for a reset only.
+the commands of TOOLKIT *Pause and resume*, as RESET.md step 6 does; a session cannot restart itself. For a foreground coordinator that is `/exit`, then `claude --resume <its session id>` from the project's root; RESET.md's "NEW session, never --resume" is for a reset only. After it the owner looks at the session list: two rows of one coordinator, TOOLKIT *Pause and resume*.

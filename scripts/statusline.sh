@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Status line for coordinator machines (macOS / Linux; Windows: statusline.ps1). Prints bars with their text inside
 #   Opus 5.5 high · 837k/1M 83% · 5h limit 14% · week 92% · reset 50% · #449 W 7/12$
-# - model effort, context used against the threshold set · 5-hour and weekly limits (claude.ai Pro / Max only); in a
+# - model effort, context used over the window in force · 5-hour and weekly limits (claude.ai Pro / Max only); in a
 # coordinator's session also a newer core and the tasks at work - and saves Claude Code's status JSON to
 # ~/.claude/coordinator/statusline.json for the coordinator.
 #   statusline.sh --install    copies this script to <config>/coordinator/statusline/, unless the same or a newer version is there
 #   statusline.sh --session-start    a coordinator's SessionStart hook: records the window this session starts with (TOOLKIT *Usage*)
-# statusline-version: 7
+# statusline-version: 8
 script_version() { tr -d '\r' 2>/dev/null < "$1" | sed -n 's/^# statusline-version: \([0-9][0-9]*\)$/\1/p' | head -n 1; }
 if [ "${1:-}" = --install ]; then
   to="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/coordinator/statusline"; copy="$to/$(basename "$0")"; have="$(script_version "$copy")"
@@ -155,7 +155,7 @@ behind=0; tasks='[]'; restart=""
 case "$name" in *Coordinator*)
   if [ -n "$root" ]; then
     if core_behind; then behind=1; fi
-    if window_stale; then restart=1; else restart=0; fi
+    if window_stale; then restart=1; [ ! -f "$windows/$sid" ] || restart=2; else restart=0; fi   # 2: a record, and it differs
     tasks="$(task_json)"; [ -n "$tasks" ] || tasks='[]'
   fi ;;
 esac
@@ -180,8 +180,10 @@ line_prog='
   def gradient($t): (($now / 5 | fm(8)) / 8) as $s | ($t | length) as $n
     | ([range(0; $n) | . as $k | ((($k / $n + $s) | fm(1)) * 2 - 1 | mag | 1 - .) as $v
         | "\u001b[1;38;2;255;\(80 + 140 * $v | rnd);\(80 - 20 * $v | rnd)m\($t[$k:$k + 1])"] | join("")) + "\u001b[0m";
-  # Beside the number: the window in force is not the one shown. Past 100% is itself a sign: a compaction comes before it, or one large turn after.
-  def restartmark($over): if $restart == "1" or ($restart != "" and $over) then gradient("restart") else empty end;
+  # Beside the bar: the window in force is not the one in the file. Past 100% is itself a sign: a compaction comes before it, or one large turn after.
+  # Where the file holds a number and the record differs or the percent contradicts it, the mark names it (#906).
+  def restartmark($w): if $restart != "" and $lim != "" and ($restart == "2" or $w.con) then gradient("restart → \($lim | tonumber | tok)")
+    elif $restart == "1" or $restart == "2" or ($restart != "" and $w.over) then gradient("restart") else empty end;
   # A working task: a soft lighter wave moves through the fill at every redraw, in the colour its budget has now.
   def wave($t; $pct; $width; $c): cells($t; $width) as $l | at($l; $pct) as $f | (base($c) | split(";") | map(tonumber)) as $b
     | ([range(0; $l | length) | . as $k
@@ -193,17 +195,20 @@ line_prog='
         | wave("#\(.n) \($st) \($sp)/\(.budget)$"; $p; 17; (if $whole < 80 then "green" elif $whole <= 100 then "yellow" else "red" end))
       else bar("#\(.n) \($st) \($sp)$"; 100; 17; "neutral") end;
   ((.model.display_name // "Claude") + (if .effort.level then " \(.effort.level)" else "" end)) as $model
+  # The bar (#906): used_percentage counts over the window in force. More than 2 points off the tokens over the number in the file (else the size of
+  # the model), it is the percent shown, over the first size it agrees with: the record of this session, the size of the model; else tokens * 100 / it.
   | (.context_window | if type == "object" and .used_percentage != null then
        ((.current_usage.input_tokens // 0) + (.current_usage.cache_read_input_tokens // 0) + (.current_usage.cache_creation_input_tokens // 0)) as $u
-       | $lim != "" and $u > ($lim | tonumber) else false end) as $over
+       | (if $lim != "" then ($lim | tonumber) else (.context_window_size // 0) end) as $t | .used_percentage as $q
+       | (if $t > 0 then $u * 100 / $t else 0 end) as $p
+       | (if $u > 0 and $q > 0 and $q < 100 and ($p - $q | mag) > 2 then
+            {p: $q, con: true, t: (first(($rec | tonumber?), .context_window_size | numbers | select(. > 0 and ($u * 100 / . - $q | mag) <= 2))
+              // ($u * 100 / $q | if . >= 150000 then (. / 100000 | rnd) * 100000 else (. / 10000 | rnd) * 10000 end))}
+          else {p: $p, t: $t} end) + {u: $u, over: ($lim != "" and $u > ($lim | tonumber))}
+     else null end) as $w
   | [ (if $behind == "1" then gradient("core ↑") else empty end),
-      restartmark($over),
-      (.context_window | if type == "object" and .used_percentage != null then
-         ((.current_usage.input_tokens // 0) + (.current_usage.cache_read_input_tokens // 0) + (.current_usage.cache_creation_input_tokens // 0)) as $u
-         | (if $lim != "" then ($lim | tonumber) else (.context_window_size // 0) end) as $t
-         | (if $t > 0 then $u * 100 / $t else 0 end) as $p
-         | bar("\($model) · \($u | tok)/\($t | tok) \($p | floor)%"; $p; 34; ($p | level))
-       else $model end),
+      restartmark($w),
+      ($w | if . then bar("\($model) · \(.u | tok)/\(.t | tok) \(.p | floor)%"; .p; 34; (.p | level)) else $model end),
       (.rate_limits.five_hour | if type == "object" and .used_percentage != null then bar("5h limit \(.used_percentage | floor)%"; .used_percentage; 14; (.used_percentage | level)) else empty end),
       (.rate_limits.seven_day | if type == "object" and .used_percentage != null then .used_percentage as $w
          | if (.resets_at | type) == "number" then ((100 - (.resets_at - $now) * 100 / 604800) | if . < 0 then 0 elif . > 100 then 100 else . end) as $g
@@ -219,4 +224,4 @@ line_prog='
       | if .used > 0 then .line += " · " | .used += 3 else . end
       | .line += $p | .used += $w)
   | (.lines + [.line])[]'
-printf '%s' "$input" | jq -r --arg lim "$limit" --argjson now "$(date +%s)" --arg behind "$behind" --arg restart "$restart" --arg cols "${COLUMNS:-}" --argjson tasks "$tasks" "$line_prog" 2>/dev/null || echo "Claude"
+printf '%s' "$input" | jq -r --arg lim "$limit" --argjson now "$(date +%s)" --arg behind "$behind" --arg restart "$restart" --arg rec "$(cat "$windows/$sid" 2>/dev/null)" --arg cols "${COLUMNS:-}" --argjson tasks "$tasks" "$line_prog" 2>/dev/null || echo "Claude"

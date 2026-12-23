@@ -230,7 +230,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   message. A resume under a new job deletes the old job folder (`$CLAUDE_JOB_DIR/tmp`), so nothing
   durable lives there: a lead's notes go in its notes folder beside its worktree (`<its worktree>.lead/`), the coordinator's contracts and
   briefs in the state repository (`coordinator/`). `claude respawn` is not a resume: it
-  restarts a running session on a new Claude binary (and a usage-limit block, *Usage*).
+  restarts a running session on a new Claude binary (and a usage-limit block, *Usage*). **After the owner restarted a coordinator (#906)** he looks at the session list: two rows of one coordinator: he says so to the coordinator, which checks and closes the extra one (`claude stop`, then `claude rm`); the owner never closes one by guess.
 
 ## Working copies
 - **The core's way:** `scripts/start-worker` creates `.claude/worktrees/<branch>` with `git worktree add`
@@ -1397,27 +1397,28 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   response). `scripts/statusline.ps1` (Windows) / `scripts/statusline.sh` (macOS / Linux, needs `jq`)
   save it to `~/.claude/coordinator/statusline.json` (the last session to draw) and to
   `~/.claude/coordinator/sessions/<session_id>.json` (one per session) for the coordinator to read, and print
-  coloured bars with their text inside: `Opus 5.5 high · 837k/1M 83%` against the threshold set (`autoCompactWindow`
-  from the project's local settings, the project's, the account's; else the model's window: with no number the bar shows the model's size, `1M`, while the window in force is 400k, *After a compaction*), `5h limit 14%` where
+  coloured bars with their text inside: `Opus 5.5 high · 837k/1M 83%`, the context over the window in force (`autoCompactWindow`
+  from the project's local settings, the project's, the account's, else the model's size, while the status JSON's `used_percentage` agrees with it; else by that percent: *The window in force*, below), `5h limit 14%` where
   Claude Code passes it, `week 92% · reset 50%` with the share of the 7 days gone; in a session whose name holds
-  `Coordinator`, first `restart` when the window in force is not the one shown (below), then `core ↑` when upstream's tag `stable` (else its main; main alone where `PROJECT.md`'s *Core source* is `main`, #495) differs from the commit `PROJECT.md` records (one detached
+  `Coordinator`, first `restart` when the window in force is not the file's (below; `restart → 500k` names the file's number), then `core ↑` when upstream's tag `stable` (else its main; main alone where `PROJECT.md`'s *Core source* is `main`, #495) differs from the commit `PROJECT.md` records (one detached
   `git ls-remote` for both refs at most once in 12 hours into `<config>/coordinator/core-upstream.txt`, whose line 2 is the record it was read against and line 4 earlier reads' records, any project's on the machine, so each project compares its own (#541): after an update the mark is hidden and the file read again, at most every 10 minutes, #516: the script never waits for
   the network), `#<task> <stage> <spent>/<budget>$` per task of this project's folder with a session at work now (the budget from `coordinator/briefs/<task>-contract.md`, else under `budget:` in the kept brief of the task's first session holding one, a `#<task>.<n>` session never; none: no budget, #505). A task id is any of letters, digits, `-` and `_` (`#558`, `#NBP-658`, `#426-1`); the bars sorted numbers first, then by name; the spent counts the RUNS.tsv rows of the contract's `id:` in the kept brief, else of the task's id (#570); a verifier's, tester's or researcher's kept brief holds its `--contract` too, so a task whose only live session is its verifier keeps its budget and spent (#594).
   Past `COLUMNS` less 4 a whole bar moves to the next line.
   **The window in force (#499, measured on 2.1.318, Windows, by real compactions):** a session reads `autoCompactWindow`
   when its process starts, a start or a `--resume`: a `--bg` session started at 300k, its file edited to 100k, ran to 238k with
   no compaction, the same session resumed compacted on its next message; the control started at 100k compacted past it. An edit, `/clear`
-  and a compaction change nothing (`/clear` also gives the session a new id). The status JSON has no field naming it (its `used_percentage` is counted over it: ONE-TIME's row `coordinator-window`, the check), and the bar's number
-  is the file's. So the project's `SessionStart` entry (one-time step `window-mark-hook`) runs `statusline.sh --session-start` /
+  and a compaction change nothing (`/clear` also gives the session a new id). The status JSON has no field naming it, but its `used_percentage` is counted over it (ONE-TIME's row `coordinator-window`, the check; #906, on 41 status files of 2.1.356 and 2.1.357: tokens * 100 / it falls at the window each session ran with, 1M, 900k or 400k).
+  **The bar (#906)** divides by the file's number, else the model's size, while that percent is within 2 points of the tokens over it. Further off (the percent from above 0 to under 100, with tokens), the percent and the colour are `used_percentage`, and the size is the first it agrees with of the session's record (next) and the model's size, else tokens * 100 / it to the nearest 100k, below 150k to the nearest 10k: with no number in any file, `87k/400k 22%`. A session on a window no file of the project holds (a worker with a safety file) shows that estimate, and below about 18 percent the model's size.
+  The project's `SessionStart` entry (one-time step `window-mark-hook`) runs `statusline.sh --session-start` /
   `statusline.ps1 -SessionStart`, which on `startup` and `resume` records the file's window in
   `<config>/coordinator/windows/<session id>` (older than 30 days removed by the same run), and the mark shows in a coordinator's session when
-  the record differs from the file, when none is recorded and the project has the entry (it started before the entry, or was `/clear`ed), or past
-  100% of a set window: a compaction comes first, or just after one large turn (151k under 100k, measured), which draws the mark until that compaction.
+  the record differs from the file, when none is recorded and the project has the entry (it started before the entry, or was `/clear`ed), when the percent contradicts a number the file holds, or past
+  100% of a set window: a compaction comes first, or just after one large turn (151k under 100k, measured), which draws the mark until that compaction. For a differing record or a contradicted number the mark names the file's number: `restart → 500k · Opus 5.6 high · 926k/1M 93%` is a session at 1M whose file says 500000; past 100% alone, or with no record, plain `restart`.
   A session cannot restart itself: the commands are in *Pause and resume*. The check: `/context` in the session
   shows the window in force, `Tokens: … / <window>` (no model call); for what a new session would take,
   the command of ONE-TIME's row `coordinator-window`, `claude -p "/context" --no-session-persistence --output-format json --model <the session's model>`, from the project's root in PowerShell or a macOS / Linux shell
   (in Git Bash with `MSYS_NO_PATHCONV=1`, or MSYS turns `/context` into a path and it goes to the model as a prompt).
-  `--autocompact` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` win over the file; `modelSettings` by their own order (measured: user 250k under a project's 300k gives 300k, alone 250k; project 250k over it 250k; local 300k over that 300k); the bar reads none. `/autocompact <n>`
+  `--autocompact` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` win over the file; `modelSettings` by their own order (measured: user 250k under a project's 300k gives 300k, alone 250k; project 250k over it 250k; local 300k over that 300k); the bar reads none and shows them only by the percent. `/autocompact <n>`
   does not change the session it runs in (`/context` still the old number; under a project's number it prints "a higher-priority override is active") and saves `modelSettings.<model>.autoCompactWindow` in the
   user settings, which a project's number overrides. Both write each file (`statusline.json` and
   the session's copy) to `statusline.<pid>.tmp` and move it over, so neither is ever seen half-written
