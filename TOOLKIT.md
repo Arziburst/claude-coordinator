@@ -79,14 +79,17 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   settings examples, the coordinator variant goes in its own settings (one-time step
   `after-compact-hook`) — the project's `.claude/settings.json` too: workers launched from the root
   load it, and it stays silent in a session with a kept brief or working in a worktree (#217).
-  **The compaction window (#421):** the core sets none for the coordinator (#519; 500000 of #421 is
-  removed at the next update): it runs with the account's `autoCompactWindow` or Claude Code's tuned window for the
-  model (1000000 on Haiku, Sonnet and Opus). A number of the project's own in `PROJECT.md` *Settings* is written as
-  `autoCompactWindow` in the project's local `.claude/settings.json` (the one-time step `coordinator-window`). Workers
+  **The compaction window (#421, #887):** the core writes the number, one top-level `autoCompactWindow`: 1000000 for a main
+  coordinator (#519; 500000 of #421 is replaced by it at the next update), 500000 for a partner (below). Measured on three machines on
+  2026-12-23 (Claude Code 2.1.357, `claude -p "/context"`): no number, or `"auto"`, means 400k for every model (Opus 5.5 and 5.6,
+  Sonnet 5.6, Fable 5.2), a number per model (`modelSettings`) lapses with the next model, one top-level number holds for every
+  model, and a running session keeps the window it started with, so a change counts from the next start. The main's number, or
+  a number of the project's own in `PROJECT.md` *Settings*, is written as
+  `autoCompactWindow` in the project's local `.claude/settings.json` (the one-time step `coordinator-window`: what is written where, and its check by `/context`). Workers
   launched from the root load that file too (measured: a project's number over the account's), and a number in the
-  worker safety file wins over it, so the step writes there the number workers ran with before. Session-insights'
-  `context` line counts over the window `--window` gives, default 1000000. The one exception (#836): a partner
-  coordinator runs with 500000 per model in the project's git-ignored `.claude/settings.local.json` on its machine, set at its birth (PARTNER *Birth* step 5); the main keeps the full window.
+  worker safety file wins over it, so the step writes there the number workers ran with before, when the file holds none. Session-insights'
+  `context` line counts over the window `--window` gives, default 1000000. The partner's number (#836): a partner
+  coordinator runs with 500000, the same key, in the project's git-ignored `.claude/settings.local.json` on its machine, set in its own session (PARTNER *Birth* step 5); the main keeps the full window.
   **The checkpoint before a compaction (#342):** beside the coordinator's `SessionStart` entry, and only
   there (never a worker's or an assistant's settings), a `PreCompact` entry runs
   `scripts/hooks/before-compact.sh` (Windows `before-compact.ps1`) with a timeout above the listing's
@@ -1392,7 +1395,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   save it to `~/.claude/coordinator/statusline.json` (the last session to draw) and to
   `~/.claude/coordinator/sessions/<session_id>.json` (one per session) for the coordinator to read, and print
   coloured bars with their text inside: `Opus 5.5 high · 837k/1M 83%` against the threshold set (`autoCompactWindow`
-  from the project's local settings, the project's, the account's; else the model's window), `5h limit 14%` where
+  from the project's local settings, the project's, the account's; else the model's window: with no number the bar shows the model's size, `1M`, while the window in force is 400k, *After a compaction*), `5h limit 14%` where
   Claude Code passes it, `week 92% · reset 50%` with the share of the 7 days gone; in a session whose name holds
   `Coordinator`, first `restart` when the window in force is not the one shown (below), then `core ↑` when upstream's tag `stable` (else its main; main alone where `PROJECT.md`'s *Core source* is `main`, #495) differs from the commit `PROJECT.md` records (one detached
   `git ls-remote` for both refs at most once in 12 hours into `<config>/coordinator/core-upstream.txt`, whose line 2 is the record it was read against and line 4 earlier reads' records, any project's on the machine, so each project compares its own (#541): after an update the mark is hidden and the file read again, at most every 10 minutes, #516: the script never waits for

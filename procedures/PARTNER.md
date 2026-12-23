@@ -125,12 +125,14 @@ would miss the partner's own rounds; rows written there collide at the next merg
    main hands it those checks and knows what CI lacks. The partner also makes `partners/<label>/RUNS.tsv` with
    the header line of `state`'s `RUNS.tsv`: start-worker refuses a `--state` folder holding neither `RUNS.tsv`
    nor `briefs/`, and a `--runs` file that does not exist.
-5. **The partner's compaction window (#836):** `"modelSettings": {"<model>": {"autoCompactWindow": 500000}}` for each model
-   it runs, in the project's git-ignored `<project>/.claude/settings.local.json` on its machine, on the owner's word typed in
+5. **The partner's compaction window (#836, #887):** top-level `"autoCompactWindow": 500000`, in place of the per-model form
+   (`modelSettings`: it lapsed with the next model, a partner's 500000 for Opus 5.5 left it at 400k on 5.6), in the project's git-ignored `<project>/.claude/settings.local.json` on its machine, on the owner's word typed in
    its session (a settings change, never relayed: *Whose word*): it reaches only this project's sessions, not another
-   project's coordinator on the machine; workers keep their safety file's number. After its next start (TOOLKIT *Usage and limits*)
-   it checks that `/context` shows `/ 500000` and notes it. Why: the main keeps the state, the journal and the owner's decisions; Claude
-   Code's `auto` compacted the macOS partner at ~368k, a window nobody chose. The main keeps the full window (TOOLKIT *After a compaction*).
+   project's coordinator on the machine; workers keep their safety file's number, written there in the same step when the file holds none (ONE-TIME's row `coordinator-window`).
+   A partner born before #887 does this once, in its own session, when the core copy it takes through `state` moves past that change: it shows the owner the exact key and file, and the yes is typed there.
+   Right after writing it runs that row's check, which shows `/ 500k`; after its next start (TOOLKIT *Usage and limits*)
+   it checks that `/context` shows `/ 500k` and notes it. Why: the main keeps the state, the journal and the owner's decisions; Claude
+   Code's `auto` compacted the macOS partner at ~368k, a window nobody chose. The main keeps the full window, 1000000 by its own step (TOOLKIT *After a compaction*); neither step writes the other's file.
 
 ## Moving an existing copy onto this procedure
 1. The owner's *Partners* lines come first (*Declaring one*).
