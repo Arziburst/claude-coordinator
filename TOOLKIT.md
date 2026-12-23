@@ -1404,7 +1404,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   **The window in force (#499, measured on 2.1.318, Windows, by real compactions):** a session reads `autoCompactWindow`
   when its process starts, a start or a `--resume`: a `--bg` session started at 300k, its file edited to 100k, ran to 238k with
   no compaction, the same session resumed compacted on its next message; the control started at 100k compacted past it. An edit, `/clear`
-  and a compaction change nothing (`/clear` also gives the session a new id). The status JSON has no such field, and the bar's number
+  and a compaction change nothing (`/clear` also gives the session a new id). The status JSON has no field naming it (its `used_percentage` is counted over it: ONE-TIME's row `coordinator-window`, the check), and the bar's number
   is the file's. So the project's `SessionStart` entry (one-time step `window-mark-hook`) runs `statusline.sh --session-start` /
   `statusline.ps1 -SessionStart`, which on `startup` and `resume` records the file's window in
   `<config>/coordinator/windows/<session id>` (older than 30 days removed by the same run), and the mark shows in a coordinator's session when
@@ -1412,7 +1412,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   100% of a set window: a compaction comes first, or just after one large turn (151k under 100k, measured), which draws the mark until that compaction.
   A session cannot restart itself: the commands are in *Pause and resume*. The check: `/context` in the session
   shows the window in force, `Tokens: … / <window>` (no model call); for what a new session would take,
-  `claude -p "/context" --no-session-persistence --output-format json` from the project's root in PowerShell or a macOS / Linux shell
+  the command of ONE-TIME's row `coordinator-window`, `claude -p "/context" --no-session-persistence --output-format json --model <the session's model>`, from the project's root in PowerShell or a macOS / Linux shell
   (in Git Bash with `MSYS_NO_PATHCONV=1`, or MSYS turns `/context` into a path and it goes to the model as a prompt).
   `--autocompact` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` win over the file; `modelSettings` by their own order (measured: user 250k under a project's 300k gives 300k, alone 250k; project 250k over it 250k; local 300k over that 300k); the bar reads none. `/autocompact <n>`
   does not change the session it runs in (`/context` still the old number; under a project's number it prints "a higher-priority override is active") and saves `modelSettings.<model>.autoCompactWindow` in the

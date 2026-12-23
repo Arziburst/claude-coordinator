@@ -87,7 +87,7 @@ coordinator moving to another machine is no partner ([HANDOFF.md](HANDOFF.md)).
   (`git show <commit>:partners/<label>/contracts/<task>.md`) into `briefs/<branch, / as ->-contract.md`, as from
   `state` in the first way. An edit of the file that no start message named is the partner's message, not the contract.
 - **A partner's first step after any pause** (a restart, a compaction, a time offline): fetch and merge
-  `state`, then read its lines of the assignment record — not its messages. A line may lag one step behind the
+  `state` (when the merge moved the core copy: the window key of *Birth* step 5, its yes typed there), then read its lines of the assignment record — not its messages. A line may lag one step behind the
   partner's last message, never run ahead: its notes, branch and running sessions decide where the task stands;
   it starts nothing its notes show started and tells the main of a lagging line in one message. Two traps of
   `git merge origin/state`:
@@ -126,7 +126,7 @@ would miss the partner's own rounds; rows written there collide at the next merg
    the header line of `state`'s `RUNS.tsv`: start-worker refuses a `--state` folder holding neither `RUNS.tsv`
    nor `briefs/`, and a `--runs` file that does not exist.
 5. **The partner's compaction window (#836, #887):** top-level `"autoCompactWindow": 500000`, in place of the per-model form
-   (`modelSettings`: it lapsed with the next model, a partner's 500000 for Opus 5.5 left it at 400k on 5.6), in the project's git-ignored `<project>/.claude/settings.local.json` on its machine, on the owner's word typed in
+   (`modelSettings`: it lapsed with the next model, a partner's 500000 for Opus 5.5 left it at 400k on 5.6; the file's old `modelSettings.<model>.autoCompactWindow` lines are removed when the top-level key is written, the rest kept), in the project's git-ignored `<project>/.claude/settings.local.json` on its machine, on the owner's word typed in
    its session (a settings change, never relayed: *Whose word*): it reaches only this project's sessions, not another
    project's coordinator on the machine; workers keep their safety file's number, written there in the same step when the file holds none (ONE-TIME's row `coordinator-window`).
    A partner born before #887 does this once, in its own session, when the core copy it takes through `state` moves past that change: it shows the owner the exact key and file, and the yes is typed there.

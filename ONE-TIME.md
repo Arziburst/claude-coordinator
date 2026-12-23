@@ -3,7 +3,7 @@
 Settings and checks that run once: at init, or at the first "update the core" after the core added
 them. They work like database migrations: this catalog lists every step the core has ever added, and
 each project's `coordinator/CHECKLIST.md` records which of them ran there, so an update asks only what
-is new and never asks a recorded answer again (CORE §3, [procedures/UPDATE-CORE.md](procedures/UPDATE-CORE.md)).
+is new and never asks a recorded answer again, a row whose *Re-run on a change* names it aside (CORE §3, [procedures/UPDATE-CORE.md](procedures/UPDATE-CORE.md)).
 
 ## The catalog
 
@@ -54,7 +54,7 @@ is new and never asks a recorded answer again (CORE §3, [procedures/UPDATE-CORE
 - **Re-run on a change:** `branch-protection` and `state-private` are offered again when the
   repository's visibility differs from the one their CHECKLIST note recorded (`gh repo view --json
   visibility`, read at start): a public repository brings fork PRs and free branch protection.
-- **Re-run on a change, `coordinator-window` (#519, #887):** offered again, once, also over an earlier `declined`, with the measured window beside it (the row's check, run first),
+- **Re-run on a change, `coordinator-window` (#519, #887):** offered again, once, also over an earlier `declined` (a `declined` line written at a core at or past #887 ends the once: it is never asked again unless the owner asks), with the measured window beside it (the row's check, run first),
   to every project whose files lack the key of its role: no top-level `autoCompactWindow` in the main's local file (a per-model number is not that key; this repairs a coordinator left at 400k),
   or, in a partner's own session, none in its `.claude/settings.local.json` (PARTNER *Birth* step 5). #519's removal of #421's number becomes its replacement: where the main's file holds
   `"autoCompactWindow": 500000` and `PROJECT.md` *Settings* holds no number of the project's own (no row, none in it, or 500000 with a Source other than
@@ -80,7 +80,7 @@ In the coordinator's own git (CORE §12b), one line per step that ran, newest la
 - **core** — the claude-coordinator commit the project ran on; **machine** — `hostname` for a
   machine row, `-` for a project row.
 - **result** — `done` · `failed` (offered again at the next update) · `declined` (never asked again
-  unless the owner asks) · `n/a` (does not apply, e.g. no code host; the note says why).
+  unless the owner asks, a row whose re-run names `declined` aside) · `n/a` (does not apply, e.g. no code host; the note says why).
 - **When it is written:** the init quiz and its setup fill it (INIT 3.5); every "update the core"
   offers the rows missing for this project or this machine (UPDATE-CORE step 3); a new machine offers
   its machine rows (HANDOFF). A step run again later on the owner's word gets a new line; the newest

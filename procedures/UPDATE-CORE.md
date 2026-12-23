@@ -118,7 +118,7 @@ Run only on the owner's command ("update the core", "обнови ядро", any
    Where the user settings' `statusLine` points at the machine's neutral copy, run `scripts/statusline --install` from the new core copy — automatic, it replaces that copy only by a newer version (TOOLKIT *Usage*).
    Run the one-time checks the owner said yes to, `coordinator-window` (then its row's check: the window is measured, never taken from the text) and `window-mark-hook`; write a `CHECKLIST.md` line for every *Not done yet*
    and *found* row — `done`, `failed`, `declined` or `n/a` — so a declined step is never asked again
-   unless the owner asks.
+   unless the owner asks, a row whose re-run names `declined` aside (ONE-TIME *Re-run on a change*).
 5. **Layout:** `coordinator/` not yet its own git repository hidden from the project's git
    ([INIT.md](INIT.md)) → one line in the report, "a new init is needed"; nothing is migrated.
 6. **Resume** every session paused in step 4, after the self-test: an idle one with a one-line
