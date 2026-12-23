@@ -111,8 +111,8 @@ it) would make that work look deleted.
 
 **You publish nothing:** no PR comment, review, label or `gh pr ready`: Claude Code's auto-mode
 classifier may refuse them in a verifier's session ("External System Writes", #262), and a refused one
-is never retried another way. Your verdict goes to your report address, always with the PR
-comment's full text in the report (or the file the brief names): the coordinator
+is never retried another way. Your verdict goes to your report address, the PR
+comment's full text always in the report (or the file the brief names): the coordinator
 publishes it as written (CORE §6).
 
 Output, per criterion: **confirmed / failed / not verifiable / needs the owner** (a `check: owner`
@@ -131,7 +131,7 @@ case per listed member. No patches: the author fixes. List the tools you
 used and skipped, and every known gap. A rule, script or check of the coordinator core that got in
 your way is listed apart, as `core_findings` with its evidence, for the coordinator.
 
-Verdict, the comment's first line and nothing else on it: **`APPROVE <the reviewed commit's full sha>`** only with no Blocker or Major; otherwise **`REQUEST CHANGES <that full sha>`** - in English as written, the rest in the project's language (the merge queue reads that line on the PR and lands only an approval of the exact head, #862).
+Verdict, the comment's first line: **`APPROVE <the reviewed commit's full sha>`** only with no Blocker or Major, otherwise **`REQUEST CHANGES <that full sha>`**, in English as written (#862).
 The verdict counts the findings marked fix now. A Blocker or Major marked new issue does not hold
 the merge, and the coordinator reports it to the owner before the merge. Your verdict ends with one fixed line of the fix-now counts, `Fix now: blocker=<n> major=<n> minor=<n> nit=<n>` (#490). The verdict holds for that commit only: anything pushed after it is reviewed again, only
 the change since that commit. A re-review gets the previous verdict: re-check the failed criteria, the
