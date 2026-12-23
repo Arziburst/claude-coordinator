@@ -681,6 +681,7 @@ qpr 15 "$H15" 15-over
 for v in 15 "15:" $'15:\t' "x:the owner said yes" ":the owner said yes"; do   # no colon, no words, blank words, a number not digits, an empty number
   run land 15 --poll 0 --over-bounds-ok "$v"; code 1; notcalled "pr merge 15"
 done
+for v in 15 "15:" "x:yes" "15:a --no-verdict-ok 16:b"; do run land 15 --poll 0 --no-verdict-ok $v; code 1; count 1 '^--no-verdict-ok'; notcalled "pr merge 15"; done   # --no-verdict-ok (#862): the same usage errors, and two in one run
 
 fresh "the branch-named contract before the id-named: a part suffix, a / in the branch, both copies with different bounds"
 qbranch 30a-part 5; H30=$QH; qbranch 31/slash-name 5; H31=$QH; qbranch 32-both 5; H32=$QH; qc() { sed "s/src\/\* 3/src\/* $2/" coordinator/briefs/16-contract.md > "coordinator/briefs/$1-contract.md"; }
@@ -758,6 +759,7 @@ if command -v jq >/dev/null 2>&1; then
 54|M|r 1 OWNER COMMENTED:@ APPROVE @\nits notes
 55|M|r 1 MEMBER APPROVED:@ fine
 56|M|c 1 OWNER REQUEST CHANGES @;C 2 OWNER APPROVE @
+57|M|c 1 OWNER APPROVE @;C 2 NONE REQUEST CHANGES @
 61|N|
 62|N|c 1 OWNER APPROVE ^;r 2 OWNER APPROVED:^ an older head
 63|N|c 1 OWNER APPROVE %
@@ -770,6 +772,7 @@ if command -v jq >/dev/null 2>&1; then
 70|R|c 1 OWNER APPROVE @;r 2 COLLABORATOR CHANGES_REQUESTED:@ not yet
 71|F comments|c 1 OWNER APPROVE @
 72|F reviews|c 1 OWNER APPROVE @
+73|R|c 1 OWNER APPROVE @;c 1 MEMBER REQUEST CHANGES @;r 1 OWNER APPROVED:@ fine;r 2 OWNER DISMISSED:@ APPROVE @
 EOF
   # the queue's own merge, a real history: 80-m's approved commit V[0], main merged in six times (V[1], a real merge bringing README, to V[6]); V[7]: a commit beside main merged in, never the queue's
   qbranch 80-m 2; V=("$QH"); echo 2 > README; qg commit -q -am "main 1"; qg checkout -q 80-m; qg merge -q --no-ff -m "merge 1" main; V[1]="$(qg rev-parse HEAD)"; qg checkout -q main
@@ -777,9 +780,10 @@ EOF
   X="$(qg commit-tree -p main -m beside "main^{tree}")"; V[7]="$(qg commit-tree -p "$V" -p "$X" -m "merge beside" "$V^{tree}")"; qg push -q origin main "${V[6]}:refs/heads/80-m" 2>/dev/null; echo 1 > "$STUB_D/behind-$X-main"; echo README > "$STUB_D/cmp-$V-${V[1]}"
   # #80 lands by its first parent's verdict; #81, the same head, its files met by the merge; #82 five steps back; #83 six; #84 its second parent not in the base
   for x in 80:1:M 81:1:N 82:5:M 83:6:N 84:7:N; do IFS=: read -r n i e <<< "$x"; qpr "$n" "${V[$i]}" 80-m; vput "$n" "$V" 'c 1 OWNER APPROVE @'; vexp "$n" "${V[$i]}" "$e"; echo src/80-m.txt > "$STUB_D/files-$n"; done; echo README >> "$STUB_D/files-81"
-  run land $vn --poll 0; code 3; haslines "$VL"; both '^NO VERDICT #72: ' 'could not be read' '(gh: Server Error (HTTP 502))'; count 15 '^NO VERDICT #'; nowrite; hasnt "MERGED #"; has "merge-queue: 0 merged, left: #61 (NO VERDICT), #62 (NO VERDICT), "
+  run land $vn --poll 0; code 3; haslines "$VL"; both '^NO VERDICT #72: ' 'could not be read' '(gh: Server Error (HTTP 502))'; count 16 '^NO VERDICT #'; nowrite; hasnt "MERGED #"; has "merge-queue: 0 merged, left: #61 (NO VERDICT), #62 (NO VERDICT), "
   run land 61 $vm 81 83 --poll 0 --dry-run --no-verdict-ok "81:the owner said so, land it"; code 3; haslines "$VD$(printf '%s' "$VL" | grep -E '^NO VERDICT #(61|83):')"; count 2 '^NO VERDICT #'
   has "the owner said so, land it"; hasline "[dry-run] gh pr merge 81 --squash --match-head-commit ${V[1]}"
+  hasline "verdict ignored #57: REQUEST CHANGES by u57 (NONE)"; hasline "VERDICT #81: no approval of ${V[1]:0:7} is posted on the PR - passed on the owner's words: the owner said so, land it"   # the worker's rows (#862): 57 a refusal by NONE, said and not counted; 73 a tie at the newest time between an approval, a refusal and an approval, a dismissed review after them counting for nothing (the count above: 15 and this one)
 else echo "merge-queue: no jq - the #862 JSON cases not run"; fi
 
 # the wrong folder: a subfolder, another repository (its origin lacks the branch), no repository at all
