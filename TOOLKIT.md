@@ -260,12 +260,13 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   rounds = the id's worker rounds (its worker rows' distinct starts: a `--later-round` row adds none, #806) plus this start; round 3 or later, or the task's rows summing to at least twice
   `budget.cost`, is refused with the numbers (`refused: round <n>, task <id>, spent <sum> against estimate <cost>, API
   list price`) unless `--owner-ok <the owner's words>` / `-OwnerOk`, printed (a contract's id with no `-<part>` - a part only when the text before its last dash ends in a digit, so a prefixed `gps-7` has none, #847 - ends the refusal with `(a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)`: a part of a task delivered in parts is its own id, counted on its own rows, #793); with no contract (#616) the id is the name's
-  (`#<id> <role>:`; letters, digits, `_`, `-`; matched whole) and, when it has worker rows, the round count alone gates it, the line saying the cost rule could not
+  (`#<id> <role>:`; letters, digits, `_`, `-`; matched whole) and,
+  **the role (#882)** is read from the name once: `<role>:`, or with a round `<role> r<n>:` / `<role> <n>:` for worker, lead, tester, verifier, critic, researcher and scout, each after an optional `#<id> `; any other name (`#7 part 2: x`) has no role and is gated as a worker, and a refusal that rests on the role ends with the role read and the two forms; when it has worker rows, the round count alone gates it, the line saying the cost rule could not
   apply; no log, no contract and no rows for the name's id, a lead's
-  sub-contract, another role or an assistant is one `round gate:` line and no gate. A mistyped `-OwnerOk` is swallowed
+  sub-contract, another role or an assistant is one `round gate:` line and no gate. **The critic (#882):** a worker's, a lead's or a tester's contract of a kind other than `trivial` (not a sub-contract), with a run log holding no row of role `critic` for its id (a part's: or its task's id), gets one line `WARN … (CORE §4 step 2), unless PROJECT.md Settings, Critic, is off`, never a stop. `--base origin/<branch>` is read as `<branch>`; a base neither on origin nor a local branch is refused: a branch name, never a commit. A mistyped `-OwnerOk` is swallowed
   by param() and the gate still refuses. A round given by a message passes no gate (CORE §4 step 5); a running
   session has no row yet, so its spend is not in the sum. **The lead's go gate (#558):** a lead's sub-task (named
-  `#<n>.<m> …`, or `--report-to` a `#<n> lead: …`) is refused (`send the plan, wait for go`, roles/lead.md step 2) until
+  `#<n>.<m> …`, or `--report-to` a `#<n> lead: …`, `#<n> lead r<k>: …` or `#<n> lead <k>: …`) is refused (`send the plan, wait for go`, roles/lead.md step 2) until
   the coordinator's go: one line into the lead's notes, `printf '%s go: <words>\n' "$(date -u +%FT%TZ)" > <the lead's
   worktree>.lead/go.txt` (PowerShell: `Set-Content <the lead's worktree>.lead/go.txt "$(Get-Date -Format s) go: <words>"`),
   or `--go "<the coordinator's words>"` / `-Go`; one `go gate:` line; the coordinator's own starts pass no gate. When the budget is plainly enough, the
@@ -278,7 +279,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
 - **Several repositories, one coordinator (#613):** `PROJECT.md` *Repositories* names each repository's
   root, default branch and safety file. Only the project's own repository holds `coordinator/`. A session in
   another one starts with `start-worker --repo <its root> --state <the project's coordinator folder>` (`-Repo`,
-  `-State`): the round gate reads `<state>/RUNS.tsv` (`--runs` still wins), the contract's copy goes to
+  `-State`; `--runs` outside `--repo`'s folder without it prints `another repository of one project: add --state <the folder of --runs>, …`, #882): the round gate reads `<state>/RUNS.tsv` (`--runs` still wins), the contract's copy goes to
   `<state>/briefs/`, an assistant's folder is `<state>/assistants/<name>`. Its PRs land with `merge-queue land
   <pr>@<sha> --state <the same folder>`, run from that repository's root: the queue reads the copy there and
   checks the bounds. One safety file serves them all: its `COORD_PROTECTED_ROOT` lists every root, `|` between
@@ -1131,7 +1132,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   lower bound in output only: each cache write is priced by the 5-minute / 1-hour split in its own usage
   (5 minutes at 1.25 times the input price, the rest at `prices.txt`'s write price); the number that counts is its parent's, which holds it exactly. **`runs add --in <parent> --tokens <n> --agent <agentId>`** (#490)
   writes that reading into the row: tokens, start, wall, active, `own_cost` at `prices.txt` next to the log and `machine`
-  (`macos`, `linux`, `windows`); the cost cell stays `in <parent>`, `own_cost` is never summed; a transcript it cannot read leaves
+  (`macos`, `linux`, `windows`); the cost cell stays `in <parent>`, and `runs task` alone adds `own_cost` (#866: the round gate's sum and the watch limit; never a sub-contract's row, which the lead's session holds); a transcript it cannot read leaves
   the row as without `--agent`, with a note. **The later round of an agent (#863):** a subagent resumed by SendMessage appends to the same `agent-<id>.jsonl` (measured 2026-12-22: 21 → 26 lines), so its next `--agent` row subtracts as `--later-round` does: tokens, `own_cost` and active less the earlier rows of that transcript start, the same task and the same role whose cost is `in …` (floored at 0), start and wall the transcript's; no record since them: refused (exit 2, a line `runs:` naming their start, the file unchanged). The residual: two agents of one task and one role started in the same second are not told apart, the second one's row is read as the first one's later round. Earlier `--tokens 0` rows carry no start, so the first `--agent` row after them counts the whole transcript. `--findings "<the verifier's Fix now line>"` writes `fix_now`. These columns follow
   the header, else CORE §7's 15, and only when set, so older rows and readers by the header stay as they are. The task notification's
   `subagent_tokens` is the subagent's last context size, not its spend (#232). **Time per run** (CORE §7a): for one session or subagent
@@ -1168,7 +1169,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   in the file's header order (else CORE §7's; the names an older header lacks after it, in CORE §7's order: `check`,
   `task`, the duplicate refusal and run-stats read that same map, the header never rewritten, #497), its tokens,
   cost, start, wall and active read from `session-tokens <id>`, and prints it. The result is one of `approved` `done` `pass` `rework <n>`
-  `escalated` `failed` `dropped` (stopped without a result) `ready`; any other word is refused (exit 2), as
+  `escalated` `failed` `dropped` (stopped without a result) `ready`; any other word is refused (exit 2, the line saying which word fits; a missing argument or value is named in one line `runs:`, #884), as
   is a missing transcript (exit 1) and a second row of the same session start and role (exit 1; a later round of a resumed session takes `--later-round` / `-LaterRound`, #806: its cost, tokens and active the session's less the earlier rows' of that start and role, its wall the session's; an
   assistant's rows share their start and are allowed, their cost the session's since that assistant's
   previous row; so are a coordinator's. Both rest on the session's `priced` total at `prices.txt` next to the log, not on the `cost` line, which reads low when a process ended without a stop; the next row so makes up what earlier rows missed; no `prices.txt`, or a model not in it: the `cost` line as before, and a line `runs:` says why, #624). **The coordinator's own row, one per day (#389):** `add --log
