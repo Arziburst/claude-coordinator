@@ -45,6 +45,12 @@
 #     line's start=; a session is logged when a row's start cell equals it. --since: only sessions whose
 #     start date is that date or later. Output: `MISSING <id> <name> <start>` per session, exit 0; none:
 #     `ALL LOGGED`, exit 0; claude failing: exit 1, never ALL LOGGED. It writes nothing.
+#   check --self <id> (#883): also that session's subagents with no row - <config>/projects/<any folder>/<self>/subagents/agent-<id>.jsonl (a short --self, 8
+#     characters: the folder whose name starts with it). Start = the first record's timestamp cut to the second (none in it: `-`); type = `agentType` of the sibling
+#     agent-<id>.meta.json (`isBuiltIn` true: never listed; no meta, or neither field: `-`). Covered per start second by the rows whose cost cell starts `in ` (k rows
+#     cover k of its n; a row without a start covers nothing). After the session lines, newest first, at most 10: `MISSING-AGENT <id> <type> <start>`, then one line
+#     `MISSING-AGENT <n> more, the oldest <start> (--since <YYYY-MM-DD> lists from a date)`; with --since every one from that date, no limit. No word of a prompt or
+#     a description is printed. `ALL LOGGED` only with no session and no agent missing. No --self, or no such folder: the output as before.
 set -u
 [ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2; }
 kind="$1"; shift
@@ -570,6 +576,49 @@ fresh "add: a refused result word - today's line, then in the same line the word
 printf '%s\n%s\n' "$H" "$OLD" > "$L"; cp "$L" "$L.before"; T="runs: result 'changes requested' is not one of: approved done pass 'rework <n>' escalated failed dropped ready"
 runio add --log "$L" --session $W1S "${A[@]}" --result "changes requested"; one882 "^$T"; t="${out#"$T"}"
 case "$t" in *'rework <n>'*failed*ready*|*'rework <n>'*ready*failed*|*failed*'rework <n>'*ready*|*failed*ready*'rework <n>'*|*ready*'rework <n>'*failed*|*ready*failed*'rework <n>'*) ok ;; *) bad "after today's line, not all of: rework <n>, failed, ready" ;; esac
+
+# #883: check --self also names that session's subagents with no row. Fixture agents of two sessions, each in a project folder of another name; no real transcript or text
+SX=1a2b3c4d-0000-4000-8000-000000000883 SY=2b3c4d5e-0000-4000-8000-000000000883; SD="$CLAUDE_CONFIG_DIR/projects"; mkdir -p "$SD/-any-883/$SX/subagents" "$SD/-else-883/$SY/subagents"
+n=883   # fresh's counter began again at 1 above (a `read -r n` of the #490 case): these logs get numbers no earlier case used, never a directory left in a log's place
+# sub <folder>/<session> <agent id> <the first record's timestamp|""> <agentType|- for no meta> [<isBuiltIn>]: the transcript's first record, the prompt in it, and its meta (one line, no line end)
+sub() { local f="$SD/$1/subagents/agent-$2"
+  printf '{"parentUuid":null,"isSidechain":true,"agentId":"%s","type":"user","message":{"role":"user","content":"SECRET883 prompt"},"uuid":"u1"%s,"cwd":"/x"}\n' "$2" "${3:+,\"timestamp\":\"$3\"}" > "$f.jsonl"
+  [ "$4" = - ] || printf '{"agentType":"%s","isBuiltIn":%s,"description":"SECRET883 words"}' "$4" "${5:-false}" > "$f.meta.json"; }
+arow() { printf '2026-11-22\t88\tverifier\tverifier\topus\tlow\t-\t100\t%s\tpass\t%s\t1\t1\t\t-\n' "$1" "$2"; }   # arow <cost cell> <start>: a run row
+x=-any-883/$SX; sub $x aa01 2026-11-01T10:00:00.000Z verifier; sub $x aa02 2026-11-02T10:00:05.250Z tester; sub $x aa03 2026-11-03T10:00:07.000Z critic
+sub $x bb01 2026-11-04T09:30:00.100Z critic; sub $x bb02 2026-11-04T09:30:00.900Z critic; sub $x cc01 2026-11-05T10:00:00.000Z claude-code-guide true
+sub $x dd01 2026-11-06T08:00:00.000Z -; sub $x dd02 2026-10-20T08:00:00.000Z -; printf '{"description":"SECRET883 words"}' > "$SD/$x/subagents/agent-dd02.meta.json"
+sub $x ee01 "" verifier; printf '{"type":"assistant","timestamp":"2026-11-07T10:00:00.000Z"}\n' >> "$SD/$x/subagents/agent-ee01.jsonl"
+# the rows: aa01's start twice (a later round), one of bb01 and bb02's second under a short id, an old one without a start; the listing holds no finished session
+fresh "check --self: three subagents, one with a row - the two without named with their type and start; the second row of the first's start hides neither"
+{ printf '%s\n' "$H"; arow "in coordinator" 2026-11-01T10:00:00Z; arow "in coordinator" 2026-11-01T10:00:00Z; arow "in ${SX:0:8}" 2026-11-04T09:30:00Z; arow "in coordinator" ""; } > "$L"
+one $DI $DIS "#22 worker" done idle; run check --log "$L" --root "$ROOT" --self $SX; code 0; o1="$out"
+has "^MISSING-AGENT aa03 critic 2026-11-03T10:00:07Z\$"; has "^MISSING-AGENT aa02 tester 2026-11-02T10:00:05Z\$"; hasnt " aa01 "
+name="check --self: two of one start second, one row of it (in <short id>) - one named"
+[ "$(printf '%s\n' "$out" | grep -cE '^MISSING-AGENT bb0[12] critic 2026-11-04T09:30:00Z$')" = 1 ] && ok || bad "want one line, of bb01 or bb02"
+name="check --self: isBuiltIn true is not listed; no meta, and a meta with neither field: listed with -"
+hasnt " cc01 "; has "^MISSING-AGENT dd01 - 2026-11-06T08:00:00Z\$"; has "^MISSING-AGENT dd02 - 2026-10-20T08:00:00Z\$"
+name="check --self: no timestamp in the first record - listed with -; the row without a start does not cover it"
+has "^MISSING-AGENT ee01 verifier -\$"
+name="check --self: newest first; six lines, none of another session's agents; never ALL LOGGED with an agent missing; no word of a prompt or a description"
+[ "$(printf '%s\n' "$out" | awk '$1 == "MISSING-AGENT" && $4 != "-" { printf "%s ", $2 }' | sed 's/bb0[12]/bb/')" = "dd01 bb aa03 aa02 dd02 " ] && ok || bad "the order by start, want: dd01 bb0x aa03 aa02 dd02"
+[ "$(printf '%s\n' "$out" | grep -c .)" = 6 ] && ok || bad "lines: $(printf '%s\n' "$out" | grep -c .), want 6"; hasnt "ALL LOGGED"; hasnt SECRET883
+name="check --self: the short id (8 characters) gives the same as the full one"
+run check --log "$L" --root "$ROOT" --self ${SX:0:8}; { [ "$out" = "$o1" ] && [ "${out#MISSING-AGENT }" != "$out" ]; } && ok || bad "differs from the full id's output, or names no agent"
+# 12 agents of the other session, their ids not in the order of their starts (the day 9 + i, the second i); $all their lines newest first, $top the 10 newest, each after a line end
+all="" top="" nl=$'\n'; i=12; while [ $i -ge 1 ]; do case $((i % 3)) in 0) ty=verifier ;; 1) ty=critic ;; *) ty=tester ;; esac; printf -v s '%02d' $i; s="2026-11-$((9 + i))T10:00:$s"
+  sub -else-883/$SY ff$((i * 5 % 13)) $s.500Z $ty; all="$all${all:+$nl}MISSING-AGENT ff$((i * 5 % 13)) $ty ${s}Z"; [ $i -lt 3 ] || top="$top${nl}MISSING-AGENT ff$((i * 5 % 13)) $ty ${s}Z"
+  [ $i -lt 2 ] || arow "in coordinator" ${s}Z >> "$tmp/rows883"; i=$((i - 1)); done
+fresh "check --self: 12 without a row - after the session's line the 10 newest, then one line for the 2 more with the oldest's start"
+printf '%s\n' "$H" > "$L"; one $DN $DNS "#20 worker" done; run check --log "$L" --root "$ROOT" --self $SY; code 0
+[ "$(printf '%s\n' "$out" | head -n 11)" = "MISSING $DN #20 worker $(st $DNS start)$top" ] && ok || bad "the first 11 lines, want the session's line and the 10 newest agents"
+has "^MISSING-AGENT 2 more, the oldest 2026-11-10T10:00:01Z \(--since (<YYYY-MM-DD>|2026-11-10) lists from a date\)\$"; [ "$(printf '%s\n' "$out" | grep -c .)" = 12 ] && ok || bad "lines: $(printf '%s\n' "$out" | grep -c .), want 12"
+name="check --self --since: every one from that date, the 12, no limit and no line of more"; one $DI $DIS "#22 worker" done idle
+run check --log "$L" --root "$ROOT" --self $SY --since 2026-11-10; code 0; [ "$out" = "$all" ] && ok || bad "want the 12 lines, newest first, nothing else"
+name="check without --self, the agents there: the output as before, byte for byte"; run check --log "$L" --root "$ROOT"; code 0; [ "$out" = "ALL LOGGED" ] && ok || bad "want ALL LOGGED alone"
+name="check --self of a session with no subagents folder: the output as before, byte for byte"; run check --log "$L" --root "$ROOT" --self $COS; code 0; [ "$out" = "ALL LOGGED" ] && ok || bad "want ALL LOGGED alone"
+fresh "check --self --since: each agent from that date has its row, the older one is not listed - ALL LOGGED"; { printf '%s\n' "$H"; cat "$tmp/rows883"; } > "$L"
+run check --log "$L" --root "$ROOT" --self $SY --since 2026-11-11; code 0; [ "$out" = "ALL LOGGED" ] && ok || bad "want ALL LOGGED alone"
 
 echo "runs ($kind${1:+ $1}): $pass passed, $fail failed"
 [ "$fail" = 0 ]
