@@ -401,11 +401,11 @@ The continuous work:
    goes to a fresh worker (step 2). A fix round may also go to a fresh worker on the pushed branch
    with a short note instead of the same session when that session's context has grown long — each
    turn re-reads it (a lead's small rounds cost $10–24 each against a $4–6 worker change, #292;
-   TOOLKIT *Pause and resume*). Each round's start removes the task's earlier finished sessions whose run rows are written (§8, #521). **The finding split (#381):** §6, *Fix now or a new issue*. **Round 3 is a fresh worker and the owner's word:** start-worker refuses a third
-   round, or a task whose rows sum to at least twice `budget.cost`, with the numbers, unless `--owner-ok <the
-   owner's words>`; the coordinator journals the words. Before passing it for round 3 the coordinator tells the owner
-   whether every member a finding listed is closed (§6, #822). A round given by a message to a live session passes no
-   gate, so a third round is always a fresh worker on the pushed branch. A task delivered in parts gives each part its own contract, `id: <n>-<part>` (a letter or a number: `613-C`, `426-1`), a branch starting `<n>-<part>-` and run rows of that id, while a later round of the same contract keeps its id, which the gate counts; a dot id `<n>.<k>` stays a lead's sub-contract (#793). A session still running has no row
+   TOOLKIT *Pause and resume*). Each round's start removes the task's earlier finished sessions whose run rows are written (§8, #521). **The finding split (#381):** §6, *Fix now or a new issue*. **Round 3 is always a fresh worker on the pushed branch:** a message to a live session passes no
+   gate. Under three times `budget.cost` the coordinator itself passes round 3 or twice the estimate, journaling
+   whether every member a finding listed is closed (§6, #822). At three times, or round 3 with no estimate, start-worker refuses
+   without `--owner-ok <the owner's words>` (for this task, up to a named amount; journaled); the coordinator first tells the owner the
+   same. The coordinator itself holds a stricter `PROJECT.md` Standing rule: start-worker does not read it. A task delivered in parts gives each part its own contract, `id: <n>-<part>` (a letter or a number: `613-C`, `426-1`), a branch starting `<n>-<part>-` and run rows of that id, while a later round of the same contract keeps its id, which the gate counts; a dot id `<n>.<k>` stays a lead's sub-contract (#793). A session still running has no row
    yet, so its spend is not in the sum. A contract on an important component carries `bounds:` and `wall:`
    (CONTRACT.md); a PR over its bounds stops at the merge queue, past it only with `--over-bounds-ok <pr>:<the
    owner's words>`, printed and journaled by the coordinator. The coordinator could pass either flag on its
@@ -548,7 +548,7 @@ ship **disabled** behind a switch when `PROJECT.md` says so.
   (#822):** a Blocker or Major that is one member of a class lists the members found (by a grep or a read), its
   done-when one fix or case per listed member, and the worker's round closes every listed member. The guard being only strengthened, a partial
   strengthening is never below main. It runs `scripts/check-bounds` on the contract and the PR as an oracle
-  (CONTRACT.md). Round 3 is a fresh worker and the owner's word (§4 step 5). The verdict counts the findings
+  (CONTRACT.md). Round 3 is a fresh worker (§4 step 5). The verdict counts the findings
   marked fix now. A Blocker or Major marked new issue does not hold the merge, and the coordinator reports it to
   the owner before the merge.
 - Re-review after fixes until approval with no Blocker or Major — **only what can have changed**: the
@@ -704,7 +704,9 @@ The coordinator's job, not a lead's or a worker's: only it sees every task, the 
   a charge.
 - **Estimate per contract** (`budget.cost`): the median cost of the kind's last 10 runs on the model it
   will run on (worker plus its tester and reviewer; a lead: the sum of its sub-runs), computed by
-  `scripts/run-stats <RUNS.tsv> --kind <k> --model <m>` (a task's rows summed, TOOLKIT *Usage*), never by hand. No history →
+  `scripts/run-stats <RUNS.tsv> --kind <k> --model <m>` (a task's rows summed, TOOLKIT *Usage*), never by hand. A whole cycle (critic, tester, worker, verifier, rounds)
+  ends near twice the worker's budget: the plan names both. The first estimate stands: a new one with its reason counts only
+  before any spend, a raised watch limit never. No history →
   seeded at init from the project's existing transcripts (`scripts/session-tokens` over
   `~/.claude/projects/<project>/`; on a real project this changed the first guess about 10×), else the
   coordinator's own estimate; either is marked `guess` in the plan. Transcripts carry no task kind, so
