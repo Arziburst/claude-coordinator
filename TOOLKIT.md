@@ -1473,7 +1473,8 @@ Run in this order; the first work is a **dry run** (CORE §12a).
    for the hook, the project root for `COORD_PROTECTED_ROOT` (*Safety*) — (passed to every
    worker by `start-worker.sh --safety` / `start-worker.ps1 -Safety`). **The coordinator's own settings** (its session or the
    user settings): the status line if the owner wants it (CORE §3, *Installing it* above),
-   `crossSessionInbound: "accept"` and the after-compact hook with `coordinator` (*Workers*).
+   `crossSessionInbound: "accept"` and the after-compact hook with `coordinator` (*Workers*); in the project's local settings, which git ignores,
+   `autoCompactWindow` and `worktree.bgIsolation` as their ONE-TIME rows say (`coordinator-window`, `coordinator-bg-isolation`; HANDOFF, *On the new machine*).
    Secrets net: enable the code host's push protection / secret scanning (or a `gitleaks protect`
    pre-commit) — a leaked token on the host cannot be rolled back, only rotated.
 4. Make the scripts executable: `chmod +x scripts/*.sh scripts/hooks/*.sh` (macOS / Linux).

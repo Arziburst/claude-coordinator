@@ -705,7 +705,7 @@ The coordinator's job, not a lead's or a worker's: only it sees every task, the 
 - **Estimate per contract** (`budget.cost`): the median cost of the kind's last 10 runs on the model it
   will run on (worker plus its tester and reviewer; a lead: the sum of its sub-runs), computed by
   `scripts/run-stats <RUNS.tsv> --kind <k> --model <m>` (a task's rows summed, TOOLKIT *Usage*), never by hand. A whole cycle (critic, tester, worker, verifier, rounds)
-  ends near twice the worker's budget: the plan names both. The first estimate stands: a new one with its reason counts only
+  ends near twice a budget estimated by eye, the worker's own part (one from run-stats' history is the whole cycle): the plan names both. The first estimate stands: a new one with its reason counts only
   before any spend, a raised watch limit never. No history →
   seeded at init from the project's existing transcripts (`scripts/session-tokens` over
   `~/.claude/projects/<project>/`; on a real project this changed the first guess about 10×), else the
