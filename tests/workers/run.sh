@@ -1288,6 +1288,18 @@ check 1 "gate (#886): no budget.cost, a third round is refused" -- start --name 
 says "gate (#886): no budget.cost, round 3" "refused: round 3, task 502, spent 5.00" "$RG3 (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)"; rgrefused "gate (#886): no budget.cost, round 3"
 check 0 "gate (#886): no budget.cost, --owner-ok passes the third round" -- start --name "#502 worker: G" "${G3[@]}" --branch 502-g --contract "$tmp/rg886-502.md" --owner-ok "the owner said go on"
 says "gate (#886): no budget.cost, --owner-ok" "round gate: round 3, task 502, spent 5.00" "API list price - passed on the owner's words: the owner said go on"; expect_in "[dry-run]"; rgone "gate (#886): no budget.cost, --owner-ok"
+# the worker's cases (task 886): a lead at three times; round 3 at exactly twice; a sum three times its estimate in cents only (3 * 1.1 is above 3.3 in binary); budget.cost 0 or no number is no estimate
+rgc 503 4 > "$tmp/rg886.md"; check 1 "gate (#886): a lead at three times the estimate is refused" -- start --name "#503 lead: G" "${G3[@]}" --branch 503-g --contract "$tmp/rg886.md"
+says "gate (#886): a lead at three times" "refused: round 2, task 503, spent 12.00 against estimate 4, $RGP (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5) - role lead read from the name"; rgrefused "gate (#886): a lead at three times"
+rgc 502 2.5 > "$tmp/rg886.md"; check 0 "gate (#886): round 3 at exactly twice the estimate goes on, journaled" -- start --name "#502 worker: G" "${G3[@]}" --branch 502-g --contract "$tmp/rg886.md"
+rgx "gate (#886): round 3 at exactly twice" "round gate: round 3, task 502, spent 5.00 against estimate 2.5, $RGJ"; expect_in "[dry-run]"; rgone "gate (#886): round 3 at exactly twice"
+{ sed -n 1p "$rg/coordinator/RUNS.tsv"; RGN=1; rgl worker 886 3.30; } > "$tmp/rg886.tsv"; rgc 886 1.1 > "$tmp/rg886.md"
+check 1 "gate (#886): 3.30 against 1.1 is three times the estimate" -- start --name "#886 worker: G" "${G3[@]}" --runs "$tmp/rg886.tsv" --branch 886-g --contract "$tmp/rg886.md"
+rgx "gate (#886): 3.30 against 1.1" "refused: round 2, task 886, spent 3.30 against estimate 1.1, $RGP (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)"; rgrefused "gate (#886): 3.30 against 1.1"
+for e in 0 soon; do rgc 502 $e > "$tmp/rg886.md"; check 1 "gate (#886): budget.cost $e is no estimate, a third round is refused" -- start --name "#502 worker: G" "${G3[@]}" --branch 502-g --contract "$tmp/rg886.md"
+  says "gate (#886): budget.cost $e, round 3" "refused: round 3, task 502, spent 5.00 against estimate $e, $RG3 (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)"; rgrefused "gate (#886): budget.cost $e, round 3"
+  rgc 503 $e > "$tmp/rg886.md"; check 0 "gate (#886): budget.cost $e is no estimate, a second round goes on whatever the spend" -- start --name "#503 worker: G" "${G3[@]}" --branch 503-g --contract "$tmp/rg886.md"
+  rgx "gate (#886): budget.cost $e, round 2" "round gate: round 2, task 503, spent 12.00 against estimate $e, API list price"; expect_in "[dry-run]"; done
 # the watch: line's cost limit (#831): ` $<limit>` at its end (dollars; trailing zeros allowed) by the round gate's numbers; dry runs print the name
 wend() { local l; l="$(printf '%s\n' "$LAST" | tr -d '\r' | grep '^watch:')"; printf '%s\n' "$l" | grep -Eq -- "list: $2\$" || { echo "FAIL (watch limit: $1): the watch: line does not end with /list: $2/: $l"; fail=1; }; }
 check 0 "watch limit: a second round, the remainder" -- start --name "#501 worker: G" "${RG[@]}" --branch 501-g --brief-file "$tmp/brief.md" --contract "$tmp/rg501.md" --dry-run

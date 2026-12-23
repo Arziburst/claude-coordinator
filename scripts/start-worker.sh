@@ -94,10 +94,13 @@
 # --tester-commit and --tester-tests are refused; each refusal exits 1 before anything is created. Nothing is
 # written into the folder (the coordinator's skill writes BRIEF.md and NOTES.md). After the launch: the attach
 # command (`claude attach "assistant: <name>"`, and `claude attach <id>` when the launch printed the id).
-# The round and money gate (#381): for a worker or a lead, from the run log (--runs, else <state>/RUNS.tsv) through `scripts/runs task`:
-# rounds = the id's worker rounds (its worker rows' distinct starts: a later round's row adds none, #806) + this start; round 3 or later, or the task's rows summing to at least twice budget.cost,
-# is refused (`refused: round <n>, task <id>, spent <sum> against estimate <cost>, API list price`, exit 1, before
-# anything is created) unless --owner-ok <the owner's words>, printed; a contract's id with no `-<part>` (#793; a part only when the text before its last dash ends in a digit: `613-C`, `gps-7-C`, not a prefixed `gps-7`, #847) ends the refusal with
+# The round and money gate (#381, #886): for a worker or a lead, from the run log (--runs, else <state>/RUNS.tsv) through `scripts/runs task`:
+# rounds = the id's worker rounds (its worker rows' distinct starts: a later round's row adds none, #806) + this start; the spend = the task's rows of every role, the critic's, tester's and verifier's own cost
+# included (so three times comes sooner than by its worker's rows alone). At three times budget.cost (the given contract's; readable, above 0) or past it, whatever the round, the start
+# is refused (`refused: round <n>, task <id>, spent <sum> against estimate <cost>, API list price - three times the estimate needs the owner's word, for this task and up to a named amount: --owner-ok <the owner's words> (CORE §4 step 5)`, exit 1, before
+# anything is created) unless --owner-ok <the owner's words>, printed (`- passed on the owner's words: <words>`). Under three times, round 3 or later or at least twice budget.cost goes on with one line,
+# `round gate: <the numbers> - the coordinator's own decision (under 3x): journal it`. No estimate (budget.cost missing, unreadable or 0): round 3 or later is refused, `- a third round with no estimate needs the
+# owner's word: ...`, unless --owner-ok. A contract's id with no `-<part>` (#793; a part only when the text before its last dash ends in a digit: `613-C`, `gps-7-C`, not a prefixed `gps-7`, #847) ends a refusal with
 # ` (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)`. No contract (#616): the id is the name's
 # (`#<id> <role>:`, a worker or a lead; letters, digits, _ and -, matched whole: 426 is not 426-2); with worker rows it is gated by the round count alone, the line saying the cost rule
 # could not apply (no estimate). No log, no contract and no rows for the name's id, a lead's sub-contract, another
@@ -384,9 +387,13 @@ else
   rline="round $rn, task $rid, spent $rsp against estimate ${rest:-none}, API list price"
   [ -z "$rnc" ] || rline="round $rn, task $rid, spent $rsp, no contract so no estimate: the cost rule could not apply, the round count only, API list price"
   if [ -n "$rnc" ] && [ "$rn" = 1 ]; then echo "round gate: no contract, no gate$okt"
-  elif [ "$rn" -ge 3 ] || awk -v s="$rsp" -v e="${rest#\$}" 'BEGIN { exit !(e + 0 > 0 && s + 0 >= 2 * e) }'; then
+  # #886, rk: 3 at three times a readable estimate above 0 (the owner's, whatever the round), 2 under it in round 3 or later or at twice (the coordinator's own), 0 a third round with no estimate
+  elif rk="$(awk -v s="$rsp" -v e="${rest#\$}" -v n="$rn" 'BEGIN { s += 0; e += 0; print (e > 0 ? (s + 1e-9 >= 3 * e ? 3 : (n >= 3 || s >= 2 * e ? 2 : "")) : (n >= 3 ? 0 : "")) }')"; [ "$rk" = 2 ] && [ -z "$owok" ]; then
+    echo "round gate: $rline - the coordinator's own decision (under 3x): journal it"
+  elif [ -n "$rk" ]; then
     rpt=""; [ -n "$rnc" ] || case "${rid%-*}" in "$rid"|*[!0-9]) rpt=" (a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)" ;; esac
-    [ -n "$owok" ] || { echo "refused: $rline - a third round or twice the estimate needs the owner's word: --owner-ok <the owner's words> (CORE §6)$rpt$rwho" >&2; exit 1; }
+    rwhy="a third round with no estimate needs the owner's word"; [ "$rk" = 0 ] || rwhy="three times the estimate needs the owner's word, for this task and up to a named amount"
+    [ -n "$owok" ] || { echo "refused: $rline - $rwhy: --owner-ok <the owner's words> (CORE §4 step 5)$rpt$rwho" >&2; exit 1; }
     echo "round gate: $rline - passed on the owner's words: $owok"
   else echo "round gate: $rline$okt"; fi
 fi
