@@ -191,9 +191,9 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   project's: exit 5; a failed listing: exit 4), the flagless resume from the root, the printed line's check (`RESUMED <short>
   <name>`; a copy: stopped and removed, `COPY STOPPED <short>`, the journal line printed, exit 3; the original's id with a lost
   `--settings` (`GUARD LOST`) or no woke line it can read or a non-zero exit (`RESUME UNREAD`: read its transcript, fix the
-  reader in cc-formats): stopped, never removed, exit 6, #796) and a changed name (`NAME CHANGED`: the owner types `/rename`). By hand, resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
+  reader in cc-formats): stopped, never removed, exit 6, #796) and a changed name (`NAME CHANGED`: the owner types `/rename`). Resume a session through scripts/resume-session, never with a raw `claude --bg --resume`: the script runs that same command and adds the row read before it and the name check after it (`NAME CHANGED`), and the raw form alone does not carry the saved `--name` every time (#867: in another project a session resumed that way took its name from the resume prompt; resume-session kept it on both OS, measured on 2.1.355). By hand, only where the script cannot run, resume takes the other one: `claude --bg --resume <full session id> "<message>"`, from any **trusted** folder (an
   untrusted one is refused: "Workspace not trusted"): the same id,
-  worktree, name, model, permission mode, settings (the guard) and history — its watch-list line stays
+  worktree, name (not every time, #867: read the row's name after it, as the script does), model, permission mode, settings (the guard) and history — its watch-list line stays
   (the watcher started again if it ended), a subscription is renewed (SendMessage `notify_when_idle`) only
   where one is used (*Messages between sessions*), and its cost read by the same id.
   **A resume passes no flag but the message** (#708; probe on 2.1.332, Windows: the flagless resume kept the `sessionId`, name,
@@ -236,7 +236,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   Claude Code does not add a second copy; the worktrees' folder is kept out of the project's git by a
   local `.git/info/exclude` line (INIT 3.4), and an older lead's notes in `<worktree>/.lead/` by another;
   a lead's notes now live beside its worktree, in `<worktree>.lead/` inside that excluded folder
-  (start-worker makes it and names it in the lead's brief, cleanup-worker removes it with the worktree).
+  (start-worker makes it and names it in the lead's brief, cleanup-worker removes it with the worktree; the lead writes it with `cp` or `mv` from its job temp folder and one-line `printf` appends, never Write, Edit or NotebookEdit, which Claude Code's worktree isolation refuses outside the worktree; a heredoc may be refused when its text holds a git command (measured 2026-12-22 on 2.1.355, macOS: a plain heredoc to a path outside the worktree passed, one with the line "run git status first" passed too, #854), so the text is staged with Write under the job temp folder, then `cp`: roles/lead.md step 2, #737).
   The coordinator's own session needs the same setting when it runs in the background in the isolating
   mode (reported on 2.1.310: two coordinators on the same version were never refused, and one's
   system prompt says it works in place — so it seems to depend on how the session was started, not
@@ -259,7 +259,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   and money gate (#381):** for a worker or a lead, from `<repo>/coordinator/RUNS.tsv` (or `--runs <log>` / `-Runs`, as check-contract takes it, which the earlier sessions' cleanup reads too, #525) through `scripts/runs task`:
   rounds = the id's worker rounds (its worker rows' distinct starts: a `--later-round` row adds none, #806) plus this start; round 3 or later, or the task's rows summing to at least twice
   `budget.cost`, is refused with the numbers (`refused: round <n>, task <id>, spent <sum> against estimate <cost>, API
-  list price`) unless `--owner-ok <the owner's words>` / `-OwnerOk`, printed (a contract's id with no `-<part>` ends the refusal with `(a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)`: a part of a task delivered in parts is its own id, counted on its own rows, #793); with no contract (#616) the id is the name's
+  list price`) unless `--owner-ok <the owner's words>` / `-OwnerOk`, printed (a contract's id with no `-<part>` - a part only when the text before its last dash ends in a digit, so a prefixed `gps-7` has none, #847 - ends the refusal with `(a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)`: a part of a task delivered in parts is its own id, counted on its own rows, #793); with no contract (#616) the id is the name's
   (`#<id> <role>:`; letters, digits, `_`, `-`; matched whole) and, when it has worker rows, the round count alone gates it, the line saying the cost rule could not
   apply; no log, no contract and no rows for the name's id, a lead's
   sub-contract, another role or an assistant is one `round gate:` line and no gate. A mistyped `-OwnerOk` is swallowed
@@ -282,7 +282,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   `<state>/briefs/`, an assistant's folder is `<state>/assistants/<name>`. Its PRs land with `merge-queue land
   <pr>@<sha> --state <the same folder>`, run from that repository's root: the queue reads the copy there and
   checks the bounds. One safety file serves them all: its `COORD_PROTECTED_ROOT` lists every root, `|` between
-  them (*Safety*). Without `--state` both scripts read `<repo>/coordinator` as before; one that is not a folder, or holds neither `RUNS.tsv` nor `briefs/` (the project's root in place of its `coordinator/`, #635),
+  them (*Safety*); the guard's session rule follows the same list, so a worker of any root reaches the coordinator and the project's sessions in another (#856). Without `--state` both scripts read `<repo>/coordinator` as before; one that is not a folder, or holds neither `RUNS.tsv` nor `briefs/` (the project's root in place of its `coordinator/`, #635),
   is refused (`cleanup-worker --task --state` alike; a new state folder needs `briefs/` made in it first), and so is start-worker's `--runs` naming a file that does not exist (#633): a mistyped path never switches the gate or the bounds off in silence.
 - **A big brief through a file** (#291): Windows cuts a command line at 32 767 characters, and a brief
   that long once failed a start after the worktree and branch existed. start-worker decides by the size
@@ -416,7 +416,7 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   name or id — a descendant of a hung listing is left running. A list that goes empty while it runs: it reads
   the file every poll, without calling claude, and prints `EMPTY` only after `--empty-minutes` (default 30) (#471).
   **One per list** (#528, measured: a background watcher outlives its coordinator's `claude stop`): with entries, a watcher (not `--once`) writes its token to
-  `<temp>/watch-sessions-own/<the list's full path, all but A-Za-z0-9 as ->`; it ends without a line when another token is there (a newer watcher) or `CLAUDE_PID`'s process is gone. It kills nothing.
+  `<temp>/watch-sessions-own/<the list's full path, all but A-Za-z0-9 as ->`; it ends without a line when another token is there (a newer watcher) or `CLAUDE_PID`'s process is gone. It kills nothing. **Several lists** (#861): `--list <file>` may repeat (the `.ps1` shim: one `-List` value, `|` between the files) — one watcher for all of them, each file read again on every poll, a missing or empty one adding no session, `EMPTY` only when every file is missing or empty (at the start, or for `--empty-minutes`); the token is then the set's (the files' full paths, sorted): a newer watcher on the same set ends the older, another set is another watcher.
   **LONG**, the one line for a session at work: state `working`, its transcript (`<config>/projects/<cwd, all but A-Za-z0-9 as ->/<sessionId>.jsonl`) unchanged for `--long-minutes` (default 45) or its line's `@<n>`, once per stretch; no transcript, no LONG. Look at what it runs, against its brief's limit; a legitimately long command gets `@<n>` in the watch list.
   **OVER** (#831), a session at work whose line ends with ` $<limit>` (dollars at API list price, decimals allowed, after a ` @<n>` too; start-worker's `watch:` line carries it) and whose cost reaches it: `OVER <id> <name> $<cost> of $<limit>`, once per session and limit (`watch-sessions-over/<sessionId>`; a raised limit arms it again); stop the worker or raise the limit. The cost is `session-tokens --cost-only <sessionId>`, the status line's file: **OVER needs the status line** — without its file, no OVER and one WARN on stderr per session.
   **States, as measured:** the listing gives `state`, and `status` (`busy` / `idle`) only while the
@@ -629,7 +629,7 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   repository's root in the one value, separated by `|` (`"C:/client/backend|C:/client/frontend"`; `|` cannot
   be in a Windows file name, and a drive's colon does not split): each root is protected alike, whichever
   root the session's cwd is in, and each root's own `.claude/worktrees/` stays free — one safety file serves
-  them all. An entry that is empty, not absolute or not a folder on this machine protects nothing, so the
+  them all, and SendMessage and the `claude` session verbs follow the same list (*Own sessions only* below, #856). An entry that is empty, not absolute or not a folder on this machine protects nothing, so the
   guard fails closed, for a single root too: every edit tool's call is refused with the entry named, and the
   self-test prints `NOT WORKING` with it, until the safety file is fixed; `start-worker` runs that self-test with
   the safety file's `env` block, so such a file starts no worker and makes no worktree. **The limit, nested roots:**
@@ -689,10 +689,10 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   or the `Worktree roots` of `<root>/coordinator/PROJECT.md` is blocked (`Blocked by safety-guard: claude
   rm a session of another project (<cwd>). Ask the owner.`), whole path segments compared, as written
   and as on disk; a SendMessage to a name another project's session has too is blocked even when an own
-  session has it (it may reach both, #201). Only those calls run `claude agents` (measured on Windows, 2.1.300: about 0.5-0.7 s
+  session has it (it may reach both, #201). **Several repositories (#856):** every sound entry of the safety file's `COORD_PROTECTED_ROOT` (and its `.claude/worktrees/`) is the project's own folder for these calls, wherever the caller's cwd is - a worker of one root reaches the coordinator and the sessions of another, a session outside every root stays foreign; an entry that protects nothing is skipped here (it refuses the edit tools only), and another root's own `coordinator/PROJECT.md` is not read for its `Worktree roots` (the caller's own project's still is). Only those calls run `claude agents` (measured on Windows, 2.1.300: about 0.5-0.7 s
   more per such call). **The limit:** a session the listing does not have, a listing that cannot be
   read, a name an own session shares, and an id hidden in a variable or a script pass the guard — the
-  rule and the scripts' checks are the main defence.
+  rule and the scripts' checks are the main defence. A coordinator whose own settings hold the guard has no roots list there (`COORD_PROTECTED_ROOT` is the worker safety file's), so its reply or `claude stop` to a worker of another root stays blocked (#856).
 - **Deny rules** in `settings.example.json` are the swarm and standard baseline: the protected branches only
   (shell and PowerShell forms, force and mirror pushes, and the GitHub MCP write tools; main and master
   in the examples, plus the same rules for every other branch the project lists in
@@ -791,7 +791,7 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   your worktree), a program whose argument is a variable (`python x.py $CLAUDE_JOB_DIR/...`: write the
   literal path, #540), `awk -f <file>` and any `$(...)` in a command that names bash or git (#559), an
   interpreter heredoc whose text holds `$` or braces (`python3 - <<'PY' ...`, "too complex to verify that it
-  stays inside the worktree": write the script to a file in the job temp folder, run `python3 <file> <args>`,
+  stays inside the worktree": write the script to a file in your own folder under the job temp folder (#821), run `python3 <file> <args>`,
   #734) and a compound read-only command that names a `.github/` path after a `cd` ("names git in a form too
   complex to verify": one command with an absolute path, #746). It
   runs pipes, `;` and `&&` without `$` (`bash scripts/check-core.sh && echo done`,
@@ -858,7 +858,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   `tests/merge-queue/run.sh` (a stub `gh` answering from a state folder: merged, behind and updated, a
   conflict, a merge of main that touched the PR's files with and without shared globs, a re-run once and
   a second failure, the approved commit, a push while it waits, superseded runs cancelled, closed / draft
-  / no checks / a refused merge, a dry run, `status`, usage errors and a failing gh; the bounds: over, no
+  / no checks / a refused merge, a dry run, `status`, usage errors and a failing gh (#846: a failed read of the checks through the rollup, `FAILED` when that fails too, a failed `pr list --base` keeping the branch); the bounds: over, no
   contract, exit 2 fail-closed, `--over-bounds-ok`; the contract by the branch, the wrong folder, blank words), `tests/check-bounds/run.sh` (a throwaway repository: within,
   at and over a bound, a binary file, two globs, a rename, a CRLF contract, bounds in the body, usage errors),
   `tests/report-issue/run.sh` (a stub `gh` that logs every call: one signature from two machines' errors,
@@ -897,7 +897,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   --method squash --shared 'messages/*' --shared 'docs/decisions.md'` (Windows: `powershell -NoProfile
   -ExecutionPolicy Bypass -File <core>/scripts/merge-queue.ps1 land -Pr 12@5f3e2a1,14@9c0d1e2 -Method
   squash -Shared 'messages/*,docs/decisions.md'`), from the project's checkout, as a `run_in_background`
-  command (Windows too: the `.sh` in the Bash tool, not its `.ps1` shim, whose stop leaves bash to merge on): it polls each PR's checks every minute (`--poll`), up to two hours (`--timeout`); `--runs <log>` names the run log (default coordinator/RUNS.tsv) its session cleanup and AFTER MERGE run-stats line read. The method
+  command (Windows too: the `.sh` in the Bash tool, not its `.ps1` shim, whose stop leaves bash to merge on): it polls each PR's checks every minute (`--poll`), up to two hours (`--timeout`); a `gh pr checks` call that fails is read again from `gh pr view --json statusCheckRollup`, and both failing 5 polls in a row end the PR with `FAILED #<pr>: gh could not read its checks (<gh's first line>) - read them, never merge over it`, never `NO CHECKS` (#846); `--runs <log>` names the run log (default coordinator/RUNS.tsv) its session cleanup and AFTER MERGE run-stats line read. The method
   and the shared globs come from `PROJECT.md` *Shared files*; `@<sha>` is the commit the verifier
   approved. `status` (the same globs) before planning; `status --touches <path>…` (`-Touches a,b`) lists
   the open PRs changing a task's `touches` (start-worker runs it). Each merge ends with its
@@ -907,7 +907,10 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   (a started run past `--timeout`) or `... no push run` (none within 5 empty polls - CI on pull requests only; information); RED,
   TIMEOUT, the merge commit still not read after those polls (`... merge commit not read`) or gh failing: a next-step line (CORE §4 *A red check*: classified first, no self-update of the core, no tag moved) and
   exit 4 (a PR left as well: 3); nothing re-run or reverted. Several PRs: one wait, after the last; a stacked PR: skipped, one
-  line; `--no-wait-main` (`-NoWaitMain`): one line, no wait. A fork's PR deletes no branch on origin (`left the fork's branch`, #392). It calls `gh`, and `git` only to read the folder and origin and to fetch the head check-bounds reads (`--dry-run` fetches too, remote-tracking refs only), and `claude agents --json --all` once after a merge for the sessions line (the task's finished sessions, found as start-worker finds them: those whose run rows are written removed, the rest named below the run rows line: rows first, then `claude rm`; the worker's own is among them, #521): the owner's
+  line; `--no-wait-main` (`-NoWaitMain`): one line, no wait.
+  **A stacked PR (#859)**, one standing on another PR not merged yet: its body names its parent, and its bounds' range is `origin/<parent>...<head>` until the retarget. The parent lands first; the queue keeps the parent's branch while a PR is based on it (CORE §4, #229).
+  After the parent merges, the coordinator retargets the child (`gh pr edit <child> --base <parent's base>`), the child merges main, and it gets a delta review of the change since. The parent's branch is deleted only after no PR is based on it. Each child costs a merge and a delta review (another project: 3 PRs, 5 delta checks at about $0.30-0.40 each, plus restarts).
+  A fork's PR deletes no branch on origin (`left the fork's branch`, #392). It calls `gh`, and `git` only to read the folder and origin and to fetch the head check-bounds reads (`--dry-run` fetches too, remote-tracking refs only), and `claude agents --json --all` once after a merge for the sessions line (the task's finished sessions, found as start-worker finds them: those whose run rows are written removed, the rest named below the run rows line: rows first, then `claude rm`; the worker's own is among them, #521): the owner's
   checkout is left as it is, pulled after the merges as before. **The bounds (#381, #387):** run from the project's root, on the whole PR's range (`origin/<base>...<head>`, so a later round's own contract states the whole PR's bounds, #840), it
   runs check-bounds on the contract found at `coordinator/briefs/<head branch>-contract.md` (a branch's `/` as `-`), then by the id the branch starts with (`coordinator/briefs/<id>-contract.md`, the exact name; a prefixed id whole: `gps-7-contract.md` for the branch `gps-7-x`, never `gps-contract.md`, #633; a numeric id the longest first: `426-1-contract.md` for `426-1-x`, then `426-contract.md`; the `AFTER MERGE` issue line names the same id, `gps-7` or the branch's number, `<n>` for a branch with none; its run-rows and task-row lines name the found copy's own `id:` (`426-1`, `613-C`), the branch's id with no copy or no `id:` line, #645):
   an OVER on a bound whose glob matches or holds an important glob (#419; the list from `check-contract --important`; when it cannot be read the result differs by script and is not tested, so do not count on a stop (#424))
@@ -1129,7 +1132,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   (5 minutes at 1.25 times the input price, the rest at `prices.txt`'s write price); the number that counts is its parent's, which holds it exactly. **`runs add --in <parent> --tokens <n> --agent <agentId>`** (#490)
   writes that reading into the row: tokens, start, wall, active, `own_cost` at `prices.txt` next to the log and `machine`
   (`macos`, `linux`, `windows`); the cost cell stays `in <parent>`, `own_cost` is never summed; a transcript it cannot read leaves
-  the row as without `--agent`, with a note. `--findings "<the verifier's Fix now line>"` writes `fix_now`. These columns follow
+  the row as without `--agent`, with a note. **The later round of an agent (#863):** a subagent resumed by SendMessage appends to the same `agent-<id>.jsonl` (measured 2026-12-22: 21 → 26 lines), so its next `--agent` row subtracts as `--later-round` does: tokens, `own_cost` and active less the earlier rows of that transcript start, the same task and the same role whose cost is `in …` (floored at 0), start and wall the transcript's; no record since them: refused (exit 2, a line `runs:` naming their start, the file unchanged). The residual: two agents of one task and one role started in the same second are not told apart, the second one's row is read as the first one's later round. Earlier `--tokens 0` rows carry no start, so the first `--agent` row after them counts the whole transcript. `--findings "<the verifier's Fix now line>"` writes `fix_now`. These columns follow
   the header, else CORE §7's 15, and only when set, so older rows and readers by the header stay as they are. The task notification's
   `subagent_tokens` is the subagent's last context size, not its spend (#232). **Time per run** (CORE §7a): for one session or subagent
   the last line is `time` and, after a tab, `wall=<m>m active=<m>m start=<UTC> end=<UTC>`, from the timestamps of every
@@ -1171,7 +1174,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   previous row; so are a coordinator's. Both rest on the session's `priced` total at `prices.txt` next to the log, not on the `cost` line, which reads low when a process ended without a stop; the next row so makes up what earlier rows missed; no `prices.txt`, or a model not in it: the `cost` line as before, and a line `runs:` says why, #624). **The coordinator's own row, one per day (#389):** `add --log
   coordinator/RUNS.tsv --session <its id> --task - --role coordinator --kind coordinator --model <m> --effort <e>
   --estimate - --estimate-time - --result done` (`-Task:- -Role coordinator ...`): the task column `-`, as the
-  retro reads the coordinator's own line. The file keeps its BOM and line ends. A subagent's row: `add --log … --in <parent>
+  retro reads the coordinator's own line (none with a cost in the period: its `cost:coordinator` is `—` and one `retro:` stderr line says the totals leave that cost out, #863). The file keeps its BOM and line ends. A subagent's row: `add --log … --in <parent>
   --tokens <n> --task …` (`-In <parent> -Tokens <n>`), cost `in <parent>`, the time columns empty. Task rows
   stay `run-stats --task … --append`. **One task's numbers (#381):** `scripts/runs.sh task --log
   coordinator/RUNS.tsv --task <id>` (`… runs.ps1 task -Log … -Task <id>`), read-only, prints `<worker rounds>

@@ -248,5 +248,16 @@ gc 2026-10-06 commit -q --allow-empty -m "fix: one (#2)"; gc 2026-10-07 commit -
 gc 2026-10-08 merge -q --no-ff -m "a merge" side; gc 2026-10-09 commit -q --allow-empty -m "fix: three (#5)"
 expect "--core-report: merged by the git log over the period" 0 any - -- "$cr" --core-report --id "$ID" --since 2026-10-05 --project "$(winpath "$g")" --features "$cf" --no-insights
 grep -qxF '| cost | merged | 3 |' "$tmp/out" || bad "merged by the git log: $(grep '^| cost | merged ' "$tmp/out")"
+# #863: a run log with no task-less row that has a cost - cost:coordinator is the em dash (not 0.00), one `retro:` stderr line says
+# what the totals leave out, and the checker passes the dash; with such a row the body as before and nothing on stderr
+NC="no coordinator row: cost:coordinator, cost:total and per_merged_task leave out the coordinator's own cost - TOOLKIT runs, one row a day"
+mkdir -p "$tmp/nc/coordinator" && cp "$here/core-report/coordinator/"* "$tmp/nc/coordinator/"
+awk -F'\t' '$3 != "coordinator"' "$here/core-report/coordinator/RUNS.tsv" > "$tmp/nc/coordinator/RUNS.tsv"
+expect "--core-report, no coordinator row: the stderr line says the totals leave its cost out" 0 any "~$NC" -- "$(winpath "$tmp/nc/coordinator/RUNS.tsv")" --core-report --id "$ID" --features "$cf" --no-insights
+{ grep -qxF '| cost | coordinator | — |' "$tmp/out" && grep -qxF '| cost | total | 12.65 |' "$tmp/out" && grep -qxF '| cost | per_merged_task | 4.22 |' "$tmp/out" && [ "$(grep '^retro: ' "$tmp/err" | grep -cF -- "$NC")" = 1 ]; } ||
+  bad "no coordinator row: $(grep -E '^[|] cost [|] (coordinator|total|per_merged_task) ' "$tmp/out" | tr '\n' ' '); stderr: $(cat "$tmp/err")"
+expect "--core-report with a coordinator row: the body as before, nothing on stderr" 0 "$tmp/expected-core-report.md" "" -- "$cr" --core-report --id "$ID" --features "$cf" --no-insights
+l_co="$(lineof "$filled" "| cost | coordinator | 3.00 |")" || exit 1; repl "$l_co" '| cost | coordinator | — |' cr-nocoord.md
+expect "--check-core-report passes cost:coordinator as the em dash" 0 - - -- --check-core-report "$(winpath "$tmp/cr-nocoord.md")" --features "$cf"
 [ "$fail" = 0 ] && echo "retro: $n cases passed" || echo "retro: failures above ($n cases)"
 exit "$fail"

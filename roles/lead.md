@@ -29,8 +29,7 @@ pinned core (`coordinator/core`) where CORE is named (#148).
    **The critic (#300):** after check-contract passes and before the plan goes to the coordinator, run the critic subagent
    (the role critic, `roles/critic.md`; a subagent only, run through the Agent tool as the tester in step 3) on each
    sub-contract the project's Critic setting covers (`PROJECT.md` *Settings*, row Critic: every contract but `trivial`, the
-   default · all · off), passing the sub-contract, your task's text and the base commit; it reads the base through git reads
-   (`git show <base>:<path>`, `git grep <pattern> <base>`), since your integration branch is not its checkout's HEAD. Fix in
+   default · all · off), passing the sub-contract, your task's text, the base commit and your worktree as its repository (#737); it reads the base through git reads. Fix in
    the sub-contract each finding you accept (check-contract again); your plan message gives per sub-contract the critic's
    findings count, how many you fixed and each rejected one with its reason. Its runs are in your own share of the estimate;
    its run-log row has result `done` whatever its verdict, never `rework`. The coordinator's go stays the only start gate:
@@ -45,21 +44,23 @@ pinned core (`coordinator/core`) where CORE is named (#148).
    against the other tasks, CORE §4a — and estimates) and start on its go; you need no other approval inside your
    task. **start-worker holds the stop (#558):** it refuses your sub-task's start until the coordinator's go is a line
    in `<your worktree>.lead/go.txt` (the coordinator writes it) or quoted by you with `--go "<its words>"`;
-   a refusal means send the plan and wait, never write the go yourself. Sub-contracts, briefs and run notes live in your notes folder beside your worktree, the folder
-   your brief names (`<your worktree>.lead/`; start-worker makes it and keeps it out of git), never
-   where the project's own checks read them (inside your worktree, where its test runners and linters
-   glob the files), and never in `$CLAUDE_JOB_DIR/tmp`, which is deleted when the session is resumed
-   under a new job. Scratch files (never your notes) go only under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp`, or the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612).
+   a refusal means send the plan and wait, never write the go yourself. Sub-contracts, briefs and run notes live in the notes folder
+   your brief names (`<your worktree>.lead/`, beside your worktree; start-worker makes it), never
+   inside your worktree (the project's test runners and linters glob it) and never in
+   `$CLAUDE_JOB_DIR/tmp`, deleted at a resume under a new job. **Writing it (#737):** the isolation
+   refuses Write, Edit and NotebookEdit there, and may refuse a heredoc whose text holds a git command (#854): stage the text with Write under the job temp folder, then `cp`
+   or `mv`; a line added by `printf >>`, removed by `grep -v <it> <file> > <temp>; cp <temp> <file>`.
+   Scratch files (never your notes) go only in a new folder of your own under the absolute job temp folder (`$CLAUDE_JOB_DIR/tmp/<role>-<task>/`, or under the path the session's environment gives), never by a relative path climbing out of the worktree: Windows resolves it on the worktree's drive (#612). A subagent shares that folder with the session that started it (#821): remove only what you made (a scratch worktree or clone by roles/verifier.md's scratch rule, a file by its literal path), then your folder; never remove, empty or clean the job temp folder itself or a file you did not make.
    **Reading files:** read and search them with the Read and Grep tools, and git's reads (`git show <base>:<path>`, `git grep <pattern> <base>`, `git diff`, `git log`); never a shell command whose pattern holds braces inside quotes (`sed`, `awk`, `git grep` included, e.g. `sed -n '/function x/,/^}/p' f`): Claude Code can ask to approve such a command, and a background session cannot answer (#574: two workers each stopped about 20 minutes on that prompt).
 3. **Delegate.** Your own task gets no task-level tester (its `tests_first: no - the lead runs the tester
    per sub-contract`; start-worker refuses a lead with `tests_first: yes`, `--tester-commit` or `--tester-tests`,
    #289). Tests first where the sub-contract's `tests_first` is `yes` (the tester subagent, its brief naming its
    limit, CORE §4 step 3): it returns its
-   tests, you keep a copy in your notes folder for the sub-contract's verifier (roles/verifier.md step 2, #237), you
+   tests, you keep a copy in your notes folder (step 2) for the sub-contract's verifier (roles/verifier.md step 2, #237), you
    pass them in the sub-worker's brief and the sub-worker commits them on its own branch
    (your subagents work in your worktree and cannot commit in a sub-worker's) — on the sub-branch that
    needs them, never on your integration branch, so the other sub-branches keep building. Its
-   start-worker call names them: `--tester-tests <the copy in your notes folder>` (or `--tester-commit <sha>` where a
+   start-worker call names them: `--tester-tests <that copy>` (or `--tester-commit <sha>` where a
    tester committed), else start-worker refuses a `tests_first: yes` worker; a later sub-round that
    changes behaviour starts with the tester again, and your message to the sub-worker names its new
    tests (CORE §4 step 5, #276). Each worker
@@ -72,8 +73,8 @@ pinned core (`coordinator/core`) where CORE is named (#148).
    brief allows, each with `--report-to` your own session name; briefs carry the sub-contract and the
    facts, not the rules (roles/worker.md). Your workers report by message, so they get no idle
    subscription (each idle notice is a turn of your whole context; CORE §4 *Control*, #342): right
-   after each start, add the worker (its short id or its full name, one a line) to your own list file
-   in your notes folder, `<your worktree>.lead/watch.txt`, and remove it when its report (or its stop)
+   after each start, add the worker (its short id or full name, one a line) to your list,
+   `<your worktree>.lead/watch.txt` (step 2), and remove it when its report (or its stop)
    is handled. A `waiting` worker (a permission prompt) is reported to the coordinator, never answered.
    **Stay reachable:** a background session idle with nothing running may exit (`done`) and is then
    unreachable by SendMessage (2.1.296). While any of your workers runs, keep one background wait
@@ -130,11 +131,10 @@ pinned core (`coordinator/core`) where CORE is named (#148).
    like a finding. Merge main into it when the coordinator says main moved; then tell only the
    workers whose sub-branches change the files it named to merge your integration branch. Never push
    to, merge into or rewrite the protected branches. Once a sub-branch's head is in your pushed
-   integration branch (`git merge-base --is-ancestor`), remove its worker in step 6's order and
-   `git worktree remove` its copy (not cleanup-worker, which needs a merged PR; CORE §8; never
-   `--force`, which the safety guard blocks). A throwaway worktree is cleaned (`git -C <it> clean`, `reset
-   --hard`) only after `git -C <it> rev-parse --show-toplevel` prints that worktree, never the project
-   (#263).
+   integration branch (`git merge-base --is-ancestor`), remove its worker in step 6's order and, in
+   your own worktree with no `-C` (#737), `git worktree remove` its copy (not cleanup-worker, which
+   needs a merged PR; CORE §8; never `--force`, which the safety guard blocks). Refused or dirty: your
+   report names its path, the coordinator removes it.
 6. **Spend.** When a worker, tester or verifier run ends, in this order:
    - **Stop** its session, `claude stop <id>` by the **short** id (`id` in `claude agents --json`;
      stop and rm refuse the full `sessionId`, which only `--resume` takes, TOOLKIT *Workers*), so
@@ -167,7 +167,7 @@ pinned core (`coordinator/core`) where CORE is named (#148).
 7. **Finish.** Open the PR the parent contract names from the integration branch, as a draft
    (`gh pr create --draft …`, roles/worker.md step 3), and return the
    report (CONTRACT.md *The report*) — sent with SendMessage to the report address the brief names
-   (roles/worker.md step 5, its fallbacks included); a report only in your own output never reaches
+   (roles/worker.md step 5, its ToolSearch load and fallbacks included); a report only in your own output never reaches
    the coordinator (#351) — with every parent criterion's evidence, plus `runs` as shown
    there: one entry per run, each tester and verifier subagent run included, its cost `in lead` (its estimate and estimate_time are the sub-contract's `budget.cost` and
    `budget.time`; `start`, `wall` and `active` as session-tokens printed them; the coordinator writes

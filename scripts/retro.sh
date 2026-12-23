@@ -19,7 +19,7 @@
 # The transcripts: session-insights --since <the period's start> --skip-tests --project <root>|<worktree
 # roots>|<root>/.claude/worktrees (no probe or self-test session, only this project's). The axes, a measure each:
 #   cost            tasks, merged, median_per_task (USD), total (the tasks' cost and the coordinator's own),
-#                   coordinator, per_merged_task (total / merged). merged (#490): first-parent subjects ending (#n) in the project's git log,
+#                   coordinator (#863: no task-less row with a cost in the period: "—" and one `retro:` stderr line), per_merged_task (total / merged). merged (#490): first-parent subjects ending (#n) in the project's git log,
 #                   origin's default branch, else HEAD, the root the repository's top, no fetch; none in the
 #                   period or no repository: the task rows with a result `merged`
 #   speed           ready_median, work_median, owner_wait_median (minutes, from the task rows; the owner wait
@@ -562,7 +562,7 @@ report() {
     c = units(col(cc), "$"); w = wk(d)
     if (r == "assistant" || k == "assistant") next   # an assistant s run (#281)
     if (w == "W" && r != "task") RN[index(" " ENVIRON["ROLES"] " ", " " r " ") && r != "" ? r : "other"]++   # the runs by role
-    if (t == "" || t == "-") { if (w != "" && c >= 0) coord[w] += c; next }   # the coordinator s own line
+    if (t == "" || t == "-") { if (w != "" && c >= 0) { coord[w] += c; hco[w] = 1 }; next }   # the coordinator s own line
     if (!(t in fa)) { fa[t] = row; T[++nt] = t }
     if (d > md[t]) md[t] = d
     if (r == "task") { tr[t] = row; trk[t] = k; trm[t] = m; trw[t] = units(col(cw), "m"); trx[t] = col(cx); trs[t] = tolower(col(cs)); next }
@@ -590,7 +590,7 @@ report() {
     for (q = 1; q <= 2; q++) { w = q == 1 ? "W" : "P"
       V[w, "tasks"] = n[w] + 0; V[w, "merged"] = mg[w] + 0
       V[w, "median_per_task"] = LN[w "c"] >= 3 ? cents(idiv(med2(w "c") + 100, 200)) : D
-      V[w, "total"] = cents(idiv(2 * (tot[w] + coord[w]) + 100, 200)); V[w, "coordinator"] = cents(idiv(2 * coord[w] + 100, 200))
+      V[w, "total"] = cents(idiv(2 * (tot[w] + coord[w]) + 100, 200)); V[w, "coordinator"] = (w in hco) ? cents(idiv(2 * coord[w] + 100, 200)) : D   # #863: no such row is not 0.00
       V[w, "per_merged_task"] = mg[w] >= 3 ? cents(idiv(2 * (tot[w] + coord[w]) + 100 * mg[w], 200 * mg[w])) : D
       V[w, "ready_median"] = LN[w "r"] >= 3 ? idiv(med2(w "r") + 10000, 20000) : D
       V[w, "work_median"] = LN[w "a"] >= 3 ? idiv(med2(w "a") + 10000, 20000) : D
@@ -616,6 +616,7 @@ report() {
       else { split("guard_blocks deny_rule_blocks guard_around guard_errors refusals tool_errors tool_calls tool_error_rate cache_rewrites cache_rewrites_per_task waiting_minutes rereads", Z, " ")
         for (j = 1; j <= 12; j++) V[w, Z[j]] = D } }
     nm = split(ENVIRON["MEAS"], M, " ")
+    if (!("W" in hco)) print "retro: no coordinator row: cost:coordinator, cost:total and per_merged_task leave out the coordinator\047s own cost - TOOLKIT runs, one row a day" > "/dev/stderr"
     core() }
   # the retro report for the core: the template (CSPEC), its cells from the period s numbers and META; a cell the
   # script has no value for is <fill> (a count: the em dash)

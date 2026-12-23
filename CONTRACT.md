@@ -98,7 +98,7 @@ Free text: context, known traps, parallel work nearby, launch and test limits, t
   compares the real diff with the bounds (`<merge>^!`: only the lines a merge itself added, #738; `[` `]` are literal, #747; a touches item found nowhere is a WARN): the worker and the tester run it before reporting, the verifier as
   an oracle, and `scripts/merge-queue land` on the contract it finds at `coordinator/briefs/<head branch>-contract.md`
   (a branch's `/` as `-`), then by the id the PR's branch starts with, `coordinator/briefs/<id>-contract.md`.
-  Bounds are measured over the whole PR, `origin/<base>...<head>`: a later round's own contract on the same branch states
+  Bounds are measured over the whole PR, `origin/<base>...<head>` (`<base>`: main, or a stacked PR's parent branch; a lead's sub-task: the integration branch): a later round's own contract on the same branch states
   the whole PR's bounds, earlier rounds' lines included, since start-worker writes it over the queue's copy and the land checks that copy on the PR's range (#840).
   Run in a folder that is not the contract's repository it refuses (exit 2), never OK (#615): none of `touches` is among the folder's
   files or the range's (a bound over is still reported there, `OVER`, exit 1), or the folder's origin is not `repository:`.
