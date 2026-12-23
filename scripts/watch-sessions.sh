@@ -34,7 +34,7 @@
 #   EMPTY: the list file (several: every one) is missing or holds no session at the start (nothing to watch: it does not run), or it went
 #   empty and stayed so --empty-minutes (default 30; --empty-seconds for tests), read every poll, claude not called (#471)
 # One per list (#528): with entries, a watcher (not --once) writes its token to <temp>/watch-sessions-own/<the list's
-# full path (several: the set's, sorted, a line each), all but A-Za-z0-9 as ->; it ends without a line on another token there (a newer one) or CLAUDE_PID gone.
+# full path (several: the set's, sorted, a line each; a missing folder's as given), all but A-Za-z0-9 as ->, past 200 characters set-<cksum>-<bytes> (#875); it ends without a line on another token there (a newer one) or CLAUDE_PID gone. A token that cannot be written: one `watch-sessions: WARN` line on stderr, the watch goes on.
 #   ERROR <first line of claude's stderr, or the timeout>: claude agents failed on two polls in a row
 #   (one failure is retried on the next poll; with --once there is no next poll)
 # --interval: seconds between polls (default 120). --agents-timeout: seconds one claude agents call may
@@ -163,11 +163,13 @@ since() { printf '%s' "$timers" | E="$1" awk '{ i = index($0, "\t"); if (substr(
 
 # claim: this watcher owns the list (several: their set, whatever the order given); still: ends it, without a line, if a newer one does or its coordinator is gone
 me="$$.$RANDOM.$(date +%s)" of=""
-claim() { local d="${TMPDIR:-/tmp}/watch-sessions-own" p l
-  p="$(for l in "${lists[@]}"; do l="$(cd "$(dirname "$l")" 2>/dev/null && pwd)/${l##*/}"
+claim() { local d="${TMPDIR:-/tmp}/watch-sessions-own" p l a n
+  p="$(for l in "${lists[@]}"; do if a="$(cd "$(dirname "$l")" 2>/dev/null && pwd)"; then l="$a/${l##*/}"
+    else [ "${l#/}" != "$l" ] || [ "${l#[A-Za-z]:}" != "$l" ] || l="$PWD/$l"; fi   # a missing folder (#875): the path as given, not /<name> (no `case`: bash 3.2 in $())
     command -v cygpath >/dev/null 2>&1 && l="$(cygpath -m "$l")"; printf '%s\n' "$l"; done | LC_ALL=C sort -u)"
-  of="$d/$(printf '%s' "$p" | tr -c 'A-Za-z0-9' '-')"
-  { mkdir -p "$d" && echo "$me" > "$of"; } 2>/dev/null; }
+  n="$(printf '%s' "$p" | tr -c 'A-Za-z0-9' '-')"   # past 200 characters a short name (#875): a file's name holds 255, and the write failed unseen
+  [ ${#n} -le 200 ] || n="set-$(printf '%s' "$p" | cksum | awk '{ print $1 "-" $2 }')"; of="$d/$n"
+  { mkdir -p "$d" && echo "$me" > "$of"; } 2>/dev/null || echo "watch-sessions: WARN cannot write the token $of: a newer watcher of these lists will not end this one" >&2; }
 still() { local o; o="$(cat "$of" 2>/dev/null)"; [ -z "$o" ] || [ "$o" = "$me" ] || exit 0; [ -n "${CLAUDE_PID:-}" ] || return 0
   if [ -r "/proc/$$/winpid" ]; then tasklist //FI "PID eq $CLAUDE_PID" //NH 2>/dev/null | grep -qw "$CLAUDE_PID" || exit 0
   else kill -0 "$CLAUDE_PID" 2>/dev/null || exit 0; fi; }
