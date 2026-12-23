@@ -27,6 +27,8 @@
 # Access points (#846), land: a failed read of the checks (no row, a non-zero exit, stderr not gh's `no checks reported on the '<branch>' branch`) falls back to `gh pr view <pr> --json statusCheckRollup ...`, whose template prints
 # one line per entry, 5 TAB fields `<name | context><TAB><startedAt><TAB><status><TAB><conclusion><TAB><state>`, mapped in the script. Both failing 5 polls in a row: `FAILED #<pr>: gh could not read its checks (<the fallback's first stderr line>) - read them, never merge over it`.
 # A failed `gh pr list --base`: no DELETE, one line starting `kept the remote branch <branch>: ` that holds gh's first stderr line.
+# Access points (#860), land: the REST read of a PR is `gh api repos/{owner}/{repo}/pulls/<n> --template <t>`, <t> of the plain fields {{.state}} {{.merged}} {{.head.sha}} {{.mergeable_state}} only, any order and separators;
+# the PUTs in the contract's words and order: `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f merge_method=<method> -f sha=<head>`, `... /update-branch -f expected_head_sha=<head>`. Any other form fails in the stub.
 set -u
 [ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
 kind=sh; shift
@@ -55,6 +57,8 @@ command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
 #                  from `updated` (none: now); runs-poll-<sha>: land's `run list --commit` answer, the line of the current `pr checks` poll (the last repeats)
 #   wf             the automatic rerun's state (`active`; none: gh fails as on a 404)      jobs-api-<id>  the jobs api's answer as the .sh's --jq prints it (TSV),
 #                  a leading `A` the run's attempt; jobs-api-<id>.json: JSON, run through jq with the .sh's own --jq (none: gh fails)
+#   (#860) rest-<n>  the REST read of PR <n>, one read a line (the last repeats): `<state>|<merged>|<head sha>|<mergeable_state>` (none: gh fails)      fail-prlist  `pr list` without --base fails
+#                  put-merge-<n>.fail, put-update-branch-<n>.fail  that PUT refused with this text; else a PUT is answered, update-branch moving the PR as `pr update-branch` does
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -65,6 +69,7 @@ words() { for w in $1; do s="$2" x=""; case "$w" in *@*) s="${w#*@}"; w="${w%@*}
   printf 'https://github.com/o/r/actions/runs/%s %s %s %s%s\n' "${w%%=*}" "$s" "${r%/*}" "${r#*/}" "$x"; done; }
 printf '%s\n' "$a" | tr '\n\t' '  ' >> "$D/log"; echo >> "$D/log"
 rate() { printf 'GraphQL: API rate limit already exceeded (%s)\nretry later\n' "$1" >&2; exit 1; }
+move() { if [ -f "$D/update-$1.lag" ]; then cp "$D/update-$1.lag" "$D/lag-$1"; elif [ -f "$D/update-$1" ]; then cp "$D/update-$1" "$D/pr-$1"; fi; }
 case "$1 $2" in
   "pr view")
     [ -f "$D/fail-view" ] && { echo "GraphQL: Could not resolve to a PullRequest" >&2; exit 1; }
@@ -80,9 +85,14 @@ case "$1 $2" in
          cat "$D/pr-$3" ;; esac ;;
   "pr update-branch")
     [ -f "$D/update-$3.fail" ] && { cat "$D/update-$3.fail" >&2; exit 1; }
-    if [ -f "$D/update-$3.lag" ]; then cp "$D/update-$3.lag" "$D/lag-$3"; elif [ -f "$D/update-$3" ]; then cp "$D/update-$3" "$D/pr-$3"; fi
-    echo "updated" ;;
-  "api -X") [ -f "$D/delete-fail" ] && { echo "Reference does not exist" >&2; exit 1; } ;;
+    move "$3"; echo "updated" ;;
+  "api -X") n="${4#*/pulls/}"; n="${n%%/*}"; f="$D/put-${4##*/}-$n.fail"
+    case "$a" in
+      "api -X DELETE "*) [ -f "$D/delete-fail" ] && { echo "Reference does not exist" >&2; exit 1; } ;;
+      "api -X PUT repos/{owner}/{repo}/pulls/$n/merge -f merge_method="*" -f sha="*|"api -X PUT repos/{owner}/{repo}/pulls/$n/update-branch -f expected_head_sha="*)
+        [ ! -f "$f" ] || { printf '{"message":"%s"}' "$(cat "$f")"; echo "gh: $(cat "$f")" >&2; exit 1; }   # as gh: the body, then its own line
+        case "$4" in */update-branch) move "$n" ;; esac; echo '{"message":"done"}' ;;
+      *) echo "stub: not a pinned call: $a" >&2; exit 1 ;; esac ;;
   "pr checks")
     read -r _ _ h b _ < "$D/pr-$3"; f="$D/checks-$h"; [ -f "$f" ] || { echo "no checks reported on the '$b' branch" >&2; exit 1; }
     n=$(cat "$f.n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$f.n"
@@ -98,7 +108,7 @@ case "$1 $2" in
   "pr merge") [ -f "$D/merge-$3.fail" ] && { cat "$D/merge-$3.fail" >&2; exit 1; }; echo "merged" ;;
   "pr list")   # --base <branch>: the open PRs based on it (base-<branch>), else the open PRs (prlist)
     b=""; p=""; for x in "$@"; do [ "$p" = --base ] && b="$x"; p="$x"; done
-    if [ -n "$b" ]; then [ ! -f "$D/fail-list" ] || rate list; cat "$D/base-$b" 2>/dev/null; else cat "$D/prlist" 2>/dev/null; fi ;;
+    if [ -n "$b" ]; then [ ! -f "$D/fail-list" ] || rate list; cat "$D/base-$b" 2>/dev/null; else [ ! -f "$D/fail-prlist" ] || rate prlist; cat "$D/prlist" 2>/dev/null; fi ;;
   "run list")
     case " $a " in
       *" --event push "*)
@@ -115,6 +125,11 @@ case "$1 $2" in
   api\ */actions/runs/*/jobs*) i="${2#*/actions/runs/}"; i="${i%%/*}"; q=""; p=""; for x in "$@"; do [ "$p" = --jq ] && q="$x"; p="$x"; done
     if [ -f "$D/jobs-api-$i.json" ]; then jq -r "$q" "$D/jobs-api-$i.json"; exit; fi
     [ -f "$D/jobs-api-$i" ] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }; sed "s/^A$(printf '\t')/$(cat "$D/attempt-$i")$(printf '\t')/" "$D/jobs-api-$i" ;;
+  api\ */pulls/*) i="${2##*/}"; f="$D/rest-$i"; [ -f "$f" ] || rate rest
+    n=$(cat "$f.n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$f.n"; l="$(sed -n "${n}p" "$f")"; [ -n "$l" ] || l="$(tail -n 1 "$f")"
+    t=""; p=""; for x in "$@"; do [ "$p" = --template ] && t="$x"; p="$x"; done; IFS='|' read -r s m h g <<< "$l"
+    t="$(printf '%s\n' "$t" | sed "s/{{.state}}/$s/g; s/{{.merged}}/$m/g; s/{{.head.sha}}/$h/g; s/{{.mergeable_state}}/$g/g")"
+    case "$t" in ''|*'{{'*) echo "stub: the REST read of a PR takes --template with the plain fields only: $a" >&2; exit 1 ;; esac; printf '%s\n' "$t" ;;
   api\ *)
     p="${2##*/compare/}"; x="${p%%...*}"; y="${p#*...}"
     case "$a" in *behind_by*) cat "$D/behind-$y" 2>/dev/null || echo 0 ;; *) cat "$D/cmp-$x-$y" 2>/dev/null ;; esac ;;
@@ -146,6 +161,7 @@ called() { grep -qF -- "$1" "$STUB_D/log" && ok || { bad "gh not called with: $1
 notcalled() { grep -qF -- "$1" "$STUB_D/log" && { bad "gh called with: $1"; sed 's/^/    log: /' "$STUB_D/log"; } || ok; }
 code() { [ "$rc" = "$1" ] && ok || bad "expected exit $1, got $rc"; }
 pr() { echo "OPEN false $2 $3 main" > "$STUB_D/pr-$1"; }
+count() { [ "$(printf '%s\n' "$out" | grep -c -- "$2")" = "$1" ] && ok || bad "expected $1 line(s) matching: $2"; }
 H11=a111111111111111111111111111111111111111 H13=c131313131313131313131313131313131313131 N13=d131313131313131313131313131313131313131
 # the cases below run from a repository's root whose origin has their open PRs' branches (#387); 1-a is off it: a merged PR's branch is gone
 git init -q --bare "$tmp/r.git"; git init -q -b main "$tmp/r"; cd "$tmp/r" || exit 1; git -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
@@ -157,7 +173,7 @@ printf '11\tMERGEABLE\tCLEAN\t11-fix\tsrc/x.ts\n12\tMERGEABLE\tBEHIND\t12-feat\t
 run land 11 --poll 0
 code 0; has "MERGED #11: a111111"; has "AFFECTED #12: 12-feat - merge main now: src/x.ts, docs/LOG.md"; hasnt "AFFECTED #19"
 # the event table's merge row, printed line by line so its duties have a trigger (#242, #466)
-has "AFTER MERGE #11: cleanup-worker --worktree .claude/worktrees/11-fix (CORE §8)"; hasnt "the event table (CORE §4) -"
+has "AFTER MERGE #11: cleanup-worker --worktree .claude/worktrees/11-fix --task 11 --runs coordinator/RUNS.tsv (CORE §8)"; hasnt "the event table (CORE §4) -"
 has "merge-queue: 1 merged"; called "pr merge 11 --squash --match-head-commit $H11"; notcalled "--delete-branch"
 called "api -X DELETE repos/"; called "/git/refs/heads/11-fix"; has "deleted the remote branch 11-fix"
 
@@ -166,14 +182,14 @@ H77=7777777777777777777777777777777777777777 H78=7878787878787878787878787878787
 pr 77 $H77 466-feat; pr 78 $H78 hotfix-x; echo src/x.ts > "$STUB_D/files-77"; echo src/y.ts > "$STUB_D/files-78"; echo pass > "$STUB_D/checks-$H77"; echo pass > "$STUB_D/checks-$H78"
 printf '79\tMERGEABLE\tBEHIND\t79-other\tsrc/x.ts\n' > "$STUB_D/prlist"
 amw=--worktree amt='--task 466 --pr-json - --append'
-am77="AFTER MERGE #77: cleanup-worker $amw .claude/worktrees/466-feat (CORE §8)
+am77="AFTER MERGE #77: cleanup-worker $amw .claude/worktrees/466-feat --task 466 --runs coordinator/RUNS.tsv (CORE §8)
 AFTER MERGE #77: the run rows of task 466 (branch 466-feat), then runs check, and the journal line (CORE §7)
 AFTER MERGE #77: close issue #466 and move it on the board, by the project's words (PROJECT.md) where it has none
 AFTER MERGE #77: the task row, from the product repository: gh pr view 77 --json statusCheckRollup,mergedAt,createdAt | run-stats coordinator/RUNS.tsv $amt
 AFTER MERGE #77: tell each AFFECTED PR's session to merge main (CORE §4a)
 AFTER MERGE #77: did a rule or number in the project's own files move? did a core rule or check fail us, the verifier's core_findings too (CORE §10)? an escape (CORE §12)?
 AFTER MERGE #77: the project's own after-merge duties (PROJECT.md)"
-am78="$(printf '%s\n' "$am77" | sed 's/#77/#78/; s/pr view 77/pr view 78/; s/466-feat/hotfix-x/g; s/466/<n>/g')"
+am78="$(printf '%s\n' "$am77" | sed 's/#77/#78/; s/ --task 466 --runs [^ ]* (CORE/ (CORE/; s/pr view 77/pr view 78/; s/466-feat/hotfix-x/g; s/466/<n>/g')"
 run land 77 78 --poll 0; code 0
 got="$(printf '%s\n' "$out" | sed -n '/^MERGED #77:/,/^MERGED #78:/p' | grep -E '^(AFFECTED|AFTER MERGE)')"
 [ "$got" = "AFFECTED #79: 79-other - merge main now: src/x.ts
@@ -223,7 +239,7 @@ qb="$(printf '%s' "$qroot" | tr '/' '\\' | sed 's/\\/\\\\/g' | awk '{ c = substr
 { echo '['; s5 b7 "#ARXVR-12 worker: g" done "$qroot" ARXVR-12-feat; echo ,; s5 b8 "#ARXVR-12 worker: h" done "$qb" ARXVR-12-feat; echo ,; s5 b9 "#ARXVR-12 worker: i" done "$qb" ARXVR-12-feat row; echo; echo ']'; } > "$STUB_D/agents"
 for b in 7 8; do printf '2026-11-05\tx\tworker\tordinary\topus\tmedium\t1\t1\t0.1\tdone\t2026-11-0%sT10:00:00Z\t1\t1\t\t-\n' "$b" >> "$L5"; done
 pr 82 $H82 ARXVR-12-feat; run land 82 --poll 0 --runs "$L5"; code 0; has "AFTER MERGE #82: removed the finished sessions of this task whose run rows are written: b7 (#ARXVR-12 worker: g); b8 (#ARXVR-12 worker: h)"
-has "claude rm only after the run rows above: claude rm b9 (#ARXVR-12 worker: i)"; has "/q525.tsv "; [ "$(tr '\n' ' ' < "$STUB_D/claude-rm")" = "rm b7 rm b8 " ] && ok || bad "claude rm: $(tr '\n' ';' < "$STUB_D/claude-rm"), want b7 and b8"
+has "claude rm only after the run rows above: claude rm b9 (#ARXVR-12 worker: i)"; has "/q525.tsv "; has "ARXVR-12-feat --task ARXVR-12 --runs $L5 (CORE §8)"; [ "$(tr '\n' ' ' < "$STUB_D/claude-rm")" = "rm b7 rm b8 " ] && ok || bad "claude rm: $(tr '\n' ';' < "$STUB_D/claude-rm"), want b7 and b8"
 # #629: a lead's sub-task session, its kept brief naming the worktree <n>.<k>-..., is found by the parent id (rt, and tid when they differ); other tasks' never
 s629() { local s="5e550000-0000-4000-8000-0000000000$1" t; t="2026-11-$([ "${1%?}" = d ] && echo 1 || echo 2)${1#?}T10:00:00Z"; sess "$1" "#OTHER sub: $1" done "$qroot"
   printf '{"sessionId":"%s","type":"assistant","message":{"id":"m%s","model":"claude-opus-5-5","usage":{"input_tokens":1,"output_tokens":1}},"timestamp":"%s"}\n' "$s" "$1" "$t" > "$tmp/cfg/projects/q/$s.jsonl"
@@ -268,7 +284,7 @@ pr 14 e141414 14-y; echo 1 > "$STUB_D/behind-e141414"; pr 11 $H11 11-fix; echo p
 echo "merge conflict between base and head" > "$STUB_D/update-14.fail"
 run land 14 11 --poll 0
 code 3; has "CONFLICT #14: 14-y - main did not merge in (merge conflict between base and head)"; has "MERGED #11"
-has "merge-queue: 1 merged, left: #14 (CONFLICT)"; notcalled "pr merge 14"
+has "merge-queue: 1 merged, left: #14 (CONFLICT)"; notcalled "pr merge 14"; notcalled "api -X PUT"
 
 fresh "the update landed but GitHub shows the new head only a few reads later: waited for, then merged"
 pr 13 $H13 13-x; echo 2 > "$STUB_D/behind-$H13"; echo "OPEN false $N13 13-x main" > "$STUB_D/update-13"; echo 3 > "$STUB_D/update-13.lag"
@@ -360,7 +376,7 @@ echo "MERGED false a1 1-a main" > "$STUB_D/pr-21"; echo "OPEN true a2 2-b main" 
 echo pass > "$STUB_D/checks-a4"; echo "Pull request is not mergeable: required review missing" > "$STUB_D/merge-24.fail"
 run land 21 22 23 24 --poll 0
 code 3; has "SKIP #21: MERGED, not open"; has "SKIP #22: a draft"; has "NO CHECKS #23: no check ran on a3"
-has "MERGE FAILED #24: Pull request is not mergeable: required review missing"
+has "MERGE FAILED #24: Pull request is not mergeable: required review missing"; count 1 '^MERGE FAILED #24: Pull request is not mergeable: required review missing$'; notcalled "/pulls/"   # not the API limit: no REST call (#860)
 has "merge-queue: 0 merged, left: #21 (SKIP), #22 (SKIP), #23 (NO CHECKS), #24 (MERGE FAILED)"
 
 fresh "dry run: nothing is changed"
@@ -369,7 +385,7 @@ printf '777 0ld0ld0 in_progress \n' > "$STUB_D/runs-branch-11-fix"
 run land 13 11 --poll 0 --dry-run
 code 3; has "[dry-run] gh pr update-branch 13"; has "[dry-run] gh run cancel 777"
 has "[dry-run] gh pr merge 11 --squash --match-head-commit $H11"
-notcalled "pr update-branch"; notcalled "pr merge"; notcalled "run cancel"
+notcalled "pr update-branch"; notcalled "pr merge"; notcalled "run cancel"; notcalled "api -X"
 
 fresh "status: merge states, the conflicting PRs and the pairs changing the same files"
 printf '31\tMERGEABLE\tCLEAN\t31-a\tsrc/a.ts\tmessages/en.json\n32\tCONFLICTING\tDIRTY\t32-b\tsrc/a.ts\tsrc/b.ts\n33\tMERGEABLE\tBEHIND\t33-c\tmessages/en.json\n' > "$STUB_D/prlist"
@@ -399,7 +415,6 @@ M11=ee00011000000000000000000000000000000000 M13=ee00013000000000000000000000000
 mp() { pr "$1" "$2" "$3"; echo pass > "$STUB_D/checks-$2"; }
 tailis() { [ "$(printf '%s\n' "$out" | tail -n "$1")" = "$2" ] && ok || bad "expected the last $1 lines:
 $2"; }
-count() { [ "$(printf '%s\n' "$out" | grep -c -- "$2")" = "$1" ] && ok || bad "expected $1 line(s) matching: $2"; }
 polls() { [ "$(grep -c -- '--event push' "$STUB_D/log")" = "$1" ] && ok || { bad "expected $1 push-run queries"; sed 's/^/    log: /' "$STUB_D/log"; }; }
 nextstep() {   # the line right after the MAIN line <$1>: CORE §4's red check - classify first, no self-update, no tag moved
   [ -n "$1" ] && printf '%s\n' "$out" | grep -A1 -xF -- "$1" | sed -n 2p | grep -i classify | grep -i 'self-update' | grep -qi tag && ok ||
@@ -549,6 +564,46 @@ code 3; hasline "NO CHECKS #16: no check ran on b161616"; hasnt FAILED; notcalle
 rl "a dry run, both reads failing: said at the first poll, not as pending" FAIL "" --dry-run
 code 3; hasline "FAILED #16: gh could not read its checks (GraphQL: API rate limit already exceeded (rollup)) - read them, never merge over it"; hasnt pending; [ "$(grep -c '^pr checks' "$STUB_D/log")" = 1 ] && ok || bad "expected 1 poll"
 
+# gh's GraphQL calls refused with its rate limit (#860, the header): the two writes over REST, one land for many PRs (each PR a case, its number in every line)
+RL='GraphQL: API rate limit already exceeded for user ID 1.' OR=" (over REST: gh's API limit)"
+hx() { printf "$1%.0s" 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; }
+lim() { mp "$1" "$2" "$3"; echo "${5:-$RL}" > "$STUB_D/merge-$1.fail"; printf '%s\n' "$4" | tr , '\n' > "$STUB_D/rest-$1"; }   # lim <pr> <head> <branch> <REST reads, by `,`> [<gh pr merge's words>]
+both() { printf '%s\n' "$out" | grep -- "$1" | grep -F -- "$2" | grep -qF -- "$3" && ok || bad "expected a line $1 holding: $2 | $3"; }
+nput() { [ "$(grep -c "^api -X PUT .*/pulls/$1/" "$STUB_D/log")" = "$2" ] && ok || { bad "expected $2 PUT(s) for #$1"; grep '/pulls/' "$STUB_D/log" | sed 's/^/    log: /'; }; }
+nread() { [ "$(grep -c "^api repos/{owner}/{repo}/pulls/$1 " "$STUB_D/log")" = "$2" ] && ok || bad "expected $2 REST read(s) of #$1"; }
+S13=$(hx 13) S14=$(hx 14) S15=$(hx 15) S16=$(hx 16) S17=$(hx 17) S18=$(hx 18) S22=$(hx 22) S23=$(hx 23) S24=$(hx 24)
+fresh "pr merge refused by the API limit: over REST only when open, at the proved head and clean, unstable or has_hooks; every other state left"
+lim 11 $H11 11-fix "open|false|$H11|clean"; lim 13 $S13 13-x "open|false|$S13|blocked"; lim 14 $S14 14-y "closed|true|$S14|unknown"; lim 15 $S15 15-z "open|false|$S15|unstable" 'You have exceeded a secondary Rate Limit'
+echo 'Base branch was modified (HTTP 405)' > "$STUB_D/put-merge-15.fail"; lim 16 $S16 16-a "open|false|$S16|,open|false|$S16|unknown,open|false|$S16|has_hooks"; lim 17 $S17 17-b "open|false|$S17|unknown"
+lim 18 $S18 18-c "open|false|$N13|clean"; lim 22 $S22 2-b "open|false|$S22|behind"; lim 23 $S23 3-c "closed|false|$S23|clean"; lim 24 $S24 4-d "closed|true|$N13|clean"
+run land 11 13 14 15 16 17 18 22 23 24 --poll 0; code 3
+hasline "MERGED #11: a111111$OR"; called "api -X PUT repos/{owner}/{repo}/pulls/11/merge -f merge_method=squash -f sha=$H11 "; nput 11 1; has "deleted the remote branch 11-fix"; has "AFTER MERGE #11: the project's own after-merge duties"
+both '^MERGE FAILED #13: ' '' blocked; nput 13 0; count 1 '^MERGED #14: 1414141'; nput 14 0; has "AFTER MERGE #14: the project's own"
+both '^MERGE FAILED #15: ' 'secondary Rate Limit' 'Base branch was modified'; nput 15 1; hasline "MERGED #16: 1616161$OR"; nread 16 3; nput 16 1
+both '^MERGE FAILED #17: ' '' unknown; nread 17 3; nput 17 0; nput 18 0; both '^MERGE FAILED #22: ' '' behind; nput 22 0; both '^MERGE FAILED #23: ' '' closed; nput 23 0; nput 24 0
+has "merge-queue: 3 merged, left: #13 (MERGE FAILED), #15 (MERGE FAILED), #17 (MERGE FAILED), #18 (MERGE FAILED), #22 (MERGE FAILED), #23 (MERGE FAILED), #24 (MERGE FAILED)"
+
+fresh "the open PRs unread after a merge: one line, the AFTER MERGE lines, the next PR landed"; mp 11 $H11 11-fix; mp 13 $S13 13-x; touch "$STUB_D/fail-prlist"; run land 11 13 --poll 0; code 0
+for x in 11 13; do hasline "AFFECTED #$x: not read (GraphQL: API rate limit already exceeded (prlist)) - read the open PRs that touch its files"; has "AFTER MERGE #$x: the project's own after-merge duties"; done; has "MERGED #13: 1313131"; has "merge-queue: 2 merged"
+
+fresh "pr update-branch refused by the API limit: over REST; refused there too UPDATE FAILED, a merge conflict named there CONFLICT"
+pr 13 $H13 13-x; echo 2 > "$STUB_D/behind-$H13"; echo "OPEN false $N13 13-x main" > "$STUB_D/update-13"; echo pass > "$STUB_D/checks-$N13"; echo "$RL" > "$STUB_D/update-13.fail"; echo "$RL" > "$STUB_D/merge-13.fail"; echo "open|false|$N13|clean" > "$STUB_D/rest-13"
+for x in 14:$S14:14-y 15:$S15:15-z; do IFS=: read -r n h b <<< "$x"; pr $n $h $b; echo 1 > "$STUB_D/behind-$h"; echo "$RL" > "$STUB_D/update-$n.fail"; done
+echo "expected head sha didn't match current head ref. (HTTP 422)" > "$STUB_D/put-update-branch-14.fail"; echo 'Merge Conflict between base and head (HTTP 422)' > "$STUB_D/put-update-branch-15.fail"
+run land 13 14 15 --poll 0 --method rebase; code 3
+called "api -X PUT repos/{owner}/{repo}/pulls/13/update-branch -f expected_head_sha=$H13 "; has "updated #13: c131313 -> d131313"; hasline "MERGED #13: d131313$OR"; called "api -X PUT repos/{owner}/{repo}/pulls/13/merge -f merge_method=rebase -f sha=$N13 "
+both '^UPDATE FAILED #14: .* - queue it again$' "$RL" "expected head sha didn't match"; hasnt "CONFLICT #14"; nput 14 1; has "CONFLICT #15: 15-z - main did not merge in ("; hasnt "UPDATE FAILED #15"; nput 15 1; notcalled "pr merge 14"; notcalled "pr merge 15"
+has "merge-queue: 1 merged, left: #14 (UPDATE FAILED), #15 (CONFLICT)"
+
+# a failed check whose run is queued again (#860): with no completed failed run on the head it is pending, before the queue's own re-run (#16) and after it (#17); a completed failed run beside a queued one (#18): as before
+q3() { pr "$1" "$2" "$3"; printf '%s\n' "$4" | tr , '\n' > "$STUB_D/checks-$2"; printf '%s\n' "$5" | tr , '\n' > "$STUB_D/runs-poll-$2"; }
+fresh "a failed check, its run queued again: waited for; a completed failed run beside a queued one: re-run once, FAILED"
+q3 16 $S16 16-a fail,fail,pass "901=queued/ 900=completed/success,901=in_progress/ 900=completed/success"; q3 17 $S17 17-b fail,pending,fail,fail,pass 902=completed/failure,902=in_progress/,902=queued/; q3 18 $S18 18-c fail,pending,fail "903=completed/failure 904=queued/"
+run land 16 17 18 --poll 0; code 3; has "MERGED #16: 1616161"; notcalled "run rerun 901"; hasnt "FAILED #16"; [ "$(grep -c '^pr checks 16' "$STUB_D/log")" = 3 ] && ok || bad "expected 3 polls of #16"
+has "re-ran #17's failed runs once: 902"; has "MERGED #17: 1717171"; hasnt "FAILED #17"; [ "$(grep -c '^run rerun 902' "$STUB_D/log")" = 1 ] && ok || bad "expected one re-run of 902"
+hasline "re-ran #18's failed runs once: 903"; has "FAILED #18: its checks failed twice on 1818181"; notcalled "pr merge 18"; has "merge-queue: 2 merged, left: #18 (FAILED)"
+fresh "a failed check, its run queued for good: polled under --timeout"; q3 16 $S16 16-a fail 901=queued/; run land 16 --poll 0 --timeout 0; code 3; has "TIMEOUT #16: its checks still pending after 0 min"; notcalled "run rerun"; notcalled "pr merge"
+
 # the bounds (#381, the header): a real repository beside the stub - the PR's head is a real commit, the contract a file
 qg() { git -C "$tmp/q" -c user.email=t@t -c user.name=t "$@"; }
 git init -q --bare "$tmp/q.git"; git init -q -b main "$tmp/q"; qg config core.autocrlf false
@@ -632,7 +687,7 @@ code 3; hasline "OVER BOUNDS 35 src/* 5/3"; notcalled "pr merge 35"; hasline "OV
 hasline "BOUNDS #37: no contract at coordinator/briefs/428-contract.md - not checked"; has "MERGED #37"; has "AFTER MERGE #37: the run rows of task 428 (branch 428-3-z), then runs check"
 fresh "the found copy's own id: (#645): a full-branch copy with id: 426-1 - the run-rows and task-row lines name 426-1, the issue line the branch's (426); a copy with no id: line: the branch's (427)"
 sed 's/^id: 16/id: 426-1/; s/src\/\* 3/src\/* 100/' coordinator/briefs/16-contract.md > coordinator/briefs/426-1-x-contract.md; sed '/^id:/d; s/src\/\* 3/src\/* 100/' coordinator/briefs/16-contract.md > coordinator/briefs/427-contract.md; qpr 35 "$HS1" 426-1-x; qpr 36 "$HS2" 427-2-y; run land 35 36 --poll 0; code 0; has "AFTER MERGE #36: the run rows of task 427 (branch 427-2-y)"; hasnt "no contract"
-has "AFTER MERGE #35: the run rows of task 426-1 (branch 426-1-x)"; has "AFTER MERGE #35: close issue #426 and"; has "run-stats coordinator/RUNS.tsv $(printf '%s' "$amt" | sed 's/466/426-1/')"
+has "AFTER MERGE #35: the run rows of task 426-1 (branch 426-1-x)"; has "AFTER MERGE #35: cleanup-worker --worktree .claude/worktrees/426-1-x --task 426-1 --runs coordinator/RUNS.tsv (CORE §8)"; has "AFTER MERGE #35: close issue #426 and"; has "run-stats coordinator/RUNS.tsv $(printf '%s' "$amt" | sed 's/466/426-1/')"
 
 # one coordinator, a second repository (#613): a working copy with no coordinator/ lands with --state <the coordinator's state folder> -
 # the contract is read from <state>/briefs/, the run log's default is <state>/RUNS.tsv; a --state that is not a folder: exit 1; without it: as before

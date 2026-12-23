@@ -79,14 +79,17 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   settings examples, the coordinator variant goes in its own settings (one-time step
   `after-compact-hook`) — the project's `.claude/settings.json` too: workers launched from the root
   load it, and it stays silent in a session with a kept brief or working in a worktree (#217).
-  **The compaction window (#421):** the core sets none for the coordinator (#519; 500000 of #421 is
-  removed at the next update): it runs with the account's `autoCompactWindow` or Claude Code's tuned window for the
-  model (1000000 on Haiku, Sonnet and Opus). A number of the project's own in `PROJECT.md` *Settings* is written as
-  `autoCompactWindow` in the project's local `.claude/settings.json` (the one-time step `coordinator-window`). Workers
+  **The compaction window (#421, #887):** the core writes the number, one top-level `autoCompactWindow`: 1000000 for a main
+  coordinator (#519; 500000 of #421 is replaced by it at the next update), 500000 for a partner (below). Measured on three machines on
+  2026-12-23 (Claude Code 2.1.357, `claude -p "/context"`): no number, or `"auto"`, means 400k for every model (Opus 5.5 and 5.6,
+  Sonnet 5.6, Fable 5.2), a number per model (`modelSettings`) lapses with the next model, one top-level number holds for every
+  model, and a running session keeps the window it started with, so a change counts from the next start. The main's number, or
+  a number of the project's own in `PROJECT.md` *Settings*, is written as
+  `autoCompactWindow` in the project's local `.claude/settings.json` (the one-time step `coordinator-window`: what is written where, and its check by `/context`). Workers
   launched from the root load that file too (measured: a project's number over the account's), and a number in the
-  worker safety file wins over it, so the step writes there the number workers ran with before. Session-insights'
-  `context` line counts over the window `--window` gives, default 1000000. The one exception (#836): a partner
-  coordinator runs with 500000 per model in the project's git-ignored `.claude/settings.local.json` on its machine, set at its birth (PARTNER *Birth* step 5); the main keeps the full window.
+  worker safety file wins over it, so the step writes there the number workers ran with before, when the file holds none. Session-insights'
+  `context` line counts over the window `--window` gives, default 1000000. The partner's number (#836): a partner
+  coordinator runs with 500000, the same key, in the project's git-ignored `.claude/settings.local.json` on its machine, set in its own session (PARTNER *Birth* step 5); the main keeps the full window.
   **The checkpoint before a compaction (#342):** beside the coordinator's `SessionStart` entry, and only
   there (never a worker's or an assistant's settings), a `PreCompact` entry runs
   `scripts/hooks/before-compact.sh` (Windows `before-compact.ps1`) with a timeout above the listing's
@@ -898,11 +901,11 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   --method squash --shared 'messages/*' --shared 'docs/decisions.md'` (Windows: `powershell -NoProfile
   -ExecutionPolicy Bypass -File <core>/scripts/merge-queue.ps1 land -Pr 12@5f3e2a1,14@9c0d1e2 -Method
   squash -Shared 'messages/*,docs/decisions.md'`), from the project's checkout, as a `run_in_background`
-  command (Windows too: the `.sh` in the Bash tool, not its `.ps1` shim, whose stop leaves bash to merge on): it polls each PR's checks every minute (`--poll`), up to two hours (`--timeout`); a `gh pr checks` call that fails is read again from `gh pr view --json statusCheckRollup`, and both failing 5 polls in a row end the PR with `FAILED #<pr>: gh could not read its checks (<gh's first line>) - read them, never merge over it`, never `NO CHECKS` (#846); `--runs <log>` names the run log (default coordinator/RUNS.tsv) its session cleanup and AFTER MERGE run-stats line read. The method
+  command (Windows too: the `.sh` in the Bash tool, not its `.ps1` shim, whose stop leaves bash to merge on): it polls each PR's checks every minute (`--poll`), up to two hours (`--timeout`); a `gh pr checks` call that fails is read again from `gh pr view --json statusCheckRollup`, and both failing 5 polls in a row end the PR with `FAILED #<pr>: gh could not read its checks (<gh's first line>) - read them, never merge over it`, never `NO CHECKS` (#846); `gh pr merge` or `gh pr update-branch` refused with a `rate limit` message (gh's API limit, #860) goes on over REST, any other failure as before: the merge only after a REST read (`gh api repos/{owner}/{repo}/pulls/<n>`) shows the PR open at the proved head and `clean`, `unstable` or `has_hooks` (`unknown`: read again, 3 reads at most; already merged at that head: `MERGED`), by `PUT .../pulls/<n>/merge` with that sha, its line `MERGED #<pr>: <sha7> (over REST: gh's API limit)`; any other state, a failed read or a refused PUT is `MERGE FAILED` with both messages, never a merge past a protection; the update by `PUT .../pulls/<n>/update-branch`: refused there with a conflict `CONFLICT`, refused otherwise `UPDATE FAILED #<pr>: <both messages> - queue it again` (no conflict: no worker sent after one); a failed check whose run on the head is queued or running again, none finished failed, is pending, not `FAILED`; the open PRs unread after a merge: `AFFECTED #<pr>: not read (<gh's first line>) - read the open PRs that touch its files`, the queue goes on; `--runs <log>` names the run log (default coordinator/RUNS.tsv) its session cleanup and AFTER MERGE run-stats line read. The method
   and the shared globs come from `PROJECT.md` *Shared files*; `@<sha>` is the commit the verifier
   approved. `status` (the same globs) before planning; `status --touches <path>…` (`-Touches a,b`) lists
   the open PRs changing a task's `touches` (start-worker runs it). Each merge ends with its
-  `AFTER MERGE` lines, the event table's merge row one thing a line (CORE §4); never filter them out. **Main's run (#781):**
+  `AFTER MERGE` lines, the event table's merge row one thing a line (CORE §4); never filter them out. Its cleanup-worker line names `--task <id> --runs <log>` (no task id read: without them): that one call writes the task row before the worktree goes (#879). **Main's run (#781):**
   after the last land into the default branch it waits for every push run on the merged commit (any workflow) and prints, before
   the summary, `MAIN #<pr>: <sha7> green (<n> runs)`, `... RED (run <id>: <failed jobs>; ...)` (cancelled is RED), `... TIMEOUT ...`
   (a started run past `--timeout`) or `... no push run` (none within 5 empty polls - CI on pull requests only; information); RED,
@@ -1393,7 +1396,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   save it to `~/.claude/coordinator/statusline.json` (the last session to draw) and to
   `~/.claude/coordinator/sessions/<session_id>.json` (one per session) for the coordinator to read, and print
   coloured bars with their text inside: `Opus 5.5 high · 837k/1M 83%` against the threshold set (`autoCompactWindow`
-  from the project's local settings, the project's, the account's; else the model's window), `5h limit 14%` where
+  from the project's local settings, the project's, the account's; else the model's window: with no number the bar shows the model's size, `1M`, while the window in force is 400k, *After a compaction*), `5h limit 14%` where
   Claude Code passes it, `week 92% · reset 50%` with the share of the 7 days gone; in a session whose name holds
   `Coordinator`, first `restart` when the window in force is not the one shown (below), then `core ↑` when upstream's tag `stable` (else its main; main alone where `PROJECT.md`'s *Core source* is `main`, #495) differs from the commit `PROJECT.md` records (one detached
   `git ls-remote` for both refs at most once in 12 hours into `<config>/coordinator/core-upstream.txt`, whose line 2 is the record it was read against and line 4 earlier reads' records, any project's on the machine, so each project compares its own (#541): after an update the mark is hidden and the file read again, at most every 10 minutes, #516: the script never waits for
@@ -1402,7 +1405,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   **The window in force (#499, measured on 2.1.318, Windows, by real compactions):** a session reads `autoCompactWindow`
   when its process starts, a start or a `--resume`: a `--bg` session started at 300k, its file edited to 100k, ran to 238k with
   no compaction, the same session resumed compacted on its next message; the control started at 100k compacted past it. An edit, `/clear`
-  and a compaction change nothing (`/clear` also gives the session a new id). The status JSON has no such field, and the bar's number
+  and a compaction change nothing (`/clear` also gives the session a new id). The status JSON has no field naming it (its `used_percentage` is counted over it: ONE-TIME's row `coordinator-window`, the check), and the bar's number
   is the file's. So the project's `SessionStart` entry (one-time step `window-mark-hook`) runs `statusline.sh --session-start` /
   `statusline.ps1 -SessionStart`, which on `startup` and `resume` records the file's window in
   `<config>/coordinator/windows/<session id>` (older than 30 days removed by the same run), and the mark shows in a coordinator's session when
@@ -1410,7 +1413,7 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   100% of a set window: a compaction comes first, or just after one large turn (151k under 100k, measured), which draws the mark until that compaction.
   A session cannot restart itself: the commands are in *Pause and resume*. The check: `/context` in the session
   shows the window in force, `Tokens: … / <window>` (no model call); for what a new session would take,
-  `claude -p "/context" --no-session-persistence --output-format json` from the project's root in PowerShell or a macOS / Linux shell
+  the command of ONE-TIME's row `coordinator-window`, `claude -p "/context" --no-session-persistence --output-format json --model <the session's model>`, from the project's root in PowerShell or a macOS / Linux shell
   (in Git Bash with `MSYS_NO_PATHCONV=1`, or MSYS turns `/context` into a path and it goes to the model as a prompt).
   `--autocompact` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` win over the file; `modelSettings` by their own order (measured: user 250k under a project's 300k gives 300k, alone 250k; project 250k over it 250k; local 300k over that 300k); the bar reads none. `/autocompact <n>`
   does not change the session it runs in (`/context` still the old number; under a project's number it prints "a higher-priority override is active") and saves `modelSettings.<model>.autoCompactWindow` in the
