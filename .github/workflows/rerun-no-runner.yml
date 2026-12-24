@@ -6,6 +6,8 @@ name: rerun-no-runner
 # no steps and an empty runner_name, about 15 minutes from started_at to completed_at (840 s or more here); the gate job
 # `check (macos-latest)` then fails on a runner. A real failure (conclusion failure, with steps and a runner), any other
 # cancelled job (a newer push), a newer run for the same head, a fork's run: no rerun, one summary line with the reason.
+# A newer run decides on a pull request's branch only: a push run of the default branch is its commit's own result, so
+# a newer one does not stop a rerun there.
 # Safety: no checkout, no code of the triggering run runs here; event fields reach the steps through env: only; strings
 # read from the API reach only jq and a code-quoted summary, never stdout, eval, GITHUB_OUTPUT or GITHUB_ENV. The decision
 # steps make no gh call: they read the fetched files and env, so they run as they are on saved JSON.
@@ -33,6 +35,7 @@ jobs:
       WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
       HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
       HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       CAP: 8
     steps:
       - name: Fetch the run's jobs (latest attempt) and the workflow's recent runs
@@ -58,7 +61,7 @@ jobs:
           if [ "$ATTEMPT" -ge "$CAP" ]; then say "NO - run $RUN_ID is at attempt $ATTEMPT, the cap is $CAP: a further rerun is a human's choice"; exit 0; fi
           newer="$(jq --argjson id "$RUN_ID" --arg b "$HEAD_BRANCH" --arg r "$HEAD_REPO" \
             '[.workflow_runs[] | select(.id > $id and .head_branch == $b and .head_repository.full_name == $r)] | length' "$d/runs.json")"
-          if [ "$newer" != 0 ]; then say "NO - run $RUN_ID has $newer newer check-core run(s) for the same head: that run decides"; exit 0; fi
+          if [ "$newer" != 0 ] && { [ -z "$DEFAULT_BRANCH" ] || [ "$HEAD_BRANCH" != "$DEFAULT_BRANCH" ]; }; then say "NO - run $RUN_ID has $newer newer check-core run(s) for the same head: that run decides"; exit 0; fi
           # each job's class: busy (not completed or another attempt), norunner, gate, cancelled (any other), bad (any other failure), ok
           classes="$(jq -r --argjson a "$ATTEMPT" '
             def secs: ((.completed_at // "" | fromdateiso8601? // 0) - (.started_at // "" | fromdateiso8601? // 0));
