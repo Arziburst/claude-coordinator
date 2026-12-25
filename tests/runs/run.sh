@@ -147,8 +147,8 @@ bad() { fail=$((fail + 1)); echo "FAIL [$name] $*"; printf '%s\n' "$out" | sed '
 H="$(printf 'date\ttask\trole\tkind\tmodel\teffort\testimate\ttokens\tcost\tresult\tstart\twall\tactive\twait\testimate_time')"
 OLD="$(printf '2026-10-01\t11\tverifier\tverifier\thaiku\tlow\t-\t900\tin 11\tpass\t2026-10-03T10:00:00Z\t9\t7\t\t-')"
 n=0
-# fresh <name>: a new run log path $L (not created); the stub's call log emptied
-fresh() { name="$1"; n=$((n + 1)); L="$tmp/log$n.tsv"; : > "$STUB_D/log"; rm -f "$STUB_D/fail"; }
+# fresh <name>: a new run log path $L (not created; one that is there already fails: something else wrote to n); the stub's call log emptied
+fresh() { name="$1"; n=$((n + 1)); L="$tmp/log$n.tsv"; [ ! -e "$L" ] || { out=""; bad "the log name log$n.tsv was used before"; }; : > "$STUB_D/log"; rm -f "$STUB_D/fail"; }
 run() { runs "$@" > "$tmp/out.raw" 2>&1; rc=$?; out="$(tr -d '\r' < "$tmp/out.raw")"; }
 code() { [ "$rc" = "$1" ] && ok || bad "expected exit $1, got $rc"; }
 fails() { [ "$rc" != 0 ] && ok || bad "expected a refusal (exit non-zero), got 0"; }
@@ -411,8 +411,8 @@ run add --log "$L" --in coordinator --tokens 1 --agent $AG "${V[@]}"; code 0
 [ "$(lastline "$L" | awk -F'\t' '{ print $8, $9, $11, $12, $13, $16, NF }')" = "63942 in coordinator 2026-10-05T10:00:00Z 20 3 0.0639 17" ] && [ "$(f "$L" 17)" = "$os" ] && ok || bad "own reading: $(lastline "$L")"
 fresh "add --agent: each cache write priced by its own 5m/1h split (5m at 1.25 x input, 1h at the write price), the pair alike"; AG2=def490
 d="$CLAUDE_CONFIG_DIR/projects/p490/parent490/subagents"; mkdir -p "$d"; printf 'claude-opus-5-5 1 0 0 2\n' > "$tmp/prices.txt"; printf '%s\n' "$H" > "$L"
-while read -r n a b m; do
-  printf '{"type":"assistant","message":{"id":"msg_s%s","model":"claude-opus-5-5","usage":{"input_tokens":0,"cache_creation_input_tokens":%d,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":%d,"ephemeral_1h_input_tokens":%d},"output_tokens":0}},"timestamp":"2026-10-05T10:0%s:00Z"}\n' "$n" $((a + b)) "$a" "$b" "$m" >> "$d/agent-$AG2.jsonl"
+while read -r id a b m; do
+  printf '{"type":"assistant","message":{"id":"msg_s%s","model":"claude-opus-5-5","usage":{"input_tokens":0,"cache_creation_input_tokens":%d,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":%d,"ephemeral_1h_input_tokens":%d},"output_tokens":0}},"timestamp":"2026-10-05T10:0%s:00Z"}\n' "$id" $((a + b)) "$a" "$b" "$m" >> "$d/agent-$AG2.jsonl"
 done <<'EOT'
 A 600 400 0
 B 1000 0 1
@@ -579,7 +579,6 @@ case "$t" in *'rework <n>'*failed*ready*|*'rework <n>'*ready*failed*|*failed*'re
 
 # #883: check --self also names that session's subagents with no row. Fixture agents of two sessions, each in a project folder of another name; no real transcript or text
 SX=1a2b3c4d-0000-4000-8000-000000000883 SY=2b3c4d5e-0000-4000-8000-000000000883; SD="$CLAUDE_CONFIG_DIR/projects"; mkdir -p "$SD/-any-883/$SX/subagents" "$SD/-else-883/$SY/subagents"
-n=883   # fresh's counter began again at 1 above (a `read -r n` of the #490 case): these logs get numbers no earlier case used, never a directory left in a log's place
 # sub <folder>/<session> <agent id> <the first record's timestamp|""> <agentType|- for no meta> [<isBuiltIn>]: the transcript's first record, the prompt in it, and its meta (one line, no line end)
 sub() { local f="$SD/$1/subagents/agent-$2"
   printf '{"parentUuid":null,"isSidechain":true,"agentId":"%s","type":"user","message":{"role":"user","content":"SECRET883 prompt"},"uuid":"u1"%s,"cwd":"/x"}\n' "$2" "${3:+,\"timestamp\":\"$3\"}" > "$f.jsonl"
@@ -605,6 +604,9 @@ name="check --self: newest first; six lines, none of another session's agents; n
 [ "$(printf '%s\n' "$out" | grep -c .)" = 6 ] && ok || bad "lines: $(printf '%s\n' "$out" | grep -c .), want 6"; hasnt "ALL LOGGED"; hasnt SECRET883
 name="check --self: the short id (8 characters) gives the same as the full one"
 run check --log "$L" --root "$ROOT" --self ${SX:0:8}; { [ "$out" = "$o1" ] && [ "${out#MISSING-AGENT }" != "$out" ]; } && ok || bad "differs from the full id's output, or names no agent"
+fresh "check --self: a row with a number in its cost cell and the start of a subagent with no row - a session's own row, it covers none (#901)"
+{ printf '%s\n' "$H"; arow "in coordinator" 2026-11-01T10:00:00Z; arow 1.25 2026-11-02T10:00:05Z; } > "$L"
+run check --log "$L" --root "$ROOT" --self $SX; code 0; has "^MISSING-AGENT aa02 tester 2026-11-02T10:00:05Z\$"; hasnt " aa01 "
 # 12 agents of the other session, their ids not in the order of their starts (the day 9 + i, the second i); $all their lines newest first, $top the 10 newest, each after a line end
 all="" top="" nl=$'\n'; i=12; while [ $i -ge 1 ]; do case $((i % 3)) in 0) ty=verifier ;; 1) ty=critic ;; *) ty=tester ;; esac; printf -v s '%02d' $i; s="2026-11-$((9 + i))T10:00:$s"
   sub -else-883/$SY ff$((i * 5 % 13)) $s.500Z $ty; all="$all${all:+$nl}MISSING-AGENT ff$((i * 5 % 13)) $ty ${s}Z"; [ $i -lt 3 ] || top="$top${nl}MISSING-AGENT ff$((i * 5 % 13)) $ty ${s}Z"

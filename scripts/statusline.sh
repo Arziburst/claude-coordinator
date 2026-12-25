@@ -6,7 +6,7 @@
 # ~/.claude/coordinator/statusline.json for the coordinator.
 #   statusline.sh --install    copies this script to <config>/coordinator/statusline/, unless the same or a newer version is there
 #   statusline.sh --session-start    a coordinator's SessionStart hook: records the window this session starts with (TOOLKIT *Usage*)
-# statusline-version: 8
+# statusline-version: 9
 script_version() { tr -d '\r' 2>/dev/null < "$1" | sed -n 's/^# statusline-version: \([0-9][0-9]*\)$/\1/p' | head -n 1; }
 if [ "${1:-}" = --install ]; then
   to="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/coordinator/statusline"; copy="$to/$(basename "$0")"; have="$(script_version "$copy")"
@@ -181,8 +181,9 @@ line_prog='
     | ([range(0; $n) | . as $k | ((($k / $n + $s) | fm(1)) * 2 - 1 | mag | 1 - .) as $v
         | "\u001b[1;38;2;255;\(80 + 140 * $v | rnd);\(80 - 20 * $v | rnd)m\($t[$k:$k + 1])"] | join("")) + "\u001b[0m";
   # Beside the bar: the window in force is not the one in the file. Past 100% is itself a sign: a compaction comes before it, or one large turn after.
-  # Where the file holds a number and the record differs or the percent contradicts it, the mark names it (#906).
-  def restartmark($w): if $restart != "" and $lim != "" and ($restart == "2" or $w.con) then gradient("restart → \($lim | tonumber | tok)")
+  # Where the file holds a number and the record differs or the percent contradicts it, the mark names it (#906). Started before that number was
+  # written (no record, or an empty one) and running with it by the percent, told apart from 25 on: no mark (#915).
+  def restartmark($w): if $w.runs then empty elif $restart != "" and $lim != "" and ($restart == "2" or $w.con) then gradient("restart → \($lim | tonumber | tok)")
     elif $restart == "1" or $restart == "2" or ($restart != "" and $w.over) then gradient("restart") else empty end;
   # A working task: a soft lighter wave moves through the fill at every redraw, in the colour its budget has now.
   def wave($t; $pct; $width; $c): cells($t; $width) as $l | at($l; $pct) as $f | (base($c) | split(";") | map(tonumber)) as $b
@@ -197,14 +198,15 @@ line_prog='
   ((.model.display_name // "Claude") + (if .effort.level then " \(.effort.level)" else "" end)) as $model
   # The bar (#906): used_percentage counts over the window in force. More than 2 points off the tokens over the number in the file (else the size of
   # the model), it is the percent shown, over the first size it agrees with: the record of this session, the size of the model; else tokens * 100 / it.
-  | (.context_window | if type == "object" and .used_percentage != null then
+  # A percent given as text is its number; text that is none counts as no percent (#915).
+  | (.context_window | ((.used_percentage? | tonumber?) // null) as $q | if $q != null then
        ((.current_usage.input_tokens // 0) + (.current_usage.cache_read_input_tokens // 0) + (.current_usage.cache_creation_input_tokens // 0)) as $u
-       | (if $lim != "" then ($lim | tonumber) else (.context_window_size // 0) end) as $t | .used_percentage as $q
+       | (if $lim != "" then ($lim | tonumber) else (.context_window_size // 0) end) as $t
        | (if $t > 0 then $u * 100 / $t else 0 end) as $p
        | (if $u > 0 and $q > 0 and $q < 100 and ($p - $q | mag) > 2 then
             {p: $q, con: true, t: (first(($rec | tonumber?), .context_window_size | numbers | select(. > 0 and ($u * 100 / . - $q | mag) <= 2))
               // ($u * 100 / $q | if . >= 150000 then (. / 100000 | rnd) * 100000 else (. / 10000 | rnd) * 10000 end))}
-          else {p: $p, t: $t} end) + {u: $u, over: ($lim != "" and $u > ($lim | tonumber))}
+          else {p: $p, t: $t, runs: ($rec == "" and $lim != "" and $q >= 25 and $q < 100 and $u <= $t)} end) + {u: $u, over: ($lim != "" and $u > ($lim | tonumber))}
      else null end) as $w
   | [ (if $behind == "1" then gradient("core ↑") else empty end),
       restartmark($w),
