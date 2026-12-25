@@ -1,7 +1,8 @@
 name: rerun-no-runner
 # #814 (#808's CI audit: a quarter of check-core's runs lost macOS shards to GitHub's macOS capacity, each rerun by hand).
 # A failed check-core run whose only failures are macOS shards that got no runner is rerun with `gh run rerun --failed`
-# (the failed jobs and their dependents), up to attempt 8; past it a rerun is a human's choice. The no-runner marks, as
+# (the failed jobs and their dependents), up to attempt 8 (from attempt 6 a pull request's or a push run's shards ask for
+# the Intel label: check-core.yml); past it a rerun is a human's choice. The no-runner marks, as
 # the jobs API (filter=latest) shows them on run 49912283161: the job `shard-macos (macos-<k>)` has conclusion cancelled,
 # no steps and an empty runner_name, about 15 minutes from started_at to completed_at (840 s or more here); the gate job
 # `check (macos-latest)` then fails on a runner. A real failure (conclusion failure, with steps and a runner), any other
