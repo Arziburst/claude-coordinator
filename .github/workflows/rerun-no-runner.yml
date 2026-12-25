@@ -55,6 +55,7 @@ jobs:
           fenced() { { echo '```'; cat; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; }          # API strings: the summary only
           case "$RUN_ID" in ''|*[!0-9]*) echo "the run id is not a number"; exit 1 ;; esac
           case "$ATTEMPT" in ''|*[!0-9]*) echo "the attempt is not a number"; exit 1 ;; esac
+          case "$CAP" in ''|*[!0-9]*) echo "the cap is not a number"; exit 1 ;; esac
           if [ "$HEAD_REPO" != "$REPO" ]; then say "SKIP - run $RUN_ID comes from a fork: not rerun here"; exit 0; fi
           jq -e '(.jobs | type) == "array" and (.jobs | length) > 0 and .total_count == (.jobs | length)' "$d/jobs.json" > /dev/null ||
             { say "ERROR - the jobs of run $RUN_ID could not be read whole"; exit 1; }

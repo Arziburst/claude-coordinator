@@ -54,7 +54,8 @@
 # COMMENTED review whose first line - CR, the characters * _ ` # and outer blanks removed - starts with `APPROVE <the head whole>` or `REQUEST CHANGES <the head whole>` (a quote, a sha cut short, the token after other words or on a later line: none), or a review
 # APPROVED / CHANGES_REQUESTED whose commit_id is the head (DISMISSED, pending: none); only from OWNER, MEMBER or COLLABORATOR (CORE §1.14), any other said: `verdict ignored #<pr>: APPROVE by <login> (<association>)`. The newest decides, by created_at / submitted_at
 # (an edit keeps its place; a tie: REQUEST CHANGES). None on the head, and the head the queue's own merge - two parents (git, its branch fetched once a run when the commit is not here), the second in the base (git, else compare/<p2>...<base> behind_by 0), the files it changed from
-# its first parent (git diff) none of the PR's outside --shared: the first parent's verdict decides, 5 steps back at most, one line saying so. Else `NO VERDICT #<pr>: no approval of <sha7> is posted on the PR - post the verifier's verdict (first line: APPROVE <full sha>),
+# its first parent (git diff) none of the PR's outside --shared, as the PR stands (gh) or as its first parent had them since the two parents' merge base (git), and no file outside --shared that the base changed since then differing from the second parent (a merge by hand
+# that kept one side's whole version, #896; a merge base or a diff git cannot give: no step back): the first parent's verdict decides, 5 steps back at most, one line saying so. Else `NO VERDICT #<pr>: no approval of <sha7> is posted on the PR - post the verifier's verdict (first line: APPROVE <full sha>),
 # then queue it again` | `... the newest verdict on <sha7> is REQUEST CHANGES` | `... its comments could not be read (<gh's first line>)` (its reviews too), left, fail-closed. --no-verdict-ok passes that PR's NO VERDICT, `VERDICT #<pr>: ... - passed on the owner's words: ...`; one per run.
 # The folder (#387), land and --dry-run, checked before any PR merges: the cwd is a repository's root whose origin has each open PR's branch (`git ls-remote`; a fork's PR has no branch there, so only the root holds for it), else a usage error naming the folder,
 # exit 1. Origin unreadable: exit 1, a line saying so, never read as a missing branch. A limit: another repository whose origin has a branch of the same name passes. status: no folder check.
@@ -129,6 +130,8 @@ vfor() { local t v a l w bt=""; vr=""
   while IFS="$TAB" read -r t v a l; do case "$v" in "APPROVE $1"*) w=APPROVE ;; "REQUEST CHANGES $1"*) w="REQUEST CHANGES" ;; *) continue ;; esac
     case "$a" in OWNER|MEMBER|COLLABORATOR) ;; *) echo "verdict ignored #$pr: $w by $l ($a)"; continue ;; esac
     if [[ "$t" > "$bt" ]] || { [ "$t" = "$bt" ] && [ "$w" != APPROVE ]; }; then bt="$t" vr="$w"; fi; done <<< "$vrows"; }
+# vdiff <a> <b>: the files that differ between two commits, a rename as its old and its new path (#896)
+vdiff() { git -c core.quotePath=false diff --name-only --no-renames "$1" "$2" 2>/dev/null; }
 # q <gh args>: gh's output; a failed gh stops the run (exit 1), called as `x="$(q ...)" || exit 1`
 q() { local out; out="$(gh "$@" 2>&1)" || { printf 'gh %s %s failed%s: %s\n' "$1" "$2" "${here:+ (folder $here)}" "$out" >&2; return 1; }; printf '%s\n' "$out"; }
 pr_view() { q pr view "$1" --json state,isDraft,headRefOid,headRefName,baseRefName,isCrossRepository --template "$T_PR"; }
@@ -138,9 +141,9 @@ open_prs() { q pr list --state open --limit 200 --json number,mergeable,mergeSta
 globmatch() { local f="${3:-0}" r a; r="${2:$f}"; case "$r" in *'**/'*) a="${2:0:$f}${r%%'**/'*}"; r="${r#*'**/'}"
   globmatch "$1" "$a$r" ${#a} || globmatch "$1" "$a*/$r" $((${#a} + 2)) ;; *) case "$1" in $2) return 0 ;; esac; return 1 ;; esac; }
 is_shared() { local g; for g in ${shared[@]+"${shared[@]}"}; do globmatch "$1" "$g" && return 0; done; return 1; }
-# meet <lines a> <lines b> [all]: the lines of a also in b (outside --shared unless "all"), joined by ", "
+# meet <lines a> <lines b> [all]: the lines of a also in b (outside --shared unless "all"), joined by ", "; b by a here-string: over 64 KB in a pipe, grep -q leaving early fails the printf (pipefail) and a match reads as none (#896)
 meet() { local f out=""; while IFS= read -r f; do [ -n "$f" ] || continue; [ -z "${3:-}" ] && is_shared "$f" && continue
-           printf '%s\n' "$2" | grep -qxF -- "$f" && out="${out:+$out, }$f"; done <<< "$1"; printf '%s' "$out"; }
+           grep -qxF -- "$f" <<< "$2" && out="${out:+$out, }$f"; done <<< "$1"; printf '%s' "$out"; }
 # under <file>: inside one of --touches - the path itself, a file below it, or a match of it as a glob
 under() { local t; for t in ${touches[@]+"${touches[@]}"}; do case "$1" in "${t%/}"|"${t%/}"/*) return 0 ;; esac
             globmatch "$1" "$t" && return 0; done; return 1; }
@@ -272,8 +275,10 @@ for item in "${prs[@]}"; do
     [ -n "$vr" ] || x="$(git rev-list --parents --first-parent -n 5 "$head" 2>/dev/null)" || case " ${vfd:-} " in *" $branch "*) ;; *) vfd="${vfd:-} $branch"; git fetch -q origin "$branch" >/dev/null 2>&1; x="$(git rev-list --parents --first-parent -n 5 "$head" 2>/dev/null)" ;; esac
     while [ -z "$vr" ] && read -r -u 3 _ vp1 vp2 vp3 && [ -n "$vp2" ] && [ -z "$vp3" ]; do
       git merge-base --is-ancestor "$vp2" "origin/$base" 2>/dev/null || [ "$(behind "$vp2" "$base" 2>/dev/null)" = 0 ] || break   # a stale origin/<base> holding it: the base holds it too
-      vd="$(git -c core.quotePath=false diff --name-only "$vp1" "$vs" 2>/dev/null)" || break
-      if [ -n "$vd" ]; then [ -n "$vf" ] || { files="$(q pr view "$pr" --json files --template "$T_FILES")" || exit 1; vf=1; }; [ -z "$(meet "$vd" "$files")" ] || break; fi
+      # this step's own lists (#896): v1 and v2, what the first parent and the base changed since their merge base; vd and v3, what the merge changed from each
+      vb="$(git merge-base "$vp1" "$vp2" 2>/dev/null)" && v1="$(vdiff "$vb" "$vp1")" && v2="$(vdiff "$vb" "$vp2")" && vd="$(vdiff "$vp1" "$vs")" && v3="$(vdiff "$vp2" "$vs")" || break
+      [ -z "$(meet "$v3" "$v2")" ] || break   # a file the base changed is not the base's here
+      if [ -n "$vd" ]; then [ -n "$vf" ] || { files="$(q pr view "$pr" --json files --template "$T_FILES")" || exit 1; vf=1; }; [ -z "$(meet "$vd" "$files$NL$v1")" ] || break; fi
       vs="$vp1" vn=$((vn + 1)); vfor "$vs"
     done 3<<< "$x"
     if [ "$vr" = APPROVE ]; then [ $vn = 0 ] || echo "verdict #$pr: the approval of ${vs:0:7} holds - ${head:0:7} is the queue's own merge of $base on it, the PR's files untouched"

@@ -43,7 +43,7 @@
 # #787 adds scripts/resume-session: -Root -> --root, -Runs -> --runs, the id and the message by position, each as one argument.
 # #706 adds scripts/agents-list: -From <file|-> -> --from (`-From:-` reads stdin), -All -> --all; `--from` goes through unchanged.
 set -u
-[ $# -eq 1 ] || { sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 2; }
+case "$#:${1:-}" in 1:powershell|1:pwsh) ;; *) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2 ;; esac   # `sh` too, every other set's argument (#921)
 ps="$1"; here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 unset COORD_PROTECTED_ROOT COORD_PROTECTED_BRANCHES COORD_ASSISTANT_DIR COORD_NO_PUSH CLAUDE_CODE_GIT_BASH_PATH
 m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
