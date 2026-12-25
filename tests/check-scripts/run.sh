@@ -8,25 +8,27 @@
 #     non-ASCII byte fails without a UTF-8 BOM, passes with one (#562);
 #   - (the .ps1 only) a `bash` first on PATH that checks nothing, as the WSL launcher: on Windows the bash
 #     next to git is used instead; where none is found, the .sh files are listed as skipped and counted
-#     as an error, never dropped from the count.
+#     as an error, never dropped from the count;
+#   - (#927) the other shell's half counts only by exactly one `#count <n> <e>` line and exit 0: anything else is named
+#     and one error; on Windows it is whole with MSYS_NO_PATHCONV=1 set too.
 #   tests/check-scripts/run.sh sh                  # check-scripts.sh, with the bash running this file
 #   tests/check-scripts/run.sh ps pwsh             # check-scripts.ps1 (or: ps powershell)
 # Exit 1 if any check fails.
 set -u
-[ $# -gt 0 ] || { sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,16s/^# \{0,1\}//p' "$0"; exit 2; }
 kind="$1"; shift; PS=("$@")
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -r "$tmp"' EXIT
 win=""; command -v cygpath >/dev/null 2>&1 && { win=1; core="$(cygpath -m "$core")"; }
 
 run() {   # run <folder>: check-scripts of this kind from $tmp, its output in $LAST, its exit code in $RC;
-  # with $RUNPATH set (one folder, no spaces), the PowerShell runs with that PATH and with Program Files
+  # with $RUNPATH set (one folder, no spaces), the script runs with that PATH, the PowerShell with Program Files
   # elsewhere (set inside it: Windows hands a process its own ProgramFiles whatever the parent passes)
   if [ "$kind" = ps ] && [ -n "${RUNPATH:-}" ]; then
     (cd "$tmp" && PATH="$RUNPATH" "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -Command \
       "\$env:ProgramFiles = 'C:\\nowhere'; & '$core/scripts/check-scripts.ps1' $1; exit \$LASTEXITCODE") > "$tmp/out" 2>&1
   elif [ "$kind" = ps ]; then (cd "$tmp" && "${PS[@]}" -NoProfile -ExecutionPolicy Bypass -File "$core/scripts/check-scripts.ps1" "$@") > "$tmp/out" 2>&1
-  else (cd "$tmp" && bash "$core/scripts/check-scripts.sh" "$@") > "$tmp/out" 2>&1; fi
+  else (cd "$tmp" && PATH="${RUNPATH:-$PATH}" bash "$core/scripts/check-scripts.sh" "$@") > "$tmp/out" 2>&1; fi
   RC=$?; LAST="$(tr -d '\r' < "$tmp/out")"
 }
 fail=0; n=0
@@ -82,9 +84,24 @@ if [ -n "$ps1by" ]; then
   expect "with a BOM, or ASCII" 1 "check-scripts: 3 files, 1 errors"
 fi
 
-if [ "$kind" = ps ]; then
-  mkdir -p "$tmp/two" "$tmp/fake"
-  printf 'echo ok\n' > "$tmp/two/ok.sh"; printf '$x = 1\n' > "$tmp/two/ok.ps1"
+mkdir -p "$tmp/two" "$tmp/fake"; printf 'echo ok\n' > "$tmp/two/ok.sh"; printf '$x = 1\n' > "$tmp/two/ok.ps1"
+if [ "$kind" = sh ]; then
+  # #927: the .ps1 half by a stub `powershell`: no count, two counts, or a count and a non-zero exit is no half - one line naming it, one error, its files not counted
+  half() { printf '#!/bin/sh\n%s\n' "$1" > "$tmp/fake/powershell"; chmod +x "$tmp/fake/powershell"; RUNPATH="$tmp/fake:$PATH" run two; }
+  nohalf() { expect "$1" 1 "check-scripts: the .ps1 half did not run whole ($2)"; expect "$1: one error" 1 "check-scripts: 1 files, 1 errors"; }
+  half 'exit 0'; nohalf "a .ps1 half that prints nothing" "no output"
+  half 'printf "\nhalf out\n#count 1 0\n#count 1 0\n"'; nohalf "a .ps1 half that counts twice" "half out"
+  half 'echo "#count 1 0"; printf "\nhalf err\n" >&2; exit 7'; nohalf "a .ps1 half that counts and dies" "half err"
+  half 'echo "a note" >&2; echo "#count 1 0"'; expect "a sound .ps1 half, a note on its stderr" 0 "check-scripts: 2 files, 0 errors"
+  if [ -n "$win" ]; then   # MSYS_NO_PATHCONV=1 for the one call, on a copy of the two scripts: its own folder (none given), then the same as /c/...
+    own="$tmp/own/scripts"; mkdir -p "$own"; cp "$core/scripts/check-scripts.sh" "$core/scripts/check-scripts.ps1" "$own/"
+    abs="$(cygpath -m "$own")"; abs="/$(printf '%s' "${abs%%:*}" | tr '[:upper:]' '[:lower:]')${abs#*:}"
+    core="$tmp/own" MSYS_NO_PATHCONV=1 run; expect "MSYS_NO_PATHCONV=1, no folder given" 0 "check-scripts: 2 files, 0 errors"
+    core="$tmp/own" MSYS_NO_PATHCONV=1 run "$abs"; expect "MSYS_NO_PATHCONV=1, an absolute /c/... folder" 0 "check-scripts: 2 files, 0 errors"
+    printf 'if (\n' > "$own/bad.ps1"
+    core="$tmp/own" MSYS_NO_PATHCONV=1 run "$abs"; expect "MSYS_NO_PATHCONV=1, a broken .ps1" 1 "check-scripts: 3 files, 1 errors"
+  fi
+else
   if [ -n "$win" ]; then printf '@exit /b 0\r\n' > "$tmp/fake/bash.cmd"
   else printf '#!/bin/sh\nexit 0\n' > "$tmp/fake/bash"; chmod +x "$tmp/fake/bash"; fi
   RUNPATH="$tmp/fake:$PATH" run two
@@ -99,6 +116,14 @@ if [ "$kind" = ps ]; then
     expect "no git and a bash that checks nothing" 1 "skipped 1 .sh files: bash did not run (*"
     expect "no git and a bash that checks nothing" 1 "check-scripts: 1 files, 1 errors"
   fi
+  # #927: a bash that counts twice, or counts and dies, did not run either: the same line, one error
+  if [ -n "$win" ]; then f="$tmp/fake/bash.cmd" c='@echo #count 1 0\n' x='@exit /b' rp="$tmp/fake:$(dirname "$(command -v "${PS[0]}")")"
+  else f="$tmp/fake/bash" c='echo "#count 1 0"\n' x=exit rp="$tmp/fake:$PATH"; fi
+  for b in "twice|$c$c$x 0\n" "and dies|$c$x 7\n"; do
+    { [ -n "$win" ] || echo '#!/bin/sh'; printf "${b#*|}"; } > "$f"; RUNPATH="$rp" run two
+    expect "a bash that counts ${b%%|*}" 1 "skipped 1 .sh files: bash did not run (*"
+    expect "a bash that counts ${b%%|*}: one error" 1 "check-scripts: 1 files, 1 errors"
+  done
 fi
 
 echo "check-scripts ($kind): $n checks, $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
