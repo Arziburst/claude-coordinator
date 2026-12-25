@@ -33,7 +33,9 @@ holding the coordinator's files —
   2. Write `HANDOFF.md` (format: `HANDOFF.template.md`): the moment, every task in flight with its
      branch, PR and next step, the merge queue, open questions, accesses and logins the new machine
      needs, machine-specific settings to recreate.
-  3. Mark machine-specific rows of `BINDINGS.md` "re-detect"; commit `coordinator/` and push it to its
+  3. Mark machine-specific rows of `BINDINGS.md` "re-detect"; the worker safety file (what start-worker gets as
+     `--safety`) is part of the commit that follows: one outside `coordinator/` is first copied in and `BINDINGS.md` names the copy,
+     one its git ignores is first tracked (`git -C coordinator add -f <file>`), no secret in it (CORE §1.13); commit `coordinator/` and push it to its
      remote — created if missing (local only until now) where the owner chooses, the owner's account or
      the team's organization
      (`gh repo create <owner-or-org>/<project>-coordinator-state --private --source coordinator --remote origin`); push with `git -C coordinator push -u origin state`,
@@ -50,13 +52,17 @@ holding the coordinator's files —
   context already known: clone the project, clone the state repository into its `coordinator/` and add
   `coordinator/` to the project's info/exclude (`git rev-parse --git-path info/exclude`), re-create the
   `.claude/skills` and `.claude/agents` links (one-time steps `coordinator-skills`, `roles-link`: a link is not in git), re-detect the platform and the "re-detect" rows, check the
-  logins and the safety setup, confirm the quiz briefly, offer the machine rows of
+  logins and the safety setup (the worker safety file: the next bullet), confirm the quiz briefly, offer the machine rows of
   [ONE-TIME.md](../ONE-TIME.md) missing for this `hostname` in `CHECKLIST.md`, read the keys of the five steps that write the
   project's local settings, a file git ignores that does not move, while their `done` in `CHECKLIST.md` does (`after-compact-hook`'s
   coordinator entry, `before-compact-hook`, `coordinator-bg-isolation`, `coordinator-window`, `window-mark-hook`; each key in the file its ONE-TIME row names): a missing one is
   offered again and written as its row says (the exact key and file shown, the yes the row asks for; `coordinator-bg-isolation` only on its row's condition, a background
   session; the window checked by the row's `/context` command; a `declined` as ONE-TIME's *Re-run on a change* says), dry run (§12a) — including which interrupted
   tasks it would restart — then wait for the owner.
+- **The worker safety file on a move:** the one in the state keeps every value and every deny; only its paths and MCP server names become this machine's: `COORD_PROTECTED_ROOT` (each root it lists), each hook's command (on another OS in the form of that OS's settings example) and the `<server>`
+  of each `mcp__<server>__<tool>` deny (the name connected here), the changed lines shown to the owner and written on the owner's yes (CORE §1.16); then each path a hook names is looked for on the disk and `selftest hooks --settings <the file>` runs on it. None in the state (the old machine is
+  lost): it is built from this OS's settings example, its paths, server names, yes and checks as above, then its own values one by one: `COORD_PROTECTED_BRANCHES` and the push denies of each branch, and in a strict project the merge, ready and production MCP denies (TOOLKIT *Safety*), from
+  `PROJECT.md`; the other denies the project had chosen, `COORD_NO_PUSH`, the workers' `autoCompactWindow` and any other value of its own asked of the owner, since no other file holds them. A partner keeps its own safety file and changes no file of `state` ([PARTNER.md](PARTNER.md)).
 - After the move only the new machine's coordinator writes the state repository; the old one stops (a
   push it still tries fails the fast-forward check above). The state repository holds internal project
   information: **always private**, never shared with the client.

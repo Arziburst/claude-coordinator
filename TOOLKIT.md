@@ -170,8 +170,8 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   role file's body at the top of its prompt and the role's model; through the link that role loads as
   it is. A role's `model:` names a model, not a rung
   (CORE §7): where the ladder lacks it, the coordinator passes the ladder's model for that rung as the Agent
-  tool's `model`; a checking role (the verifier, the critic, the tester) gets its spend level's model, passed
-  explicitly, never Haiku (CORE §7). Check the frontmatter fields (`name`,
+  tool's `model`; a checking role (the verifier, the critic, the tester) gets its spend level's model, or the higher
+  one a `PROJECT.md` pin or standing rule names, passed explicitly, never Haiku (CORE §7). Check the frontmatter fields (`name`,
   `description`, `tools`, `model`) against the sub-agents docs in the dry run. `assistant`
   ([roles/assistant.md](roles/assistant.md)) reaches Claude Code the same way but runs only as a background
   session (`assistant: <name>`, *Assistants*), never as a subagent.
@@ -1475,13 +1475,13 @@ Run in this order; the first work is a **dry run** (CORE §12a).
 1. `claude --version` meets the messaging minimum above; `gh auth status` (or the host's CLI) logged in; on Windows
    Git for Windows installed, its Git Bash running the core's `.sh` scripts (*Scripts*, #705). For a project whose tasks may touch CI, the owner runs `gh auth refresh -h github.com -s workflow` (without the `workflow` scope a push of a workflow file is refused); never worked around with another credential.
 2. The owner trusts the project folder (and accepts any one-time consent) — the owner's own step.
-3. **Worker safety file** from [settings.example.json](settings.example.json) (Windows:
+3. **Worker safety file** — on a move as [HANDOFF.md](procedures/HANDOFF.md) says (*The worker safety file on a move*), else from [settings.example.json](settings.example.json) (Windows:
    [settings.example.windows.json](settings.example.windows.json)) with absolute paths — the core copy's
    for the hook, the project root for `COORD_PROTECTED_ROOT` (*Safety*) — (passed to every
    worker by `start-worker.sh --safety` / `start-worker.ps1 -Safety`). **The coordinator's own settings** (its session or the
    user settings): the status line if the owner wants it (CORE §3, *Installing it* above),
-   `crossSessionInbound: "accept"` and the after-compact hook with `coordinator` (*Workers*); in the project's local settings, which git ignores,
-   `autoCompactWindow` and `worktree.bgIsolation` as their ONE-TIME rows say (`coordinator-window`, `coordinator-bg-isolation`; HANDOFF, *On the new machine*).
+   `crossSessionInbound: "accept"`; in the project's `.claude/settings.json`, which git ignores (`.claude/settings.local.json` where the project's git tracks the first), the after-compact hook with `coordinator` (*Workers*),
+   `autoCompactWindow` and `worktree.bgIsolation` as their ONE-TIME rows say (`after-compact-hook`, `coordinator-window`, `coordinator-bg-isolation`; HANDOFF, *On the new machine*).
    Secrets net: enable the code host's push protection / secret scanning (or a `gitleaks protect`
    pre-commit) — a leaked token on the host cannot be rolled back, only rotated.
 4. Make the scripts executable: `chmod +x scripts/*.sh scripts/hooks/*.sh` (macOS / Linux).
