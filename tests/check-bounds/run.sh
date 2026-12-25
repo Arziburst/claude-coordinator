@@ -17,6 +17,9 @@
 #   Exit 0 OK, 1 OVER, 2 a usage error: an argument missing, a second argument without `...`, a contract that
 #   cannot be read, a range git cannot read, a malformed bound line, also beside good ones (never `check-bounds: OK`); malformed too, also on an empty diff, a line holding its `<glob> <max>`: a max too large for a long, an unbalanced `[`.
 # A file in two globs counts in both; a file no bound matches is not limited; removed lines do not count; a renamed file counts by its new path, all its lines added (`git diff --numstat --no-renames`).
+# Files outside touches (#909), with bounds and a touches item found: `check-bounds: WARN <path> is outside touches` for each path of the diff (either side) that no touches item covers and no bound
+#   matches, in the diff's order, after the `WARN touches <item> matches nothing` lines and before the bounds' lines; the exit stays.
+# `touches: [none]` (#910), also without bounds: `check-bounds: touches is none, <n> changed` before the bounds' lines, after their own OVER lines one `check-bounds: OVER <path> <added>/0` a file, exit 1; no changed file: OK.
 set -u
 [ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 2; }
 kind="$1"
@@ -80,7 +83,7 @@ printf -- '---\nid: 1\ntitle: t\n---\nbounds:\n  - src/* 0\n' > "$tmp/c/body.md"
 # contract unfenced, whatever key is last: the closing `---`, the fence and the body are never a bound or a touches item
 fz() { local n="$1" f="$2"; shift 2; { printf -- '---\nid: 1\n'; printf '%s\n' "$@"; printf -- '---\n'; } > "$tmp/c/$n.md"
   { printf '%s\n' "$f"; cat "$tmp/c/$n.md"; printf '```\n\nThe body.\n'; } > "$tmp/c/$n-f.md"; }
-fz bl '```yaml' 'wall: w' 'bounds:' '  - src/* 6'; fz tl '```' 'bounds:' '  - src/* 6' 'touches: [src/three.txt]'
+fz bl '```yaml' 'wall: w' 'bounds:' '  - src/* 6'; fz tl '```' 'bounds:' '  - src/* 6' 'touches: [src/three.txt, bin, docs, lib, new, old]'
 for c in bl tl; do t "unfenced, the last key ($c)" $c 0 'src/* 5/6' 'check-bounds: OK'; t "fenced, the last key ($c)" $c-f 0 'src/* 5/6' 'check-bounds: OK'; done
 printf -- '---\nid: 1\ntitle: t\n---\n```yaml\n---\nbounds:\n  - src/* 0\n---\n```\n' > "$tmp/c/low.md"; t "a fence below line 1 is no front matter" low 0 'check-bounds: no bounds'
 printf -- '---\nid: 1\ntitle: t\nbounds: []   # none\n---\n' > "$tmp/c/emp.md"; t "an empty inline list is no bounds (#849)" emp 0 'check-bounds: no bounds'
@@ -101,27 +104,42 @@ for v in 'src/* 99999999999999999999' 'src/[* 1'; do mk bad3 "$v"; for r in main
 # item, inline or a block list) none of whose items is among the folder's tracked files or the range's files, or its
 # `repository: <owner>/<name>` that the folder's origin does not end with (`.git` dropped, letter case ignored; no origin: not it):
 # exit 2 and one line naming why, no bound's line. Without them, and in the right repository, as before.
-mkh() { local f="$tmp/c/$1.md"; shift; { printf -- '---\nid: 1\n'; printf '%s\n' "$@"; printf 'bounds:\n  - src/* 6\nwall: only a test\n---\n'; } > "$f"; }
+# mkh <name> <header line>...: its one bound is src/* 6, or B's; B empty: no `bounds:`
+mkh() { local f="$tmp/c/$1.md" b="${B-src/* 6}"; shift; { printf -- '---\nid: 1\n'; printf '%s\n' "$@"; [ -z "$b" ] || printf 'bounds:\n  - %s\n' "$b"; printf 'wall: only a test\n---\n'; } > "$f"; }
+# ot <path>...: their lines outside touches; O: those of main...work when src/ alone is covered; ov <path> <added>...: their OVER lines under `touches: [none]`; N8: those of main...work
+ot() { printf 'check-bounds: WARN %s is outside touches\n' "$@"; }; O="$(ot bin/blob.bin bin/note.txt docs/free.txt lib/old.txt new/moved.txt old/moved.txt)"
+ov() { printf 'check-bounds: OVER %s %s/0\n' "$@"; }; N8="$(ov bin/blob.bin 0 bin/note.txt 1 docs/free.txt 50 lib/old.txt 1 new/moved.txt 11 old/moved.txt 0 src/sub/two.txt 2 src/three.txt 3)"
 # rf <case> <contract> <text>...: refused - exit 2 and exactly one line, which holds every text
 rf() { local what="$1" c="$2" out rc x ok=1; shift 2; n=$((n + 1))
   out="$(cb "../c/$c.md" "$R")"; rc=$?; out="$(printf '%s\n' "$out" | tr -d '\r')"; [ "$rc" = 2 ] && [ "$(printf '%s\n' "$out" | grep -c .)" = 1 ] || ok=0
   for x in "$@"; do printf '%s\n' "$out" | grep -qF -- "$x" || ok=0; done
   [ $ok = 1 ] || { echo "FAIL ($what): want exit 2 and one line holding: $*"; echo "  got exit $rc and:"; printf '%s\n' "$out" | sed 's/^/    /'; fail=1; }; }
-mkh tin 'touches: [app/main.c, src/three.txt]'; t "one of the touches is in the folder" tin 0 'check-bounds: WARN touches app/main.c matches nothing' 'src/* 5/6' 'check-bounds: OK'
-mkh tdir 'touches:' '  - app/' '  - docs/   # a folder'; t "touches as a block list, a folder" tdir 0 'check-bounds: WARN touches app/ matches nothing' 'src/* 5/6' 'check-bounds: OK'
-mkh tglob 'touches: [src/**/thr*.txt]'; t "a glob among the touches" tglob 0 'src/* 5/6' 'check-bounds: OK'
+mkh tin 'touches: [app/main.c, src/three.txt]'; t "one of the touches is in the folder" tin 0 'check-bounds: WARN touches app/main.c matches nothing' "$O" 'src/* 5/6' 'check-bounds: OK'
+mkh tdir 'touches:' '  - app/' '  - docs/   # a folder'; t "touches as a block list, a folder" tdir 0 'check-bounds: WARN touches app/ matches nothing' "$(ot bin/blob.bin bin/note.txt lib/old.txt new/moved.txt old/moved.txt)" 'src/* 5/6' 'check-bounds: OK'
+mkh tglob 'touches: [src/**/thr*.txt]'; t "a glob among the touches" tglob 0 "$O" 'src/* 5/6' 'check-bounds: OK'
 mkh tempty 'touches: []'; t "empty touches: as without them" tempty 0 'src/* 5/6' 'check-bounds: OK'
 mkh tnone 'touches: [app/main.c, web/, lib/*.go]'
 rf "none of the touches is in the folder" tnone "check-bounds: none of the contract's touches" 'app/main.c web/ lib/*.go' '/repo' "$R"
 sed 's#src/\* 6#src/* 4#' "$tmp/c/tnone.md" > "$tmp/c/tover.md"; t "the refusal stands in for an OK only: an OVER there is still said" tover 1 'src/* 5/4' 'check-bounds: OVER src/* 5/4'
 g checkout -q main   # the checkout on the base: a file only the range's head has is still the contract's
-t "a touched file only in the range" tin 0 'check-bounds: WARN touches app/main.c matches nothing' 'src/* 5/6' 'check-bounds: OK'; rf "none of the touches, on the base" tnone "none of the contract's touches"
+t "a touched file only in the range" tin 0 'check-bounds: WARN touches app/main.c matches nothing' "$O" 'src/* 5/6' 'check-bounds: OK'; rf "none of the touches, on the base" tnone "none of the contract's touches"
 g checkout -q work
-mkh rin 'repository: acme/front   # the first repository' 'touches: [src/]'; mkh rout 'repository: acme/back'
+mkh rin 'repository: acme/front   # the first repository' 'touches: [src/, bin/, docs/, lib/, new/, old/]'; mkh rout 'repository: acme/back'
 rf "a repository named, the folder without an origin" rin 'check-bounds: the origin' 'acme/front' '/repo'
 for o in https://github.com/Acme/front.git git@github.com:acme/front https://github.com/acme/front/; do g remote remove origin 2>/dev/null; g remote add origin "$o"
   t "the contract's repository ($o)" rin 0 'src/* 5/6' 'check-bounds: OK'; rf "another repository ($o)" rout 'check-bounds: the origin' "${o%/}" 'acme/back' '/repo'; done
 g remote set-url origin https://github.com/bigacme/front.git; rf "a longer owner's name is another repository" rin 'bigacme/front' 'acme/front'
+# #910: `touches: [none]`, inline, quoted or a block list: nothing is changed, with and without bounds
+B='' mkh no1 'touches: [none]'; B='lib/* 0' mkh no2 'touches: ["none"]'; B='src/* 4' mkh no3 'touches:' '  - none'; B='' mkh no4 'repository: acme/back' 'touches: [none]'; mkh no5 'touches: [none, src/]'
+R=main...main t "none, nothing changed, no bounds" no1 0 'check-bounds: OK'; R=main...main t "none quoted, nothing changed, a bound" no2 0 'lib/* 0/0' 'check-bounds: OK'
+t "none as a block list, a bound over: its own OVER first, then one a file (added, deleted, binary)" no3 1 'check-bounds: touches is none, 8 changed' 'src/* 5/4' 'check-bounds: OVER src/* 5/4' "$N8"
+R=main...main rf "none in another repository, nothing changed there" no4 'check-bounds: the origin' 'acme/back' '/repo'; R=main...no-such rf "none, an unreadable range" no1 'check-bounds: cannot read main...no-such' "run it from the project's root"
+t "none beside another item is an ordinary item" no5 0 'check-bounds: WARN touches none matches nothing' "$O" 'src/* 5/6' 'check-bounds: OK'
+# #909: what covers a file, each path of main...work by one form only; a rename outside is both its paths
+B='bin/note.txt 1' mkh o1 'touches: [docs, lib/, src/sub/**, **/moved.txt, src/three.txt]'; t "covered by a folder without and with its slash, dir/**, **/x, a file, a bound alone" o1 0 "$(ot bin/blob.bin)" 'bin/note.txt 1/1' 'check-bounds: OK'
+B='bin/* 1' mkh o2 'touches: [**/src/**/t*.txt]'; t "two **/ in one item, the first zero folders and the second one" o2 0 "$(ot docs/free.txt lib/old.txt new/moved.txt old/moved.txt)" 'binary: bin/blob.bin counts as 0' 'bin/* 1/1' 'check-bounds: OK'
+B='src/* 4' mkh o3 'touches: [src/three.txt]'; t "files outside touches beside an OVER" o3 1 "$O" 'src/* 5/4' 'check-bounds: OVER src/* 5/4'
+B='' mkh o4 'touches: [src/three.txt]'; R=main...no-such t "touches without bounds: the one line, the range not read" o4 0 'check-bounds: no bounds'
 g remote remove origin
 # #586: one pair of matching surrounding quotes is dropped from a glob; one quote alone, mismatched or inside, is kept
 mk q1 '"src/*" 4' "'src/*' 6" '"**/two.txt" 1'; t "quoted globs read without their quotes" q1 1 'src/* 5/4' 'src/* 5/6' '**/two.txt 2/1' 'check-bounds: OVER src/* 5/4' 'check-bounds: OVER **/two.txt 2/1'
@@ -142,6 +160,11 @@ wn() { local out rc w; n=$((n + 1)); out="$(cb "../c/$2.md" "$R")"; rc=$?; out="
     { echo "FAIL ($1): want exit 0, one WARN naming nope.c, 'src/* 4/6', OK; got exit $rc and:"; printf '%s\n' "$out" | sed 's/^/    /'; fail=1; }; }
 mkh b3 'touches: [keep/same.txt, src/app/[id]/page.tsx, nope.c]'; wn "inline: the items after a [ ] path are read, one matching nothing warns" b3
 mkh b4 'touches:' '  - src/app/[id]/page.tsx' '  - nope.c'; wn "a block list: a [ ] path, one item matching nothing warns" b4
+# #909, #910 on ou: a non-ASCII path in a touched folder and one outside, a mode-only change, a deletion, a [ ] path and the neighbour it would match as a character class
+g checkout -q main; g checkout -q -b ou; mkdir -p "$tmp/repo/src/app/[id]" "$tmp/repo/src/app/d" "$tmp/repo/docs"; lines 'src/app/[id]/page.tsx' 3; lines src/app/d/page.tsx 1; lines docs/naïve.txt 2; lines lib/naïve.txt 1
+g rm -q lib/old.txt; g add -A; g update-index --chmod=+x keep/same.txt; g commit -q -m ou; g checkout -q -f main; R='main...ou'
+B='old/* 0' mkh o5 'touches: [docs/, src/app/[id]/page.tsx]'; t "a non-ASCII path under a folder and a [ ] path are covered; a mode change, a deletion and the neighbour are outside" o5 0 "$(ot keep/same.txt lib/naïve.txt lib/old.txt src/app/d/page.tsx)" 'old/* 0/0' 'check-bounds: OK'
+t "none without bounds: a mode-only change and a deletion are OVER too" no1 1 'check-bounds: touches is none, 6 changed' "$(ov docs/naïve.txt 2 keep/same.txt 0 lib/naïve.txt 1 lib/old.txt 0 'src/app/[id]/page.tsx' 3 src/app/d/page.tsx 1)"
 # #738: `<merge>^!` counts only the lines the merge itself added (`++` in the combined patch: in neither parent)
 mkdir -p "$tmp/repo/tests"; g checkout -q main; lines tests/s.txt 2; g add -A; g commit -q -m s
 g checkout -q -b side; printf 'main 1\nmain 2\nmain 3\n' >> "$tmp/repo/tests/s.txt"; lines tests/main.txt 4; g add -A; g commit -q -m side
@@ -152,6 +175,7 @@ lines tests/s.txt 2; printf 'pr 1\npr 2\nmain 1\nmain 2\nmain 3\nnew 1\nnew 2\n'
 mk m0 'tests/** 0'; mk m1 'tests/** 1'
 R="$M1^!"; t "a merge that adds no line of its own: main's lines are not counted" m0 0 'tests/** 0/0' 'check-bounds: OK'
 R="$M2^!"; t "a merge keeping both sides and adding 2 lines counts exactly 2" m1 1 'tests/** 2/1' 'check-bounds: OVER tests/** 2/1'
+B='lib/* 0' mkh o6 'touches: [lib/]'; t "#909: of a merge only the path it changed itself is outside, not main's tests/main.txt" o6 0 "$(ot tests/s.txt)" 'lib/* 0/0' 'check-bounds: OK'
 # #857: run inside a nested git (the state repository: <project>/coordinator with its own .git) that would refuse, the enclosing repository is
 # read, once; a relative contract path is read from the caller's folder. Pinned, green before it: a worktree, and the refusals (#615).
 # nt <case> <folder> <contract path> <exit> [<line>...]: as t, run in that folder; without lines: that exit and never an OK
@@ -160,11 +184,13 @@ nt() { local what="$1" d="$2" c="$3" want="$4" out rc w; shift 4; n=$((n + 1))
   [ "$rc" = "$want" ] && { [ $# = 0 ] && ! printf '%s\n' "$out" | grep -q 'check-bounds: OK' || [ "$out" = "$w" ]; } ||
     { echo "FAIL ($what): want exit $want and:"; printf '%s\n' "${w:-(no OK)}" | sed 's/^/    /'; echo "  got exit $rc and:"; printf '%s\n' "$out" | sed 's/^/    /'; fail=1; }; }
 ns="$tmp/repo/coordinator"; git init -q -b main "$ns"; mkdir -p "$ns/briefs"; R='main...work'; g worktree add -q "$tmp/wt" work 2>/dev/null
-mkh n1 'touches: [src/three.txt]'; cp "$tmp/c/n1.md" "$tmp/c/tnone.md" "$ns/briefs/"
+mkh n1 'touches: [src/three.txt, bin, docs, lib, new, old]'; cp "$tmp/c/n1.md" "$tmp/c/tnone.md" "$tmp/c/no1.md" "$ns/briefs/"
 nt "#857: a nested git's subfolder, the range not in it" "$ns/briefs" n1.md 0 'src/* 5/6' 'check-bounds: OK'
 git -C "$ns" -c user.email=t@t -c user.name=t commit -q --allow-empty -m state; git -C "$ns" branch -q work
 nt "#857: a nested git that has the range's names, the touches not in it" "$ns" briefs/n1.md 0 'src/* 5/6' 'check-bounds: OK'
 nt "#857: a nested git, the enclosing repository not the contract's either: refused" "$ns" briefs/tnone.md 2
+nt "#910: none in a nested git that has the range's names: the enclosing repository's change is OVER" "$ns/briefs" no1.md 1 'check-bounds: touches is none, 8 changed' "$N8"
+git -C "$ns" remote add origin https://github.com/acme/state.git; B='' mkh no6 'repository: acme/state' 'touches: [none]'; nt "#910: none, the nested git is the contract's own repository: read there" "$ns" ../../c/no6.md 0 'check-bounds: OK'; git -C "$ns" remote remove origin
 nt "#857: a worktree's subfolder, a relative path" "$tmp/wt/src" ../../c/n1.md 0 'src/* 5/6' 'check-bounds: OK'
 nt "#615: outside any repository" "$tmp/c" n1.md 2
 # #857, round 2: a worktree of the project inside its main checkout (<project>/.claude/worktrees/<x>) is the same repository, not a git nested in another one:
