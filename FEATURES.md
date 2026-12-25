@@ -55,7 +55,7 @@ no test rests on the sessions following it: the likeliest place for a hole.
 | F-WORK-16 | The merge queue | approved PRs land one at a time; each merges main once, at its turn | WORK |
 | F-WORK-17 | Bounds, the finding split and the round gate | a contract on an important file states a size bound and its wall; the diff is checked; three times the estimate, or a third round with no estimate, needs the owner's word; a Minor opens no round unless it weakens main or makes a sentence untrue; a found class is listed and closed whole | WORK |
 | F-WORK-18 | A measure for tests | a tester justifies its cases and reports their time; a verifier treats a repeated or needlessly dear case as a finding; a contract with tests first names a bound; CI's time is read at a merge | WORK |
-| F-WORK-19 | The contract critic | a read-only Opus subagent reviews a contract against its task text and the code at its base before the tester or the worker; the coordinator decides | WORK |
+| F-WORK-19 | The contract critic | a read-only subagent on its spend level's model reviews a contract against its task text and the code at its base before the tester or the worker; the coordinator decides | WORK |
 | F-WORKERS-01 | start-worker | a named background session in its own worktree with safety settings | WORKERS |
 | F-WORKERS-02 | Worker safety settings checked | no worker starts with a guard that would not block | WORKERS |
 | F-WORKERS-03 | Start from a trusted folder | the session starts in the trusted root and enters its worktree | WORKERS |
