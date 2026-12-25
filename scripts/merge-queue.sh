@@ -48,7 +48,7 @@
 # NO VERDICT, CONFLICT, UPDATE FAILED, REVIEW, HEAD MOVED, FAILED, NO CHECKS, TIMEOUT, MERGE FAILED, MAIN; status: CONFLICTING, OVERLAP,
 # TOUCHES.
 # The bounds (#381, #387), land: the contract at <state>/briefs/<head branch, / as ->-contract.md (start-worker saves it there), else by the id its branch starts with (<state>/briefs/<id>-contract.md, the exact name; the id: a prefixed one, `gps-7` of `gps-7-x`, #633; a numeric one the longest first, `426-1` of `426-1-x`, then `426`, #645; the AFTER MERGE lines name it, `gps-7` or the number, else `<n>`),
-# scripts/check-bounds on origin/<base>...<head>. OVER on a bound whose glob matches or holds an important glob (#419; check-contract's list, its --important): `OVER BOUNDS <pr> <glob> <added>/<max>`, left; any other OVER: `bounds over, not important: <pr> <glob> <added>/<max>`, it goes on. Its exit 2: `BOUNDS #<pr>: check-bounds ...`, left,
+# scripts/check-bounds on origin/<base>...<head>. OVER on a bound whose glob matches or holds an important glob (#419; check-contract's list, its --important): `OVER BOUNDS <pr> <glob> <added>/<max>`, left; any other OVER: `bounds over, not important: <pr> <glob> <added>/<max>`, it goes on. Its WARN of a file outside touches: `outside touches: <pr> <path>`, never a stop (#909). Its exit 2: `BOUNDS #<pr>: check-bounds ...`, left,
 # fail-closed. No contract: `BOUNDS #<pr>: no contract ...`, no stop. --over-bounds-ok passes that PR's stopping OVER, its words printed; one per run, two PRs go in two runs.
 # The verdict (#862), land and --dry-run, per PR after its bounds and before anything is written: `gh api "repos/{owner}/{repo}/issues/<n>/comments?per_page=100" --paginate --jq <VJQ>`, then the same of `pulls/<n>/reviews`, every page. A verdict is a comment or a
 # COMMENTED review whose first line - CR, the characters * _ ` # and outer blanks removed - starts with `APPROVE <the head whole>` or `REQUEST CHANGES <the head whole>` (a quote, a sha cut short, the token after other words or on a later line: none), or a review
@@ -249,8 +249,9 @@ for item in "${prs[@]}"; do
   rt="$tid"; [ ! -f "$bc" ] || { ri="$(sed -n 's/^id:[[:space:]]*//p' "$bc" | head -n 1 | tr -d "\r\"' ")"; [ -z "$ri" ] || rt="$ri"; }   # the rows' task: the found copy's own id: (426-1, 613-C), else the branch's; the issue stays the branch's
   if [ ! -e "$bc" ]; then echo "BOUNDS #$pr: no contract at $bc - not checked"
   else git fetch -q origin "$base" >/dev/null 2>&1; git fetch -q origin "$branch" >/dev/null 2>&1
-    bo="$(bash "$(dirname "$0")/check-bounds.sh" "$bc" "origin/$base...$head" 2>&1 | tr -d '\r')"; brc=$?
-    bover="$(printf '%s\n' "$bo" | sed -n 's/^check-bounds: OVER //p')"
+    bo="$(bash "$(dirname "$0")/check-bounds.sh" "$bc" "origin/$base...$head" 2>&1 | LC_ALL=C tr -d '\r')"; brc=$?   # C: a path that is no UTF-8 stops BSD tr and sed
+    bover="$(printf '%s\n' "$bo" | LC_ALL=C sed -n 's/^check-bounds: OVER //p')"
+    printf '%s\n' "$bo" | LC_ALL=C sed -n "s/^check-bounds: WARN \(.*\) is outside touches\$/outside touches: $pr \1/p"   # #909
     if [ "$brc" = 1 ]; then   # which OVER stops (#419, the header); the list unreadable: every OVER stops
       bimp="$(bash "$(dirname "$0")/check-contract.sh" --important | tr -d '\r')" || bimp=""; bstop=""; bnl=$'\n'
       while IFS= read -r bl; do bg="${bl% *}"; bs=""; [ -n "$bimp" ] || bs=1

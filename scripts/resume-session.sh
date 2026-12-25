@@ -14,7 +14,11 @@
 # `GUARD LOST <short>: ...`, else (no woke line it reads, a non-zero exit) `RESUME UNREAD <short>: ...`, exit 6; another id
 # printed (a copy) -> claude stop and claude rm of it, `COPY STOPPED <short>`, a line for the caller's run log or journal
 # (printed, never written here) and the next step, exit 3; a failed stop or rm -> exit 4;
-# (5) after RESUMED the row again: another name -> `NAME CHANGED <old> -> <new>: ...` (no CLI renames a running session), exit 0.
+# (4a) the one exception (#916), a coordinator the owner started without a safety file: it rests on the saved options AND the name,
+# both read before (3) - `respawnFlags` in <config>/jobs/<short>/state.json (<config>: CLAUDE_CONFIG_DIR, else ~/.claude) read
+# whole, not empty, without --settings, and a coordinator's name: then a woke line without --settings is `RESUMED <short> <name>`
+# and a second line `no --settings saved: ...`, exit 0; a file it cannot read, or another name, is GUARD LOST as above;
+# (5) after RESUMED the row again, by its short id: another name -> `NAME CHANGED <old> -> <new>: ...` (no CLI renames a running session), exit 0.
 # Exit codes: 0 resumed; 1 refused; 2 usage; 3 a copy stopped and removed; 4 a failed listing, resume, stop or rm; 5 another
 # project's; 6 the original stopped, not removed (its output unread, or its guard lost).
 set -u
@@ -62,6 +66,30 @@ row() {
     $1 != "" && (tolower($1) == want || tolower($2) == want) { print $1 "\037" $2 "\037" $5 "\037" $6 "\037" ($3 != "" ? $3 "." : ""); exit }'
 }
 
+# unsaved <state.json>: true only when its array respawnFlags is read whole, holds strings only, one at least, and none is --settings
+# or --settings=...; read string by string, as agents-list.sh does: a ] or a \" inside a saved name ends nothing
+unsaved() {
+  [ -f "$1" ] && LC_ALL=C awk 'BEGIN { RS = "\001" } { s = s $0 } END { n = length(s)
+    for (i = 1; i <= n; i++) { c = substr(s, i, 1)
+      if (q) {
+        if (c == "\\") t = t c substr(s, ++i, 1)
+        else if (c != "\"") t = t c
+        else { q = 0; if (a == 1) { m++; if (t == "--settings" || index(t, "--settings=") == 1) bad = 1 } else if (d == 1) k = t }
+        continue }
+      if (index(" \t\r\n", c)) continue; if (c == "\"") { q = 1; t = "" }
+      else if (a == 1 && c != "," && c != "]") bad = 1
+      else if (c == "{" || c == "[") { if (d == 1 && c == "[" && p == ":" && k == "respawnFlags") a = 1; d++ }
+      else if (c == "}" || c == "]") { d--; if (a == 1) a = 2 }
+      p = c }
+    exit !(a == 2 && m && !bad && !q && d == 0) }' "$1" 2>/dev/null
+}
+# coordinator <name>: it holds the word Coordinator (this letter case), does not begin with #, and holds no role's word (any case)
+coordinator() {
+  local w; w=" $(printf '%s' "$1" | LC_ALL=C tr -c '0-9A-Za-z' ' ') "
+  case "$1|$w" in "#"*) return 1 ;; *"|"*" Coordinator "*) ;; *) return 1 ;; esac
+  ! printf '%s\n' "$w" | LC_ALL=C grep -qiE ' (worker|tester|lead|verifier|critic|researcher|assistant|probe) '
+}
+
 # (1) the row before
 r="$(row)" || { echo "LISTING FAILED: claude agents --json --all failed or printed no JSON list ($(tr -d '\r' < "$tmp/le" | head -n 1)) - nothing resumed" >&2; exit 4; }
 [ -n "$r" ] || { echo "REFUSED: no session $id in claude agents --json --all (removed): nothing to resume - start a fresh session through start-worker" >&2; exit 1; }
@@ -80,16 +108,20 @@ done
 [ -z "$status" ] || { echo "REFUSED: $short ($name) has the status ${status%.}: still running or still stopping - run this again once its row has no status (claude agents --json --all); never SendMessage and resume both" >&2; exit 1; }
 [ -n "$sid" ] || { echo "REFUSED: the row of $short has no sessionId - nothing resumed" >&2; exit 1; }
 
-# (2)-(3) the resume: no flag but the message, from the root (a trusted folder)
+# (2)-(3) the resume: no flag but the message, from the root (a trusted folder); (4a)'s two before it, as it may write the file anew
+bare=""; coordinator "$name" && unsaved "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/jobs/$short/state.json" && bare=1
 rrc=0; ( cd "$root" && claude --bg --resume "$sid" "$msg" ) > "$tmp/o" 2> "$tmp/e" < /dev/null || rrc=$?
 tr -d '\r' < "$tmp/o" | sed -n '1p'; tr -d '\r' < "$tmp/e" | sed '/^[[:space:]]*$/d' >&2
 got="$(tr -d '\r' < "$tmp/o" | sed -n 's/.*backgrounded[^0-9A-Za-z]*\([0-9A-Za-z][0-9A-Za-z-]*\).*/\1/p' | head -n 1)"
 woke="$(tr -d '\r' < "$tmp/e" | grep -F "woke session $short " | head -n 1)"
 
-# (4) the same session with its guard; the original otherwise stopped; a copy stopped and removed
-if [ "$rrc" = 0 ] && [ "$got" = "$short" ] && printf '%s' "$woke" | grep -qF -- '--settings'; then
+# (4) the same session with its guard, or (4a) as it was; the original otherwise stopped; a copy stopped and removed
+guard=""; printf '%s' "$woke" | grep -qF -- '--settings' && guard=1
+if [ "$rrc" = 0 ] && [ "$got" = "$short" ] && [ -n "$woke" ] && [ -n "$guard$bare" ]; then
   echo "RESUMED $short $name"
-  # (5) its name, read again
+  [ -n "$guard" ] || echo "no --settings saved: started without a safety file, resumed as it was"
+  # (5) its name, read again by the short id: right after a resume the row may hold another sessionId (about 12 s, 2.1.358)
+  id="$short"
   r2="$(row)" || { echo "the name was not checked: the listing failed after the resume" >&2; exit 0; }
   n2="$(printf '%s' "$r2" | cut -d "$(printf '\037')" -f3)"
   [ -z "$r2" ] || [ "$n2" = "$name" ] || echo "NAME CHANGED $name -> $n2: the owner types /rename $name in that session"
@@ -100,7 +132,7 @@ fi
 gl="$(printf '%s' "$got" | tr 'A-F' 'a-f')"
 if [ "$gl" = "$short" ] || case "$sid" in "$gl"*) true ;; *) false ;; esac; then
   ln="RESUME UNREAD $short: no woke line it can read - stopped, not removed; the resume's output may have changed form: read its transcript, fix the reader (cc-formats), then resume again"
-  [ -z "$woke" ] || printf '%s' "$woke" | grep -qF -- '--settings' ||
+  [ -z "$woke" ] || [ -n "$guard" ] ||
     ln="GUARD LOST $short: woke without --settings - stopped, not removed; never resume it again, a fresh session through start-worker"
   claude stop "$got" > /dev/null 2> "$tmp/x" < /dev/null || { echo "NOT STOPPED $short: claude stop $got failed ($(tr -d '\r' < "$tmp/x" | sed '/^[[:space:]]*$/d' | head -n 1)) - run claude stop $short by hand; never claude rm it (the original)" >&2; echo "$ln"; exit 4; }
   echo "$ln"; exit 6
