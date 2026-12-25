@@ -6,6 +6,7 @@
 # from run 49988148355 (2013ced); check-shims on Windows, one step a shell, the mean of runs 49988148355 and 49989752349 (f172d07).
 # #832: the rows flagged over (Windows merge-queue, check-shims 5.1, workers part 2/4) - the medians of main's runs 50246673100 (0bac684), 50255372127 and 50258124086 (c19ca36).
 # #855: the rows flagged over (Windows merge-queue, workers part 3/4) - the medians of main's runs 51294763931 (50141aa), 51302449673 (b116267) and 51311174073 (120982d).
+# #913: the merge-queue rows of ubuntu and macOS - the medians of main's runs 51778081531 (c316f29), 51774423781 (7ea64c6) and 51770585345 (e002b3b), each macOS shard on macos-latest, none on Intel; they do not hold #896's new cases.
 ubuntu	7	Set up job
 ubuntu	10	Run actions/checkout@v4
 ubuntu	1	Which heavy steps run (a pull request - by the files it changes; any other run - all)
@@ -32,7 +33,7 @@ ubuntu	0	selftest - prepare and verify in a project's state repository (bash)
 ubuntu	7	The checks on a project's cloned core copy (bash)
 ubuntu	6	Both variants print the same (pwsh on Linux)
 ubuntu	127	start-worker and cleanup-worker against temporary repositories (bash)
-ubuntu	16	merge-queue against a stub gh (bash)
+ubuntu	44	merge-queue against a stub gh (bash)
 ubuntu	8	cc-formats against a stub claude (bash)
 ubuntu	13	ci-times - the shards hold every step, ci-times on its fixtures, a failing guard case prints the hook's stderr (bash)
 ubuntu	3	selftest - the guard's settings and transcripts (bash)
@@ -82,7 +83,7 @@ macos	2	session-insights reads the fixture transcripts (bash)
 macos	20	The status line saves its files and leaves no temp file (bash)
 macos	3	run-stats computes the forecast numbers of the fixture run logs (bash)
 macos	290	start-worker and cleanup-worker against temporary repositories (bash)
-macos	50	merge-queue against a stub gh (bash)
+macos	115	merge-queue against a stub gh (bash)
 macos	4	check-bounds on a throwaway repository (bash)
 macos	10	runs against fixture transcripts and a stub claude (bash)
 macos	69	the shims under pwsh on macOS, /bin/bash first (#651)
