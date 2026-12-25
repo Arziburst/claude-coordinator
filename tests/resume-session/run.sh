@@ -6,7 +6,7 @@
 # The stub ($STUB_D, one folder a case): every call is a line of `calls` (its arguments, each followed by `|`);
 # `agents --json --all` prints `before`, after a resume `after` (without --all: the live decoy row only; `listfail`:
 # exit 1); `--bg` writes its folder to `pwd`, prints `out` and, on stderr, `err`, and exits 1 with `bgfail` (#796); `stop` /
-# `rm` fail with `fail-<verb>`.
+# `rm` fail with `fail-<verb>`. The saved options (#916): `cfg/jobs/<short>/state.json`, which `--bg` overwrites with `rewrite`.
 set -u
 [ "${1:-sh}" = sh ] || { echo "usage: $0 sh" >&2; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -25,7 +25,8 @@ case "${1:-}" in
     [ ! -e "$D/listfail" ] || { echo "Error: cannot reach the background daemon" >&2; exit 1; }
     case " $* " in *" --all "*) ;; *) cat "$D/live"; exit 0 ;; esac
     if [ -e "$D/resumed" ]; then cat "$D/after"; else cat "$D/before"; fi ;;
-  --bg) pwd -P > "$D/pwd"; : > "$D/resumed"; [ ! -e "$D/hold" ] || { sleep 30 & echo $! > "$D/held"; }; cat "$D/out"; cat "$D/err" >&2; [ ! -e "$D/bgfail" ] || exit 1 ;;
+  --bg) pwd -P > "$D/pwd"; : > "$D/resumed"; [ ! -e "$D/rewrite" ] || cp "$D/rewrite" "$D/cfg/jobs/f018818b/state.json"
+    [ ! -e "$D/hold" ] || { sleep 30 & echo $! > "$D/held"; }; cat "$D/out"; cat "$D/err" >&2; [ ! -e "$D/bgfail" ] || exit 1 ;;
   stop|rm) [ ! -e "$D/fail-$1" ] || { echo "No job matching '$2'. Run claude agents to list jobs." >&2; exit 1; }; echo "$1 $2" ;;
 esac
 exit 0
@@ -49,9 +50,11 @@ row() { local s=""; [ -z "${3:-}" ] || s=' "status": "'"$3"'",'
 list() { if [ -n "${2:-}" ]; then printf '[\n%s,\n%s\n]\n' "$DECOY" "$2"; else printf '[\n%s\n]\n' "$DECOY"; fi > "$1"; }
 printed() { printf 'backgrounded · %s · %s\n  claude agents             list sessions\n  claude attach %s    open in this terminal\n  claude logs %s      show recent output\n  claude stop %s      stop this session\n' "$1" "$NAME" "$1" "$1" "$1" > "$D/out"; }
 n=0; fail=0; bad() { echo "FAIL ($what) $1"; fail=1; }
-new() { what="$1"; n=$((n + 1)); D="$tmp/c$n"; mkdir -p "$D"; : > "$D/calls"; list "$D/live"
+new() { what="$1"; n=$((n + 1)); D="$tmp/c$n"; cfg="$tmp/cfg"; hm=""; mkdir -p "$D"; : > "$D/calls"; list "$D/live"
   list "$D/before" "$(row "$JR" "$NAME")"; list "$D/after" "$(row "$JW" "$NAME" idle)"; printed f018818b; printf '%s\n' "$WOKE" > "$D/err"; }
-run() { (cd "${wd:-$R}" && STUB_D="$D" bash "$core/scripts/resume-session.sh" "$@") > "$D/o" 2> "$D/e" < /dev/null; rc=$?; out="$(cat "$D/o" "$D/e" | tr -d '\r')"; wd=""; }
+# run: with cfg as CLAUDE_CONFIG_DIR, or, with hm set, without it and hm as HOME
+run() { (export CLAUDE_CONFIG_DIR="$cfg"; [ -z "$hm" ] || { unset CLAUDE_CONFIG_DIR; export HOME="$hm"; }
+  cd "${wd:-$R}" && STUB_D="$D" bash "$core/scripts/resume-session.sh" "$@") > "$D/o" 2> "$D/e" < /dev/null; rc=$?; out="$(cat "$D/o" "$D/e" | tr -d '\r')"; wd=""; }
 ex() { [ "$rc" = "$1" ] || bad "exit $rc, expected $1: $(printf '%s' "$out" | head -c 300)"; }
 has() { printf '%s\n' "$out" | grep -qF -- "$1" || bad "no '$1' in: $(printf '%s' "$out" | head -c 300)"; }
 isline() { printf '%s\n' "$out" | grep -qxF -- "$1" || bad "no line '$1' in: $(printf '%s' "$out" | head -c 300)"; }
@@ -72,6 +75,9 @@ ex 0; resumed; isline "RESUMED f018818b $NAME"
 new "a changed name"; list "$D/after" "$(row "$JW" "Re-read BRIEF.md and continue" idle)"; run f018818b "$MSG" --root "$R"
 ex 0; has "RESUMED f018818b "; untouched "stop|rm"
 isline "NAME CHANGED $NAME -> Re-read BRIEF.md and continue: the owner types /rename $NAME in that session"
+new "a changed name, the full id, another sessionId in the row right after the resume"   # measured on 2.1.358 (#916)
+list "$D/after" "$(SID=0ddba11e-0000-4000-8000-000000000002; row "$JW" "Re-read" idle)"; run "$SID" "$MSG" --root "$R"
+ex 0; isline "RESUMED f018818b $NAME"; isline "NAME CHANGED $NAME -> Re-read: the owner types /rename $NAME in that session"
 # --- refused: nothing resumed, stopped or removed
 new "a removed session"; list "$D/before"; run f018818b "$MSG" --root "$R"; ex 1; untouched; has start-worker
 new "a row with a status"; list "$D/before" "$(row "$JW" "$NAME" idle)"; run f018818b "$MSG" --root "$R"; ex 1; untouched
@@ -105,5 +111,56 @@ for v in stop rm; do
   new "a copy, claude $v fails"; printed c0ffee12; : > "$D/err"; : > "$D/fail-$v"; run f018818b "$MSG" --root "$R"
   ex 4; has c0ffee12; grep -qx "$v|c0ffee12|" "$D/calls" || bad "claude $v c0ffee12 was not called"
 done
+# --- a session saved without --settings (#916). BARE and the state file's form are measured (2.1.358, Windows: a session started
+# without --settings, stopped, resumed raw: the same id, one row, respawnFlags unchanged)
+BARE="note: woke session f018818b with its saved options (--name, --model)."
+NOSET="no --settings saved: started without a safety file, resumed as it was"
+LOST="GUARD LOST f018818b: woke without --settings - stopped, not removed; never resume it again, a fresh session through start-worker"
+CC="CORE Coordinator"
+items() { printf '[\n    "%s"' "$1"; shift; printf ',\n    "%s"' "$@"; printf '\n  ]'; }
+# state <the value of respawnFlags as JSON>: the state file's text; its intent names --settings, which is no saved option
+state() { printf '{\n  "state": "done",\n  "template": "bg",\n  "respawnFlags": %s,\n  "intent": "start without --settings",\n  "name": "x"\n}\n' "$1"; }
+# bare <case> <name as JSON> [item...]: a row of this name that wakes with BARE; saved: --name, --model and the items
+bare() { new "$1"; local nm="$2"; shift 2; list "$D/before" "$(row "$JR" "$nm")"; list "$D/after" "$(row "$JR" "$nm" idle)"
+  echo "$BARE" > "$D/err"; cfg="$D/cfg"; S="$cfg/jobs/f018818b/state.json"; mkdir -p "$cfg/jobs/f018818b"
+  state "$(items --name "$nm" --model opus "$@")" > "$S"; }
+# asitwas <name>: RESUMED and the second line right under it, nothing stopped
+asitwas() { ex 0; resumed; untouched "stop|rm"; isline "$NOSET"
+  case "$out" in *"RESUMED f018818b $1
+$NOSET"*) ;; *) bad "not 'RESUMED f018818b $1' and the second line under it: $(printf '%s' "$out" | head -c 300)" ;; esac; }
+lost() { run f018818b "$MSG" --root "$R"; kept "$LOST"; hasnot "$NOSET"; }
+# bg, reap: each case is a subshell of its own in the background, six at a time (a case takes seconds on Windows); its exit code is its verdict
+pids=""; bg() { pids="$pids $!"; n=$((n + 1)); [ $((n % 6)) != 0 ] || reap; }
+reap() { local p; for p in $pids; do wait "$p" || fail=1; done; pids=""; }
+( bare "a coordinator, none saved" "$CC"; run f018818b "$MSG" --root "$R"; asitwas "$CC"; hasnot "NAME CHANGED"; exit $fail ) & bg
+( bare "a coordinator, none saved, in ~/.claude, the full id" "WOW Coordinator Main"; hm="$D/home"; mkdir -p "$hm/.claude"; mv "$cfg/jobs" "$hm/.claude/jobs"
+  run "$SID" "$MSG"; asitwas "WOW Coordinator Main"; exit $fail ) & bg
+( bare "a coordinator, none saved, a ] and a \\\" in its name, renamed" 'WOW \"] Coordinator'; list "$D/after" "$(row "$JR" "Re-read" idle)"
+  run f018818b "$MSG" --root "$R"; asitwas 'WOW "] Coordinator'
+  isline 'NAME CHANGED WOW "] Coordinator -> Re-read: the owner types /rename WOW "] Coordinator in that session'; exit $fail ) & bg
+( bare "a coordinator, none saved, Probe916 is not the word probe" "Probe916 Coordinator"; run f018818b "$MSG" --root "$R"
+  asitwas "Probe916 Coordinator"; exit $fail ) & bg
+# as before #916: no coordinator's name, each for its own reason
+for v in "nightly notes" "core coordinator" "pd-105 worker r2: the Coordinator bar" "#7 Coordinator bar" "#7 worker: the Coordinator bar" "worker: x Coordinator" "x Tester: Coordinator" "x lead: Coordinator" \
+  "x verifier: Coordinator" "x critic: Coordinator" "x researcher: Coordinator" "x assistant: Coordinator" "x Probe: Coordinator"; do
+  ( bare "none saved, the name '$v'" "$v"; lost; exit $fail ) & bg
+done
+# as before #916: a coordinator that had --settings (the resume rewrites the file without it: it is read before), or whose file is unread
+( bare "a coordinator, --settings saved" "$CC"; cp "$S" "$D/rewrite"; state "$(items --name "$CC" --settings "E:\\\\x\\\\s.json")" > "$S"; lost; exit $fail ) & bg
+( bare "a coordinator, --settings=<file> saved" "$CC" "--settings=/x/s.json"; lost; exit $fail ) & bg
+( bare "a coordinator, a ] and a \\\" in its name before --settings" 'WOW \"] Coordinator' --settings /x/s.json; lost; exit $fail ) & bg
+( bare "a coordinator, no state file" "$CC"; mv "$S" "$S.away"; lost; exit $fail ) & bg
+( bare "a coordinator, an empty state file" "$CC"; : > "$S"; lost; exit $fail ) & bg
+( bare "a coordinator, a state file cut inside the array" "$CC"; printf '{\n  "respawnFlags": [\n    "--name",\n    "%s"' "$CC" > "$S"; lost; exit $fail ) & bg
+( bare "a coordinator, no respawnFlags" "$CC"; printf '{\n  "state": "done",\n  "name": "%s"\n}\n' "$CC" > "$S"; lost; exit $fail ) & bg
+( bare "a coordinator, an empty array" "$CC"; state "[]" > "$S"; lost; exit $fail ) & bg
+( bare "a coordinator, respawnFlags no array" "$CC"; state '"--model opus"' > "$S"; lost; exit $fail ) & bg
+( bare "a coordinator, --settings saved and named by the woke line" "$CC" --settings /x/s.json; echo "$WOKE" > "$D/err"
+  run f018818b "$MSG" --root "$R"; ex 0; isline "RESUMED f018818b $CC"; hasnot "$NOSET"; untouched "stop|rm"; exit $fail ) & bg
+( bare "a coordinator, none saved, a copy" "$CC"; printed c0ffee12; echo "note: session f018818b is still running; started a copy as c0ffee12." > "$D/err"
+  run f018818b "$MSG" --root "$R"; copy c0ffee12; exit $fail ) & bg
+( bare "a coordinator, none saved, no woke line" "$CC"; : > "$D/err"; run f018818b "$MSG" --root "$R"; kept "$UNREAD"; exit $fail ) & bg
+( bare "a coordinator, none saved, a non-zero exit" "$CC"; : > "$D/bgfail"; lost; exit $fail ) & bg
+reap
 echo "resume-session (sh): $n cases, $([ $fail = 0 ] && echo all pass || echo FAILURES)"
 exit $fail
