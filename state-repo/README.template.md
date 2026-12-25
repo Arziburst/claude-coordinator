@@ -23,6 +23,7 @@ with the client.
 | `HANDOFF.md` | the snapshot at the last handoff: tasks in flight, merge queue, open questions, logins needed |
 | `PROJECT.md` | the project rules (layer 2) |
 | `BINDINGS.md` | tools and commands (layer 3); rows marked "re-detect" depend on the machine |
+| `<the worker safety file>` | the settings every worker starts with: the protected root and branches, the denies, the guard's hooks; only its paths and MCP server names depend on the machine (core/procedures/HANDOFF.md) |
 | `LOG.md` | the coordinator's journal |
 | `RUNS.tsv` | the run log: model, cost, tokens, result, and start, wall and active minutes per run, and one task row per finished task with its time to ready and owner wait (CORE §7) |
 | `prices.txt` | the ladder's list prices per model, read by `core/scripts/run-stats --limits` (CORE §7a) |

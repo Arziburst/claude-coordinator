@@ -59,10 +59,10 @@ holding the coordinator's files —
   offered again and written as its row says (the exact key and file shown, the yes the row asks for; `coordinator-bg-isolation` only on its row's condition, a background
   session; the window checked by the row's `/context` command; a `declined` as ONE-TIME's *Re-run on a change* says), dry run (§12a) — including which interrupted
   tasks it would restart — then wait for the owner.
-- **The worker safety file on a move:** the one in the state keeps every value and every deny; only its paths become this machine's: `COORD_PROTECTED_ROOT` (each root it lists) and each hook's command (on another OS
-  in the form of that OS's settings example); then each path a hook names is looked for on the disk and `selftest hooks --settings <the file>` runs on it. None in the state (the old machine is lost): it is built from this OS's
-  settings example, its paths and checks as above, then its own values one by one: `COORD_PROTECTED_BRANCHES` and the push denies of each branch from `PROJECT.md` *Protected branches*; the denies the project had chosen,
-  `COORD_NO_PUSH`, the workers' `autoCompactWindow` and any other value of its own asked of the owner, since no other file holds them. A partner keeps its own safety file and changes no file of `state` ([PARTNER.md](PARTNER.md)).
+- **The worker safety file on a move:** the one in the state keeps every value and every deny; only its paths and MCP server names become this machine's: `COORD_PROTECTED_ROOT` (each root it lists), each hook's command (on another OS in the form of that
+  OS's settings example) and the `<server>` of each `mcp__<server>__<tool>` deny (the name connected here); then each path a hook names is looked for on the disk and `selftest hooks --settings <the file>` runs on it. None in the state (the old machine
+  is lost): it is built from this OS's settings example, its paths, server names and checks as above, then its own values one by one: `COORD_PROTECTED_BRANCHES` and the push denies of each branch from `PROJECT.md` *Protected branches*; the denies the
+  project had chosen, `COORD_NO_PUSH`, the workers' `autoCompactWindow` and any other value of its own asked of the owner, since no other file holds them. A partner keeps its own safety file and changes no file of `state` ([PARTNER.md](PARTNER.md)).
 - After the move only the new machine's coordinator writes the state repository; the old one stops (a
   push it still tries fails the fast-forward check above). The state repository holds internal project
   information: **always private**, never shared with the client.
