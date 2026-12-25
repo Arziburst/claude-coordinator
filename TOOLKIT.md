@@ -209,7 +209,10 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   with one. `started a copy`, only `backgrounded · <id>`, or, for a session started with `--settings`, a `woke` line
   without it: stop it at once by the short id it printed (resume-session stops a copy and removes it; the original it stops only), read in its transcript what it did, tell the owner, and never
   resume that one (the copy, or the session that lost its guard) again — its round is a fresh session through start-worker
-  (an assistant: coord-assistant's fresh start). The stopped one gets its run row (`runs add`, result `dropped`; refused
+  (an assistant: coord-assistant's fresh start). The script's one exception (#916), a coordinator the owner started without a safety
+  file, rests on two things it reads before the resume, both needed: the saved options (`respawnFlags` in `<config>/jobs/<short>/state.json`,
+  read whole, no `--settings`) and the name (a coordinator's, with no role's word): `RESUMED` and a second line `no --settings saved: ...`.
+  The stopped one gets its run row (`runs add`, result `dropped`; refused
   because a copy's transcript repeats the original's history and so its start → no row is forced: its cost goes into the
   journal line and the task's report), then, a copy, is removed with `claude rm` by the short id it printed (the original never). After `started a copy` read the original's row too: it may still be alive
   on the same branch — with a `status` it gets a SendMessage, never a second session beside it. Measured (#741; macOS, 2.1.335):
