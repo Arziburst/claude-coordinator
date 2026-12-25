@@ -75,6 +75,9 @@ ex 0; resumed; isline "RESUMED f018818b $NAME"
 new "a changed name"; list "$D/after" "$(row "$JW" "Re-read BRIEF.md and continue" idle)"; run f018818b "$MSG" --root "$R"
 ex 0; has "RESUMED f018818b "; untouched "stop|rm"
 isline "NAME CHANGED $NAME -> Re-read BRIEF.md and continue: the owner types /rename $NAME in that session"
+new "a changed name, the full id, another sessionId in the row right after the resume"   # measured on 2.1.358 (#916)
+list "$D/after" "$(SID=0ddba11e-0000-4000-8000-000000000002; row "$JW" "Re-read" idle)"; run "$SID" "$MSG" --root "$R"
+ex 0; isline "RESUMED f018818b $NAME"; isline "NAME CHANGED $NAME -> Re-read: the owner types /rename $NAME in that session"
 # --- refused: nothing resumed, stopped or removed
 new "a removed session"; list "$D/before"; run f018818b "$MSG" --root "$R"; ex 1; untouched; has start-worker
 new "a row with a status"; list "$D/before" "$(row "$JW" "$NAME" idle)"; run f018818b "$MSG" --root "$R"; ex 1; untouched
@@ -135,8 +138,10 @@ reap() { local p; for p in $pids; do wait "$p" || fail=1; done; pids=""; }
 ( bare "a coordinator, none saved, a ] and a \\\" in its name, renamed" 'WOW \"] Coordinator'; list "$D/after" "$(row "$JR" "Re-read" idle)"
   run f018818b "$MSG" --root "$R"; asitwas 'WOW "] Coordinator'
   isline 'NAME CHANGED WOW "] Coordinator -> Re-read: the owner types /rename WOW "] Coordinator in that session'; exit $fail ) & bg
+( bare "a coordinator, none saved, Probe916 is not the word probe" "Probe916 Coordinator"; run f018818b "$MSG" --root "$R"
+  asitwas "Probe916 Coordinator"; exit $fail ) & bg
 # as before #916: no coordinator's name, each for its own reason
-for v in "nightly notes" "#7 Coordinator bar" "#7 worker: the Coordinator bar" "worker: x Coordinator" "x Tester: Coordinator" "x lead: Coordinator" \
+for v in "nightly notes" "core coordinator" "pd-105 worker r2: the Coordinator bar" "#7 Coordinator bar" "#7 worker: the Coordinator bar" "worker: x Coordinator" "x Tester: Coordinator" "x lead: Coordinator" \
   "x verifier: Coordinator" "x critic: Coordinator" "x researcher: Coordinator" "x assistant: Coordinator" "x Probe: Coordinator"; do
   ( bare "none saved, the name '$v'" "$v"; lost; exit $fail ) & bg
 done
