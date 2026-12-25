@@ -19,7 +19,7 @@
 # words> (CORE §4 step 5)`. A cell without a number (`in <parent>`) adds nothing; another task's rows (5010 is not 501) neither.
 # Words of blanks only are no words: refused the same. With --owner-ok the start goes on and one line holds the words, `round gate: <today's numbers> - passed on the owner's words: <words>`. No log, a lead's sub-contract (an id `<task>.<n>`,
 # roles/lead.md step 2) or an assistant: no gate, exactly one line starting `round gate: `.
-# Access point of the contract's copy (#387): a start of a worker or a lead whose contract (--contract or in the brief) has `bounds:` leaves
+# Access point of the contract's copy (#387): a start of a worker or a lead whose contract (--contract or in the brief) has `bounds:`, or `touches: [none]` in any spelling (#927), leaves
 # <repo>/coordinator/briefs/<branch, / as ->-contract.md; exactly one output line names that file name, a dry run's too (which writes nothing).
 # Access point of the state folder (#613): --state <folder>, start-worker and merge-queue alike - the coordinator's state folder, default
 # <repo>/coordinator: the run log's default is <state>/RUNS.tsv, the contract's copy goes to and is read from <state>/briefs/, an assistant's folder is
@@ -1338,14 +1338,14 @@ rm "$gl.lead/go.txt"; rmdir "$gl.lead"; git -C "$tmp/repo" worktree remove "$gl"
 
 # --- the contract's copy (#387, the header): real starts on the stub, its worktrees left to the temporary folder ---
 cb="$tmp/cbrepo" cbd="$tmp/cbrepo/coordinator/briefs"; git init -q -b main "$cb"; g -C "$cb" commit -q --allow-empty -m init; mkdir -p "$cbd"; git init -q -b main "$tmp/cb2"; g -C "$tmp/cb2" commit -q --allow-empty -m init
-{ printf -- '---\nbounds:\n  - src/* 9\nwall: only a test\n'; rgc 601 14 | sed 1d; } > "$tmp/cb.md"; { printf 'Fix it.\n\n'; cat "$tmp/cb.md"; } > "$tmp/brief-cb.md"; rgc 602 14 | sed '/^bounds:/,/^  - /d' > "$tmp/cbn.md"; sed 's/^tests_first: no.*/tests_first: yes/' "$tmp/cb.md" > "$tmp/cby.md"
+{ printf -- '---\nbounds:\n  - src/* 9\nwall: only a test\n'; rgc 601 14 | sed 1d; } > "$tmp/cb.md"; { printf 'Fix it.\n\n'; cat "$tmp/cb.md"; } > "$tmp/brief-cb.md"; rgc 602 14 | sed '/^bounds:/,/^  - /d' > "$tmp/cbn.md"; sed 's/^touches: .*/touches: [none]/' "$tmp/cbn.md" > "$tmp/cb0.md"; sed 's/^touches: .*/touches: ["none"]/' "$tmp/cbn.md" > "$tmp/cbq.md"; sed 's/^tests_first: no.*/tests_first: yes/' "$tmp/cb.md" > "$tmp/cby.md"
 CB=(--model opus --safety "$tmp/safety.json" --report-to x); CBW=(--repo "$cb" "${CB[@]}" --brief-file "$tmp/brief.md")
 cbone() { [ "$(printf '%s\n' "$LAST" | grep -c -- "$1")" = 1 ] || { echo "FAIL (copy): not exactly one line naming $1"; printf '%s\n' "$LAST" | sed 's/^/    /'; fail=1; }; }
 cbno() { [ -z "$(ls -A "${2:-$cbd}" 2>/dev/null)" ] || { echo "FAIL (copy, $1): written:"; ls -A "${2:-$cbd}" | sed 's/^/    /'; fail=1; }; }
 check 0 "copy: a tester writes nothing" -- start --name "#601 tester: C" "${CBW[@]}" --branch 601-t --contract "$tmp/cb.md"; cbno tester
 check 0 "copy: no bounds, nothing" -- start --name "#602 worker: C" "${CBW[@]}" --branch 602-n --contract "$tmp/cbn.md"; cbno "no bounds"
 check 1 "copy: a refused start writes nothing" -- start --name "#601 worker: C" "${CBW[@]}" --branch 601-y --contract "$tmp/cby.md"; cbno "a refused start"
-check 0 "copy: no coordinator/briefs, nothing" -- start --name "#601 worker: C" --repo "$tmp/cb2" "${CB[@]}" --brief-file "$tmp/brief.md" --branch 601-b --contract "$tmp/cb.md"; cbno "no folder" "$tmp/cb2/coordinator"
+check 0 "copy: no coordinator/briefs, nothing there; #927: none quoted, no bounds: the file in the config folder" -- start --name "#602 worker: C" --repo "$tmp/cb2" "${CB[@]}" --brief-file "$tmp/brief.md" --branch 601-b --contract "$tmp/cbq.md"; cbno "no folder" "$tmp/cb2/coordinator"; says "#927: none quoted, no bounds" "contract written for check-bounds: " "/coordinator/briefs/contract-601-b-"
 check 0 "copy: a worker's, a / in the branch" -- start --name "#601 worker: C" "${CBW[@]}" --branch 601/a-b --contract "$tmp/cb.md"; cbone 601-a-b-contract.md
 tr -d '\r' < "$cbd/601-a-b-contract.md" 2>/dev/null | cmp -s - "$tmp/cb.md" || { echo "FAIL (copy): 601-a-b-contract.md is not the contract"; fail=1; }
 echo older > "$cbd/601-c-contract.md"; check 0 "copy: a lead's, from the brief, over an older copy" -- start --name "#601 lead: C" --repo "$cb" "${CB[@]}" --brief-file "$tmp/brief-cb.md" --branch 601-c; cbone 601-c-contract.md
@@ -1374,14 +1374,15 @@ cmp -s "$tmp/cb.md" "$cbd/864-p-contract.md" && grep -qxF "#601 worker: 864-p" "
 cp "$tmp/cb.md" "$cbd/864-r-contract.md"; check 0 "#864 copy: a later round with every glob is written" -- start --name "#601 worker: 864-r" "${CBW[@]}" --branch 864-r --contract "$tmp/cbr.md"; says "#864 copy: written" "contract copied for the merge queue: " 864-r-contract.md
 tr -d '\r' < "$cbd/864-r-contract.md" | cmp -s - "$tmp/cbr.md" || { echo "FAIL (#864 copy): a later round's contract with every glob was not written over the copy"; fail=1; }
 # #745: the launch text's line that says check-bounds names a contract file (absolute, `contract` in its name) that exists and check-bounds accepts: the queue's copy where <state>/briefs/ is, else one start-worker writes
+# #927: 927-a, the same for `touches: [none]` without `bounds:` - roles/worker.md asks for the check there too
 sed '/^touches:/d' "$tmp/cb.md" > "$tmp/c750.md"
-for x in "750-a|$cb" "750-b|$tmp/cb2"; do xb="${x%%|*}" xr="${x#*|}"; rm -f "$STUB_LOG.arg"
-  check 0 "#745: a start with --contract, $xb" -- start --name "#601 worker: $xb" --repo "$xr" "${CB[@]}" --brief-file "$tmp/brief.md" --branch "$xb" --contract "$tmp/c750.md"
+for x in "750-a|$cb|c750" "750-b|$tmp/cb2|c750" "927-a|$cb|cb0"; do xb="${x%%|*}" xr="${x#*|}" xc="$tmp/${x##*|}.md"; xr="${xr%|*}"; rm -f "$STUB_LOG.arg"
+  check 0 "#745: a start with --contract, $xb" -- start --name "#601 worker: $xb" --repo "$xr" "${CB[@]}" --brief-file "$tmp/brief.md" --branch "$xb" --contract "$xc"
   p="$(tr -d '\r' < "$STUB_LOG.arg" | grep -F check-bounds | grep -oE '([A-Za-z]:)?[/\\][^ "`<>()]*contract[^ "`<>()/\\]*\.md' | head -n 1)"
   [ -f "$p" ] || { echo "FAIL (#745 $xb): no line of the launch text with check-bounds names a contract file that exists: '$p'"; fail=1; continue; }
-  [ "$xb" = 750-b ] || case "$p" in *coordinator[/\\]briefs[/\\]750-a-contract.md) ;; *) echo "FAIL (#745 $xb): not the queue's copy: $p"; fail=1 ;; esac
+  [ "$xr" != "$cb" ] || case "$p" in *coordinator[/\\]briefs[/\\]"$xb"-contract.md) ;; *) echo "FAIL (#745 $xb): not the queue's copy: $p"; fail=1 ;; esac
   n=$((n + 1)); o="$(cd "$xr" && bash "$core/scripts/check-bounds.sh" "$p" main...HEAD 2>&1)" && case "$o" in *"check-bounds: OK"*) ;; *) false ;; esac || { echo "FAIL (#745 $xb): check-bounds does not accept $p:"; printf '%s\n' "$o" | sed 's/^/    /'; fail=1; }
-done
+done; cbno "no folder, with bounds" "$tmp/cb2/coordinator"
 
 # --- one coordinator, a second repository (#613, the header): the whole cycle from the first repository's state folder - the round gate, the contract's copy, the merge queue's bounds - in a repository with no coordinator/ ---
 st="$tmp/st1/coordinator" s2="$tmp/st2"; mkdir -p "$st/briefs"; git init -q --bare "$tmp/st2.git"; git init -q -b main "$s2"; git -C "$s2" config core.autocrlf false

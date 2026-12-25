@@ -67,13 +67,14 @@ function Needs7([string]$path) {
 # runs another shell's part of the check (check-scripts.sh --only-sh, or this script -OnlyPs1 under
 # Windows PowerShell 5.1): passes its error lines on and adds its `#count <n> <e>` line to the totals.
 # A shell that does not run (the WSL launcher without a distribution, a broken install) prints no count
-# line: its files are listed as skipped and counted as an error, never dropped from the count silently.
+# line, or two, or ends non-zero (#927): its files are listed as skipped and counted as an error, never
+# dropped from the count silently.
 function Hand([string]$what, [string]$name, [int]$count, [string]$exe, [string[]]$a) {
-  $res = @(& { $ErrorActionPreference = 'Continue'; & $exe @a 2>$null })
+  $res = @(& { $ErrorActionPreference = 'Continue'; & $exe @a 2>$null }); $rc = $LASTEXITCODE
   $c = @($res | Where-Object { $_ -match '^#count \d+ \d+$' })
-  if ($c.Count -eq 0) { "skipped $count $what files: $name did not run ($exe)"; $script:e++; return }
+  if ($c.Count -ne 1 -or $rc -ne 0) { "skipped $count $what files: $name did not run ($exe)"; $script:e++; return }
   $res | Where-Object { $_ -notmatch '^#count \d+ \d+$' }
-  $w = "$($c[-1])".Split(' '); $script:n += [int]$w[1]; $script:e += [int]$w[2]
+  $w = "$($c[0])".Split(' '); $script:n += [int]$w[1]; $script:e += [int]$w[2]
 }
 
 $n = 0; $e = 0

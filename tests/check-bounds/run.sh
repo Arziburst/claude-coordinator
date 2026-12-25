@@ -138,6 +138,7 @@ t "none beside another item is an ordinary item" no5 0 'check-bounds: WARN touch
 # #909: what covers a file, each path of main...work by one form only; a rename outside is both its paths
 B='bin/note.txt 1' mkh o1 'touches: [docs, lib/, src/sub/**, **/moved.txt, src/three.txt]'; t "covered by a folder without and with its slash, dir/**, **/x, a file, a bound alone" o1 0 "$(ot bin/blob.bin)" 'bin/note.txt 1/1' 'check-bounds: OK'
 B='bin/* 1' mkh o2 'touches: [**/src/**/t*.txt]'; t "two **/ in one item, the first zero folders and the second one" o2 0 "$(ot docs/free.txt lib/old.txt new/moved.txt old/moved.txt)" 'binary: bin/blob.bin counts as 0' 'bin/* 1/1' 'check-bounds: OK'
+B='bin/* 1' mkh o7 'touches: [**/src/**/two.txt]'; t "#927: two **/ in one item, its only file one git's own patterns miss: found, and covered" o7 0 "$(ot docs/free.txt lib/old.txt new/moved.txt old/moved.txt src/three.txt)" 'binary: bin/blob.bin counts as 0' 'bin/* 1/1' 'check-bounds: OK'
 B='src/* 4' mkh o3 'touches: [src/three.txt]'; t "files outside touches beside an OVER" o3 1 "$O" 'src/* 5/4' 'check-bounds: OVER src/* 5/4'
 B='' mkh o4 'touches: [src/three.txt]'; R=main...no-such t "touches without bounds: the one line, the range not read" o4 0 'check-bounds: no bounds'
 g remote remove origin
@@ -165,6 +166,10 @@ g checkout -q main; g checkout -q -b ou; mkdir -p "$tmp/repo/src/app/[id]" "$tmp
 g rm -q lib/old.txt; g add -A; g update-index --chmod=+x keep/same.txt; g commit -q -m ou; g checkout -q -f main; R='main...ou'
 B='old/* 0' mkh o5 'touches: [docs/, src/app/[id]/page.tsx]'; t "a non-ASCII path under a folder and a [ ] path are covered; a mode change, a deletion and the neighbour are outside" o5 0 "$(ot keep/same.txt lib/naïve.txt lib/old.txt src/app/d/page.tsx)" 'old/* 0/0' 'check-bounds: OK'
 t "none without bounds: a mode-only change and a deletion are OVER too" no1 1 'check-bounds: touches is none, 6 changed' "$(ov docs/naïve.txt 2 keep/same.txt 0 lib/naïve.txt 1 lib/old.txt 0 'src/app/[id]/page.tsx' 3 src/app/d/page.tsx 1)"
+# #927: a file moved inside a touched folder: both its paths are covered by the plain folder (a rename read as one names the old path outside)
+g checkout -q -b mv work; g mv src/three.txt src/sub/moved3.txt; g commit -q -m mv; R='work...mv'
+g diff --numstat "$R" | grep -qF '=>' || { echo "FAIL: git does not see the move inside src/ as a rename"; exit 1; }
+B='docs/* 0' mkh o8 'touches: [src]'; t "#927: a file moved inside a touched folder is not outside" o8 0 'docs/* 0/0' 'check-bounds: OK'
 # #738: `<merge>^!` counts only the lines the merge itself added (`++` in the combined patch: in neither parent)
 mkdir -p "$tmp/repo/tests"; g checkout -q main; lines tests/s.txt 2; g add -A; g commit -q -m s
 g checkout -q -b side; printf 'main 1\nmain 2\nmain 3\n' >> "$tmp/repo/tests/s.txt"; lines tests/main.txt 4; g add -A; g commit -q -m side

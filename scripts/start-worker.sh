@@ -111,7 +111,7 @@
 # words (the lead's worktree: the one --base is checked out in, else the folder start-worker runs in); else refused
 # (exit 1, before anything is created, --dry-run too) naming roles/lead.md step 2. Passed: one `go gate:` line with
 # the words. The coordinator's own starts and an assistant: no gate, no line. Limit: the lead could write either itself.
-# The contract's copy (#387): a worker or a lead whose contract (--contract or in the brief) has `bounds:`, where <state>/briefs/ exists (--state, default <repo>/coordinator): just before the launch it is copied to
+# The contract's copy (#387): a worker or a lead whose contract (--contract or in the brief) has `bounds:` or `touches: [none]` (#927), where <state>/briefs/ exists (--state, default <repo>/coordinator): just before the launch it is copied to
 # <state>/briefs/<branch, / as ->-contract.md for the merge queue, over an older copy, one line naming it (a dry run says so and writes nothing). Never committed; a copy that fails stops the start.
 # An existing copy holding a bound glob the new contract lacks (a merge round's own bounds, #864) is kept, nothing written: one line names it, the globs and CONTRACT.md, and the start goes on.
 # No <state>/briefs/: the copy goes to <config>/coordinator/briefs/contract-<branch>-<time>-<pid>.md. The launch text's line "The contract as a file ... check-bounds" names the copy (#745).
@@ -542,7 +542,8 @@ fi
 bd="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/coordinator/briefs"
 bd="$(winp "$bd")"
 cto="" cdo="copy the contract to" cdid="contract copied for the merge queue:"
-if [ -n "$cfile" ] && case "$crole" in worker|lead|"") [ -n "$(bash "$sd/check-contract.sh" --field bounds "$cfile" 2>/dev/null | tr -d '\r')" ] ;; *) false ;; esac; then
+if [ -n "$cfile" ] && case "$crole" in worker|lead|"") [ -n "$(bash "$sd/check-contract.sh" --field bounds "$cfile" 2>/dev/null | tr -d '\r')" ] ||
+    [ "$(bash "$sd/check-bounds.sh" --parse "$cfile" 2>/dev/null | tr -d '\r' | sed -n 's#^//t ##p')" = none ] ;; *) false ;; esac; then   # #927: `touches: [none]`, in any spelling
   cto="$sdir/briefs/$(printf '%s' "$branch" | tr / -)-contract.md"
   [ -d "$sdir/briefs" ] || { cto="$bd/contract-$(printf '%s' "$branch" | tr -c 'A-Za-z0-9._-' '-')-$(date +%Y%m%d-%H%M%S)-$$.md"; cdo="write the contract for check-bounds to" cdid="contract written for check-bounds:"; }
   first="$first
