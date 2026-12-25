@@ -534,7 +534,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: [macos-1, macos-2]
-    runs-on: macos-latest
+    # #919: attempts 6 to 8 of a pull request's or a push run (8: the cap of rerun-no-runner) take the Intel image, because it got a
+    # runner where arm64 got none (#908); the nightly and a manual run stay on arm64 at every attempt: the nightly keeps the proof there.
+    # GitHub retires macos-15-intel in 2027 (actions/runner-images#15456): the label is changed or the line goes back before that.
+    runs-on: ${{ github.run_attempt > 5 && (github.event_name == 'pull_request' || github.event_name == 'push') && 'macos-15-intel' || 'macos-latest' }}
     defaults:
       run:
         shell: bash   # bash --noprofile --norc -eo pipefail: a failing command anywhere in a pipeline fails the step

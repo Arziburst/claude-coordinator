@@ -6,7 +6,7 @@
 # steps-main.txt: `<os> <shell> <step name>`, every step of check-core.yml on main at a4e608f but the checkout and the #need step. fixture-run-main.json:
 # cut from main's run 41584645981; fixture-run-shards.json: made up, a sharded run's shape. The access points, implemented as written:
 # 1. .github/workflows/check-core.yml. One list of steps: `steps: &steps` in the job shard-ubuntu, the line `steps: *steps` in shard-macos and shard-windows
-#    (a YAML anchor: the steps' lines stay where they are). Each of the three: `runs-on: <os>-latest`, `fail-fast: false`, `shell: bash` under its defaults, and
+#    (a YAML anchor: the steps' lines stay where they are). Each of the three: `runs-on: <os>-latest` (#919, macos: the whole line check_wf holds, word for word - `macos-15-intel` from attempt 6 of a pull request's or a push run, else `macos-latest`), `fail-fast: false`, `shell: bash` under its defaults, and
 #    exactly the matrix line shard: [<os>-1, <os>-2, ... <os>-N] (#405: at most 20 jobs of shards in all, at most 5 macos, at least 4 windows). The checkout, then the
 #    step with `id: need`, have no `if:` (they run in each shard). Every other step has `- name:` and a one-line `if:`, its shards and its #need keys only (no runner.os):
 #      if: matrix.shard == 'windows-2'     or     if: matrix.shard == 'ubuntu-1' || matrix.shard == 'macos-1'
@@ -101,7 +101,7 @@ check_wf() {   # check_wf <workflow>: one line per thing wrong, none when right
       if (jobs > 20) print "more than 20 jobs of shards: " jobs; if (cnt["macos"] > 5) print "more than 5 macos shards: " cnt["macos"]; if (cnt["windows"] < 4) print "fewer than 4 windows shards: " cnt["windows"] + 0
       c = split("ubuntu macos windows", f, " "); for (i = 1; i <= c; i++) { o = f[i]; list[o] = ""; for (k = 1; k <= cnt[o]; k++) list[o] = list[o] (k > 1 ? ", " : "") o "-" k }
       for (o in list) { x = b["shard-" o] "\n"; a = b["check-" o] "\n"; p = "shard-" o ": no "; q = "check-" o ": no "
-        has(x, "\n        shard: [" list[o] "]\n", p "matrix line shard: [" list[o] "]"); has(x, "\n    runs-on: " o "-latest\n", p "runs-on: " o "-latest")
+        has(x, "\n        shard: [" list[o] "]\n", p "matrix line shard: [" list[o] "]"); ron = o == "macos" ? "${{ github.run_attempt > 5 && (github.event_name == \047pull_request\047 || github.event_name == \047push\047) && \047macos-15-intel\047 || \047macos-latest\047 }}" : o "-latest"; has(x, "\n    runs-on: " ron "\n", p "runs-on: " ron)
         has(x, "\n      fail-fast: false\n", p "fail-fast: false"); has(x, "\n        shell: bash", p "shell: bash in its defaults"); has(x, "\n    steps: " (o == "ubuntu" ? "&" : "*") "steps\n", p "steps: " (o == "ubuntu" ? "&" : "*") "steps")
         c = split(list[o], f, ", "); for (k = 1; k <= c; k++) if (used[f[k]] == 0) print "a shard with no step: " f[k]
         if (!ci[o]) print "no step named ci-times* on " o
@@ -136,6 +136,10 @@ if [ "$kind" = sh ]; then wf="$core/.github/workflows/check-core.yml"; check_wf 
     wm "not 2 macos" '/^        shard: \[macos-1/ { $0 = "        shard: [macos-1, macos-2, macos-3]" } 1'
     wm "more than 20 jobs" '/^        shard: \[windows-1/ { sub(/\]/, ", w-a, w-b, w-c, w-d, w-e, w-f, w-g, w-h, w-i, w-j, w-k, w-l, w-m, w-n, w-o, w-p, w-q, w-r, w-s, w-t]") } 1'
     wm "more than 5 macos" '/^        shard: \[macos-1/ { $0 = "        shard: [macos-1, macos-2, macos-3, macos-4, macos-5, macos-6]" } 1'
+    wm "no runs-on" '/^  shard-macos:/ { m = 1 } m && /^    runs-on: / { $0 = "    runs-on: ${{ github.run_attempt > 0 && (github.event_name == \047pull_request\047 || github.event_name == \047push\047) && \047macos-15-intel\047 || \047macos-latest\047 }}"; m = 0 } 1'   # #919: the number 0 (Intel at once)
+    wm "no runs-on" '/^  shard-macos:/ { m = 1 } m && /^    runs-on: / { $0 = "    runs-on: ${{ github.run_attempt > 7 && (github.event_name == \047pull_request\047 || github.event_name == \047push\047) && \047macos-15-intel\047 || \047macos-latest\047 }}"; m = 0 } 1'   # #919: the number 7 (Intel at the last attempt only)
+    wm "no runs-on" '/^  shard-macos:/ { m = 1 } m && /^    runs-on: / { $0 = "    runs-on: ${{ github.run_attempt > 5 && \047macos-15-intel\047 || \047macos-latest\047 }}"; m = 0 } 1'   # #919: no event condition (the nightly on Intel)
+    wm "no runs-on" '/^  shard-macos:/ { m = 1 } m && /^    runs-on: / { $0 = "    runs-on: macos-latest"; m = 0 } 1'   # #919: no fallback
   fi
   # #487: each aggregator's own two lines of the workflow over fixture-run-no-runner.json: 0 steps and long, steps over the limit, steps under, no timing, another OS's job
   if ! command -v jq >/dev/null 2>&1; then if [ -n "${CI:-}" ]; then bad aggregator "no jq in CI"; else echo "SKIP (aggregator) no jq"; fi

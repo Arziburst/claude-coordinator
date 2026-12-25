@@ -952,7 +952,10 @@ middle, tasks without an estimate or a cost left out, assistant and task rows ne
   `shard-windows` (windows-1..13, #812) in parallel - 20 shards a run, the owner's target: one run fills the plan's 20 slots
   and the next waits for them, it does not fail; a step's `if:` names its shards and its `#need` keys
   (`matrix.shard == 'windows-2' && steps.need.outputs.guard == 'true'`), so every step runs exactly once per OS, with
-  the body and the shell it had in one job. The required checks are the aggregator jobs `check (ubuntu-latest)`,
+  the body and the shell it had in one job. The macOS shards ask for `macos-latest` (arm64) at attempts 1 to 5 and, in a
+  pull request's or a push run, for `macos-15-intel` from attempt 6 (#919: it got a runner where arm64 got none, #908); the
+  nightly and a manual run ask for `macos-latest` at every attempt, and the seconds of a shard that ran on Intel are no
+  baseline. The required checks are the aggregator jobs `check (ubuntu-latest)`,
   `check (macos-latest)`, `check (windows-latest)` (`if: always()`): red when any shard of their OS failed, was
   cancelled or was skipped, so branch protection names what it named before. `concurrency` cancels a pull request's
   stale runs on its next push, never a run on main. **What a pull request skips (#561):** a `#need` line whose one pattern is `!pr` is false
