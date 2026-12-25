@@ -18,7 +18,7 @@ Run only on the owner's command ("update the core", "обнови ядро", any
    - its first lines: `source: stable <commit>` or `source: main <commit>` (`main`: no tag upstream, or the project asks for it); a project with no *Core source* row also gets "now `stable`; the row *Core source* `main` keeps main";
    - per change: what it does and what it changes in this project's work (briefs, review, models, init);
    - every line of `PROJECT.md` / `BINDINGS.md` that now overlaps or disagrees with the new core — the
-     project rule still wins, the owner decides whether to keep, adapt or drop it;
+     project rule still wins, but never below CORE §7's floors; the owner decides whether to keep, adapt or drop it;
    - each upstream change that conflicts with a local edit, and the proposed resolution;
    - **Settings the new core's checks fail:** `selftest hooks --settings` of the scratch clone on the worker
      safety file and on each of the coordinator's own settings files that holds the guard (one without it

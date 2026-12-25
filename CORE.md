@@ -633,9 +633,10 @@ never assumed (below).
   forecast (§7a) fits the limits, else Sonnet, a high-risk task on Opus, Fable
   within rails (a)–(c); **thorough** Opus at least, a high-risk task on Fable within the rails, Opus when
   one fails. Never Haiku for a check; the light rung otherwise only for mechanical work (moving code, wording, a
-  scout's summary). A `PROJECT.md` standing rule wins; a checking subagent gets the level's model explicitly (#788).
-- **Floors, at every level:** risk-tier work (§5) runs on Opus with high effort, or on the top rung with
-  high where Opus is missing; the checking roles as above; the quality checks (contract, oracles, independent review, green CI) never
+  scout's summary). A `PROJECT.md` pin or standing rule may raise a check's model within the rails, never lower it; a subagent gets it explicitly (#788).
+- **Floors, at every level:** risk-tier work (§5) at high effort on Opus (if missing, the top rung);
+  a check never below its level's model nor on Haiku, whatever `PROJECT.md` says (one-time exception: the owner's word, §1.16);
+  a kind the owner pins there never changes otherwise; the quality checks (contract, oracles, independent review, green CI) never
   depend on the level.
 - A worker failing on a usage limit restarts on another model; one failing review for a reason a stronger
   model would fix restarts on its contract's `escalate_to` — **once per contract**, the top rung only
@@ -682,8 +683,6 @@ never assumed (below).
   effort to cost `-`. A later task row of the same task replaces the earlier for the forecast (append, never
   edit). It repeats its runs' work, so the forecast's cost and work skip it; a header without `wait` or `estimate_time` gets
   them appended once, in that order, and older rows simply lack them.
-- **Floors:** the floors above, a check never below its level's model nor on Haiku; a kind the owner pins in
-  `PROJECT.md` is never changed.
 - Keep this table current; the ladder in `BINDINGS.md` holds the exact ids.
 
 ## 7a. Spend: forecast and analysis
