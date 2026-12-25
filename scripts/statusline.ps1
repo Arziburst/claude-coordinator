@@ -5,7 +5,7 @@
 # ~/.claude/coordinator/statusline.json for the coordinator.
 #   statusline.ps1 -Install    copies this script to <config>/coordinator/statusline/, unless the same or a newer version is there
 #   statusline.ps1 -SessionStart    a coordinator's SessionStart hook: records the window this session starts with (TOOLKIT *Usage*)
-# statusline-version: 8
+# statusline-version: 9
 param([switch]$Install, [switch]$SessionStart)
 $ErrorActionPreference = 'SilentlyContinue'
 function Get-ScriptVersion([string]$f) {
@@ -190,8 +190,8 @@ if ($j.effort.level) { $model += " $($j.effort.level)" }
 # Where the file holds a number and the record differs or the percent contradicts it, the mark names it (#906).
 $restart = $false; $named = $false
 if ($isCoordinator -and $root) { try { $restart = Test-WindowStale; $named = $restart -and $set -gt 0 -and $null -ne $record } catch { } }
-$cw = $j.context_window
-if ($cw -and $null -ne $cw.used_percentage) {
+$cw = $j.context_window; $q = 0.0
+if ([double]::TryParse("$($cw.used_percentage)", [Globalization.NumberStyles]::Float, $inv, [ref]$q)) {   # a percent given as text is its number; text that is none counts as no percent (#915)
 	$u = $cw.current_usage
 	$used = [double]$u.input_tokens + [double]$u.cache_read_input_tokens + [double]$u.cache_creation_input_tokens
 	$limit = if ($set -gt 0) { $set } else { [double]$cw.context_window_size }
@@ -199,13 +199,13 @@ if ($cw -and $null -ne $cw.used_percentage) {
 	if ($isCoordinator -and $root -and $set -gt 0 -and $used -gt $limit) { $restart = $true }
 	# The bar (#906): used_percentage counts over the window in force. More than 2 points off the tokens over the file's number (else the model's
 	# size), it is the percent shown, over the first size it agrees with: this session's record, the model's size; else its own, tokens * 100 / it.
-	$q = [double]$cw.used_percentage
+	# Started before the file's number was written (no record, or an empty one) and running with it by the percent, told apart from 25 on: no mark (#915).
 	if ($used -gt 0 -and $q -gt 0 -and $q -lt 100 -and [math]::Abs($pct - $q) -gt 2) {
 		if ($isCoordinator -and $root -and $set -gt 0) { $restart = $named = $true }
 		$limit = $used * 100 / $q; $limit = if ($limit -ge 150000) { (Get-Nearest ($limit / 1e5)) * 1e5 } else { (Get-Nearest ($limit / 1e4)) * 1e4 }
 		foreach ($s in [double]$cw.context_window_size, ($record -as [double])) { if ($s -gt 0 -and [math]::Abs($used * 100 / $s - $q) -le 2) { $limit = $s } }
 		$pct = $q
-	}
+	} elseif (-not $record -and $set -gt 0 -and $q -ge 25 -and $q -lt 100 -and $used -le $limit) { $restart = $false }
 	$bar = Format-Bar ('{0} {1} {2}/{3} {4}%' -f $model, [char]0x00B7, (Format-Tokens $used), (Format-Tokens $limit), [math]::Floor($pct)) $pct 34 (Get-LevelColour $pct)   # 34 holds the longest: Sonnet 5.5 medium, three-digit tokens, three-digit percent
 } else { $bar = $model }
 if ($restart) { $parts += Format-Gradient ('restart' + $(if ($named) { " $([char]0x2192) $(Format-Tokens $set)" })) }

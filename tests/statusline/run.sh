@@ -343,6 +343,7 @@ bar_cases() {
   begin "#915 a record 2 points off the percent is not contradicted: the size"; printf '%s' "$W5" > "$WIN"; printf 950000 > "$R"; fx "$C" "$M" high 475000 1000000 52; draw; is "restart $ar 500k $dot $M high $dot 475k/950k 52%"; rm "$R"
   begin "#915 no tokens contradict nothing: 0 of the file's number"; fx "$C" "$M" high 0 1000000 30; draw; is "$M high $dot 0/500k 0%"
   begin "#915 context_window_size before the estimate"; printf '{"autoCompactWindow":200000}' > "$WIN"; fx "$C" "$M" high 30000 1000000 4; draw; is "restart $ar 200k $dot $M high $dot 30k/1M 4%"; rm "$WIN"
+  begin "#915 past 100% of the file's number, the record empty: the mark stays at 99% too"; printf '%s' "$W5" > "$WIN"; : > "$R"; fx "$C" "$O" high 505000 1000000 99; draw; is "restart $ar 500k $dot $O high $dot 505k/500k 101%"; rm "$R" "$WIN"
 
   fx x "$M" high $W400 ",\"rate_limits\":{\"five_hour\":{\"used_percentage\":14},$(wk 30 502)}"
   for t in "140|1 1 1 " "66|1 1 2 " "40|1 2 3 " "|1 1 1 "; do
@@ -351,7 +352,7 @@ bar_cases() {
     lines "${t#*|}"; bar "$M high . 400k/1M 40%" 34 "green:14 grey:20"; bar "5h limit 14%" 14 "green:2 grey:12"; bar "week 30% . reset 50%" 26 "green:8 blue:5 grey:13"
   done
 }
-bars=59; skipped=""   # #553: the cases bar_cases begins - checked when they run, named in the summary when they do not
+bars=60; skipped=""   # #553: the cases bar_cases begins - checked when they run, named in the summary when they do not
 if [ "$line" = yes ]; then n0=$n; bar_cases; [ $((n - n0)) = "$bars" ] || bad "bar_cases began $((n - n0)) cases, bars=$bars says otherwise: set bars"
 else echo "skip the bars: no jq here (the .sh needs it for its line)"; skipped=", $bars bar cases skipped (no jq)"; fi
 
