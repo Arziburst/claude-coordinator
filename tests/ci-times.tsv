@@ -7,6 +7,7 @@
 # #832: the rows flagged over (Windows merge-queue, check-shims 5.1, workers part 2/4) - the medians of main's runs 50246673100 (0bac684), 50255372127 and 50258124086 (c19ca36).
 # #855: the rows flagged over (Windows merge-queue, workers part 3/4) - the medians of main's runs 51294763931 (50141aa), 51302449673 (b116267) and 51311174073 (120982d).
 # #913: the merge-queue rows of ubuntu and macOS - the medians of main's runs 51778081531 (c316f29), 51774423781 (7ea64c6) and 51770585345 (e002b3b), each macOS shard on macos-latest, none on Intel; they do not hold #896's new cases.
+# #927: the Windows status line row, flagged over since #915 - the median of main's runs 51778081531 (c316f29), 51781020681 (7a6e929) and 51789444301 (8754bb1).
 ubuntu	7	Set up job
 ubuntu	10	Run actions/checkout@v4
 ubuntu	1	Which heavy steps run (a pull request - by the files it changes; any other run - all)
@@ -95,7 +96,7 @@ windows	22	Which heavy steps run (a pull request - by the files it changes; any 
 windows	13	Every script parses, and a broken one is reported (Windows PowerShell 5.1)
 windows	0	The example contract in CONTRACT.md passes the contract check (bash)
 windows	194	compaction keeps the checkpoint through the two hooks (PowerShell)
-windows	187	The status line saves its files and leaves no temp file (PowerShell)
+windows	264	The status line saves its files and leaves no temp file (PowerShell)
 windows	11	The checks on a project's cloned core copy (Windows PowerShell 5.1)
 windows	19	Post Run actions/checkout@v4
 windows	0	Complete job

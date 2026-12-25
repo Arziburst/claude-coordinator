@@ -6,7 +6,7 @@
 # `powershell` (Windows PowerShell 5.1's rules) where it exists, else `pwsh`; without either they are
 # listed as skipped, not passed. A file marked `#Requires -Version 7` is parsed by `pwsh`. Also errors:
 # a here-document or a `case` inside `$(...)` in a .sh (bash 3.2 misreads them), a non-ASCII byte in a
-# .ps1 without a UTF-8 BOM (Windows PowerShell 5.1 misreads it).
+# .ps1 without a UTF-8 BOM (Windows PowerShell 5.1 misreads it), and a .ps1 half that did not run whole (#927).
 # Prints `<file>:<line>: <message>` per error, then `check-scripts: <n> files, <e> errors`.
 # Exit 1 on any error, 2 on a usage error.
 set -u
@@ -62,10 +62,16 @@ if [ -n "$ps" ]; then
   if [ -z "$shell" ]; then
     echo "skipped $(printf '%s\n' "$ps" | grep -c .) .ps1 files: no PowerShell on this machine"
   else
-    res="$("$shell" -NoProfile -ExecutionPolicy Bypass -File "$here/check-scripts.ps1" -OnlyPs1 "$@" | tr -d '\r')"
-    printf '%s\n' "$res" | grep -v '^#count ' || true
-    c="$(printf '%s\n' "$res" | sed -n 's/^#count //p')"
-    n=$((n + ${c%% *})); e=$((e + ${c##* }))
+    # in Windows form: with MSYS_NO_PATHCONV=1 a /c/... path reaches PowerShell as it is, unreadable (#927); a relative one is read, and shown, as given
+    half="$here/check-scripts.ps1"; if command -v cygpath >/dev/null 2>&1; then half="$(cygpath -m "$half")"
+      for d in "$@"; do shift; case "$d" in /*) d="$(cygpath -m "$d")" ;; esac; set -- "$@" "$d"; done; fi
+    err="$(mktemp)"; trap 'rm -f "$err"' EXIT; rc=0; w='^#count [0-9][0-9]* [0-9][0-9]*$'
+    res="$("$shell" -NoProfile -ExecutionPolicy Bypass -File "$half" -OnlyPs1 "$@" 2>"$err")" || rc=$?
+    res="$(printf '%s\n' "$res" | LC_ALL=C tr -d '\r')"; cat "$err" >&2; printf '%s\n' "$res" | LC_ALL=C grep -v "$w"
+    if [ "$rc" = 0 ] && [ "$(printf '%s\n' "$res" | LC_ALL=C grep -c "$w")" = 1 ]; then
+      c="$(printf '%s\n' "$res" | LC_ALL=C grep "$w")"; c="${c#* }"; n=$((n + ${c% *})); e=$((e + ${c#* }))
+    else l="$({ cat "$err"; printf '%s\n' "$res"; } | LC_ALL=C awk '{ sub(/\r$/, "") } l == "" && /[^ \t]/ { l = $0 } END { print l }')"
+      echo "check-scripts: the .ps1 half did not run whole (${l:-no output})"; e=$((e + 1)); fi
   fi
 fi
 echo "check-scripts: $n files, $e errors"
