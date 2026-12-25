@@ -323,6 +323,28 @@ bar_cases() {
   printf '{"autoCompactWindow":100000}' > "$WIN"; fx "$C" "$M" high 4000 1000000 0; draw; is "$M high $dot 4k/100k 4%"
   printf '%s' "$W5" > "$WIN"; fx "$C" "$M" high 999000 1000000 100; draw; is "restart $dot $M high $dot 999k/500k 199%"; bar "$M high . 999k/500k 199%" 34 "red:34"; rm "$WIN"
 
+  # #915: a number in the file, the record empty or absent, used_percentage 25 or more, below 100, and not contradicting that number: the session runs with it, no mark
+  local W1M='{"autoCompactWindow":1000000}' L56="$O high $dot 563k/1M 56%"
+  begin "#915 started before its number was written, the percent agrees with it from 25% on: no mark, the record empty, or none with the hook"
+  printf '%s' "$W1M" > "$WIN"; : > "$R"; fx "$C" "$O" high 563000 1000000 56; draw; is "$L56"
+  fx "$C" "$O" high 250000 1000000 25; draw; is "$O high $dot 250k/1M 25%"
+  rm "$R"; printf '%s' "$HOOK" > "$root/.claude/settings.json"; fx "$C" "$O" high 563000 1000000 56; draw; is "$L56"
+  begin "#915 the mark stays: below 25%, a record of another number, a file's number the percent contradicts"
+  fx "$C" "$O" high 100000 1000000 10; draw; is "restart $dot $O high $dot 100k/1M 10%"; rm "$root/.claude/settings.json"
+  : > "$R"; draw; is "restart $ar 1M $dot $O high $dot 100k/1M 10%"; fx "$C" "$O" high 240000 1000000 24; draw; is "restart $ar 1M $dot $O high $dot 240k/1M 24%"
+  fx "$C" "$O" high 563000 1000000 56; printf 500000 > "$R"; draw; is "restart $ar 1M $dot $L56"
+  : > "$R"; printf '%s' "$W5" > "$WIN"; draw; is "restart $ar 500k $dot $L56"; rm "$R" "$WIN"
+  begin "#915 used_percentage as JSON text: a number is read as one"; fx "$C" "$M" high 87257 1000000 '"22"'; draw; is "$M high $dot 87k/400k 22%"
+  begin "#915 used_percentage as text that is no number, or empty: the model alone"; for t in '"x"' '""'; do fx "$C" "$M" high 87257 1000000 "$t"; draw; is "$M high"; done
+  # six routes of the #906 rule, each named by what breaks it
+  begin "#915 the percent 2.1 points off the size is contradicted"; fx "$C" "$M" high 199000 1000000 22; draw; is "$M high $dot 199k/900k 22%"
+  begin "#915 the estimate goes by 100k from 150k itself on"; fx "$C" "$M" high 30000 1000000 20; draw; is "$M high $dot 30k/200k 20%"
+  begin "#915 a record of another number, none in the file: a plain restart"; printf 600000 > "$R"; fx "$C" "$M" high $W400; draw; is "$LR"
+  begin "#915 a record 2 points off the percent is not contradicted: the size"; printf '%s' "$W5" > "$WIN"; printf 950000 > "$R"; fx "$C" "$M" high 475000 1000000 52; draw; is "restart $ar 500k $dot $M high $dot 475k/950k 52%"; rm "$R"
+  begin "#915 no tokens contradict nothing: 0 of the file's number"; fx "$C" "$M" high 0 1000000 30; draw; is "$M high $dot 0/500k 0%"
+  begin "#915 context_window_size before the estimate"; printf '{"autoCompactWindow":200000}' > "$WIN"; fx "$C" "$M" high 30000 1000000 4; draw; is "restart $ar 200k $dot $M high $dot 30k/1M 4%"; rm "$WIN"
+  begin "#915 past 100% of the file's number, the record empty: the mark stays at 99% too"; printf '%s' "$W5" > "$WIN"; : > "$R"; fx "$C" "$O" high 505000 1000000 99; draw; is "restart $ar 500k $dot $O high $dot 505k/500k 101%"; rm "$R" "$WIN"
+
   fx x "$M" high $W400 ",\"rate_limits\":{\"five_hour\":{\"used_percentage\":14},$(wk 30 502)}"
   for t in "140|1 1 1 " "66|1 1 2 " "40|1 2 3 " "|1 1 1 "; do
     begin "the width '${t%%|*}': whole bars, on lines ${t#*|}"
@@ -330,7 +352,7 @@ bar_cases() {
     lines "${t#*|}"; bar "$M high . 400k/1M 40%" 34 "green:14 grey:20"; bar "5h limit 14%" 14 "green:2 grey:12"; bar "week 30% . reset 50%" 26 "green:8 blue:5 grey:13"
   done
 }
-bars=49; skipped=""   # #553: the cases bar_cases begins - checked when they run, named in the summary when they do not
+bars=60; skipped=""   # #553: the cases bar_cases begins - checked when they run, named in the summary when they do not
 if [ "$line" = yes ]; then n0=$n; bar_cases; [ $((n - n0)) = "$bars" ] || bad "bar_cases began $((n - n0)) cases, bars=$bars says otherwise: set bars"
 else echo "skip the bars: no jq here (the .sh needs it for its line)"; skipped=", $bars bar cases skipped (no jq)"; fi
 
