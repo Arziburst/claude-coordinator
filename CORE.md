@@ -96,6 +96,7 @@ rule → ask the owner.
 15. **Work strictly by the layers.** Re-read this file, `PROJECT.md` and `BINDINGS.md` in full at start and whenever unsure;
     after every compaction §1, the event table of §4, `PROJECT.md`, `BINDINGS.md` and the journal's open questions, the rest
     of this file when a topic needs it. Memory and habit never override them.
+    With *Partners* lines also after a pause, before every `state` push and merge: fetch; `origin/state`'s *Coordinator name* names another machine or a hand-over: write no `state`, merge nothing, [procedures/SWAP.md](procedures/SWAP.md).
 16. **The owner overrides; a blocking rule is raised, not worked around.** Stop and tell the owner: the
     rule (quoted, with its section), what it blocks, the options — change the rule, a one-time
     exception, or keep it and change the task. Do what the owner decides: a permanent change goes into
@@ -132,7 +133,7 @@ rule → ask the owner.
    question 10): sessions find their coordinator by it, and several projects on one machine each have
    one. Named otherwise → ask the owner to rename it (`/rename <name>`, TOOLKIT) — checked once
    step 3 has found `PROJECT.md`; before it (a new project) the name comes from the quiz. A session
-   named in `PROJECT.md` *Partners* keeps its own name: the rename is the main's (PARTNER.md).
+   named in `PROJECT.md` *Partners* keeps its own name: the rename is the main's (PARTNER.md), then asked only on the machine the row names (§1.15).
 2. **One coordinator per project.** List this machine's sessions (`claude agents --json`); another session
    whose name contains `Coordinator` **and whose working directory is this project** runs → ask the
    owner which one coordinates; never become a second one silently. The folder tells projects apart;
@@ -150,7 +151,7 @@ rule → ask the owner.
    **`coordinator/` is here** → from now on the rules are its `core/` copy: re-read
    `coordinator/core/CORE.md` and follow it, not a text read from a link to upstream. A journal
    and no live session carrying the coordinator name → a **restart**: INIT *A coordinator
-   restarted on the same machine* — the name first, then take over the running sessions.
+   restarted on the same machine* — with *Partners* lines the row of §1.15 first, then the name, then take over the running sessions.
    **No `coordinator/` here** (a new machine, a teammate's fresh clone) → find the state repository
    before anything else (HANDOFF, *Finding it*); one that exists but this account cannot read → tell
    the owner which repository and whom to ask for access; never start a second state silently.
@@ -905,7 +906,8 @@ committed there at once** (local, costs nothing). **Pushed** to its remote: at s
 `git pull --ff-only`); when a task is accepted, merged or dropped; after an owner decision or a settings
 change; before a handoff; on the owner's word. Other unpushed commits go **at most once per 15 minutes**,
 with the next event — never a push per edit, never one a day. A push that fails (no network) stops
-nothing and is retried at the next event.
+nothing and is retried at the next event. **With *Partners* lines**, before every push of `state`, the session start's included, and every merge, the row *Coordinator name* is read from a fetched `origin/state`, never from the own copy
+([procedures/SWAP.md](procedures/SWAP.md): the command, this machine's label). Another label there, or a `handing over` line: whatever its name, this session is no main — it writes no `state`, merges nothing, gives no verdict, moves no tag, closes no issue; no label on this machine: ask the owner, write nothing before.
 Its working branch is always **`state`** (the self-test's `selftest/<commit>/*` evidence branches aside), also the remote's default branch: the protected
 branches (§1.9) are blocked for direct pushes by the safety hook,
 `state` is not (and is never listed among them).
@@ -926,7 +928,7 @@ event table's rows and the procedures, each a pointer to the core file that wins
 there at init and refreshed by every update; a project's own skill never takes a `coord-` name (#243).
 Its remote, chosen at init, is **always private**: the owner's account or the team's organization,
 pushed as above; or none (local only, lost with the disk). Finding it on a new machine and the
-handoff (**only on the owner's command**, "prepare a handoff"): [procedures/HANDOFF.md](procedures/HANDOFF.md).
+handoff (**only on the owner's command**, "prepare a handoff"): [procedures/HANDOFF.md](procedures/HANDOFF.md); a swap of roles with a partner, the main's machine gone or back: [procedures/SWAP.md](procedures/SWAP.md).
 
 ## 13. "Coordinator, what is your task?"
 

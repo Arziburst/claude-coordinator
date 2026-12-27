@@ -38,7 +38,8 @@ rules and reports to the owner. Works for any project and stack, solo or in a te
   logs and threads on the light model, [researcher.md](roles/researcher.md) returns a catalog of what to take,
   [critic.md](roles/critic.md) reviews a contract before any worker starts.
 - [procedures/](procedures/) — parts of the core read only when needed: the init quiz
-  ([INIT.md](procedures/INIT.md)), the move to another machine ([HANDOFF.md](procedures/HANDOFF.md)), "settings"
+  ([INIT.md](procedures/INIT.md)), the move to another machine ([HANDOFF.md](procedures/HANDOFF.md)), partner coordinators on other machines
+  ([PARTNER.md](procedures/PARTNER.md)) and the swap of roles between the main and a partner ([SWAP.md](procedures/SWAP.md)), "settings"
   ([SETTINGS.md](procedures/SETTINGS.md)), the self-test ([SELFTEST.md](procedures/SELFTEST.md)), "update the core"
   ([UPDATE-CORE.md](procedures/UPDATE-CORE.md)), the sources of
   truth, the source catalog and projects without a tracker or git ([SOURCES.md](procedures/SOURCES.md)), the
