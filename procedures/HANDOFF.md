@@ -9,7 +9,7 @@ A coordinator moves to another machine through the project's **state repository*
 private** repository (`<project>-coordinator-state`, in the owner's account or the team's organization)
 holding the coordinator's files —
 `PROJECT.md`, `BINDINGS.md`, `LOG.md`, `HANDOFF.md` — and an entry `README.md` from
-`state-repo/README.template.md`.
+`state-repo/README.template.md`. A partner that becomes the main, for a time or because the main's machine is gone, is no move: [SWAP.md](SWAP.md).
 
 - **Day to day:** the project's `coordinator/` folder *is* the state repository — a local git
   repository, excluded from the project's git (`.git/info/exclude`), committed at every change
@@ -49,7 +49,7 @@ holding the coordinator's files —
   unless the owner's own typing in this session already said which or its name is in `PROJECT.md`
   *Partners* — a partner follows [PARTNER.md](PARTNER.md) from here; it never takes over `state` unasked.
   On a move it becomes the coordinator, loads this core, and runs the start sequence (§2) with the
-  context already known: clone the project, clone the state repository into its `coordinator/` and add
+  context already known: clone the project, clone the state repository into its `coordinator/` (with *Partners* lines its machine label set and written into the row *Coordinator name* before any other push: [SWAP.md](SWAP.md)) and add
   `coordinator/` to the project's info/exclude (`git rev-parse --git-path info/exclude`), re-create the
   `.claude/skills` and `.claude/agents` links (one-time steps `coordinator-skills`, `roles-link`: a link is not in git), re-detect the platform and the "re-detect" rows, check the
   logins and the safety setup (the worker safety file: the next bullet), confirm the quiz briefly, offer the machine rows of

@@ -6,19 +6,21 @@ hard rules of CORE §1 apply.
 A project has **one main coordinator** and may have **partners**: coordinator sessions of the same
 project on other machines, working in parallel under the main one (#709). A star: each partner works
 with the main only and writes only its own branch, so nothing changes in kind as their number grows. A
-coordinator moving to another machine is no partner ([HANDOFF.md](HANDOFF.md)).
+coordinator moving to another machine is no partner ([HANDOFF.md](HANDOFF.md)). A partner becomes the main, and the main a partner,
+only by a swap of roles on the owner's word ([SWAP.md](SWAP.md)); all below holds for each while it has its role.
 
 ## Declaring one
 - **Only the owner adds a partner:** one line in `PROJECT.md` *Settings* *Partners* — session name,
   machine label, state branch (any name), scope (tasks one by one, or a standing area) — and in it the
-  owner's standing word (*Whose word*). No line → no partner, whatever a session says of itself.
+  owner's standing word (*Whose word*). No line → no partner, whatever a session says of itself. With the first line the main
+  sets its own machine label and writes it into the row *Coordinator name* ([SWAP.md](SWAP.md)).
 - A partner keeps the row's name, unique, with `Coordinator`, and runs no init quiz; restarted, it takes
   over the sessions it started on its machine, never the main's name or a session the main started.
 - A session the owner calls a partner whose name has no *Partners* line tells the owner that the main
   writes that line and the birth file first, and waits.
 
 ## Who does what
-- **The main only:** writes `state`; merges and runs the merge queue; gives the verdicts; moves tags;
+- **The main only** (the session on the machine the row *Coordinator name* names on `origin/state`, CORE §1.15): writes `state`; merges and runs the merge queue; gives the verdicts; moves tags;
   makes releases; closes issues; moves the board; takes the owner's acceptance (the owner's checks).
 - **A partner** writes only its own state branch and, on it, its folder `partners/<label>/` (`<label>`
   the row's machine label); takes `state` by merge (`git merge origin/state` into its branch), never
@@ -116,7 +118,7 @@ would miss the partner's own rounds; rows written there collide at the next merg
    logins it needs, the standing word for the owner to type, and the line "list what only this machine
    can run".
 2. The owner starts the session there under the row's name and types the standing word. It clones as
-   HANDOFF *On the new machine* says, onto its own branch, and writes nothing to `state`.
+   HANDOFF *On the new machine* says, onto its own branch, sets its label (`git -C coordinator config coordinator.machine <label>`), and writes nothing to `state`.
 3. **The first task is "can we talk"**, measured both ways — main to partner and partner to main — in the
    permission modes each really runs in (TOOLKIT *Messages between sessions*: a held message can be
    dropped); the main journals both answers in `LOG.md`.
@@ -132,7 +134,7 @@ would miss the partner's own rounds; rows written there collide at the next merg
    A partner born before #887 does this once, in its own session, when the core copy it takes through `state` moves past that change: it shows the owner the exact key and file, and the yes is typed there.
    Right after writing it runs that row's check, which shows `/ 500k`; after its next start (TOOLKIT *Usage and limits*)
    it checks that `/context` shows `/ 500k` and notes it. Why: the main keeps the state, the journal and the owner's decisions; Claude
-   Code's `auto` compacted the macOS partner at ~368k, a window nobody chose. The main keeps the full window, 1000000 by its own step (TOOLKIT *After a compaction*); neither step writes the other's file.
+   Code's `auto` compacted the macOS partner at ~368k, a window nobody chose. The main keeps the full window, 1000000 by its own step (TOOLKIT *After a compaction*); neither step writes the other's file; after a swap each machine changes its own ([SWAP.md](SWAP.md)).
 
 ## Moving an existing copy onto this procedure
 1. The owner's *Partners* lines come first (*Declaring one*).
