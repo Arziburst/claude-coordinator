@@ -96,7 +96,7 @@ rule → ask the owner.
 15. **Work strictly by the layers.** Re-read this file, `PROJECT.md` and `BINDINGS.md` in full at start and whenever unsure;
     after every compaction §1, the event table of §4, `PROJECT.md`, `BINDINGS.md` and the journal's open questions, the rest
     of this file when a topic needs it. Memory and habit never override them.
-    With *Partners* lines also after a pause, before every `state` push and every merge: fetch; `origin/state`'s *Coordinator name* row names another machine → write no `state`, merge nothing: [procedures/SWAP.md](procedures/SWAP.md).
+    With *Partners* lines also after a pause, before every `state` push and merge: fetch; `origin/state`'s *Coordinator name* names another machine or a hand-over: write no `state`, merge nothing, [procedures/SWAP.md](procedures/SWAP.md).
 16. **The owner overrides; a blocking rule is raised, not worked around.** Stop and tell the owner: the
     rule (quoted, with its section), what it blocks, the options — change the rule, a one-time
     exception, or keep it and change the task. Do what the owner decides: a permanent change goes into
@@ -907,7 +907,7 @@ committed there at once** (local, costs nothing). **Pushed** to its remote: at s
 change; before a handoff; on the owner's word. Other unpushed commits go **at most once per 15 minutes**,
 with the next event — never a push per edit, never one a day. A push that fails (no network) stops
 nothing and is retried at the next event. **With *Partners* lines**, before every push of `state`, the session start's included, and every merge, the row *Coordinator name* is read from a fetched `origin/state`, never from the own copy
-([procedures/SWAP.md](procedures/SWAP.md): the command, this machine's label). Another label there: this session is no main, whatever its name — it writes no `state`, merges nothing, gives no verdict, moves no tag, closes no issue; no label on this machine: ask the owner, write nothing before.
+([procedures/SWAP.md](procedures/SWAP.md): the command, this machine's label). Another label there, or a `handing over` line: whatever its name, this session is no main — it writes no `state`, merges nothing, gives no verdict, moves no tag, closes no issue; no label on this machine: ask the owner, write nothing before.
 Its working branch is always **`state`** (the self-test's `selftest/<commit>/*` evidence branches aside), also the remote's default branch: the protected
 branches (§1.9) are blocked for direct pushes by the safety hook,
 `state` is not (and is never listed among them).
