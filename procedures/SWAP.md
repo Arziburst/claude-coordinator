@@ -16,7 +16,8 @@ move to a new machine is no swap: [HANDOFF.md](HANDOFF.md). A swap moves the rol
   that lacks the other's commits: after a pull only this reading stops you. Three pushes pass against the row, each right after reading it: the undo (A step 7),
   the swap itself (B step 5), a moved main's first (HANDOFF).
 - **Cut off half-way:** one line `swap: <section> from step <n>`, written by the steps below, says where to go on: the main's in `LOG.md`'s open questions, a
-  partner's and the old main's in C in their notes under `partners/<label>/`. The section's end (A: step 6's commit) or the undo takes it out.
+  partner's and the old main's in C in their notes under `partners/<label>/`. The section's end (A: step 6's commit), the undo, or a stop that goes to the owner
+  takes it out.
 
 | The row's first label | You are |
 |---|---|
@@ -91,8 +92,9 @@ Whenever this machine next runs its coordinator, the same day or after a year. S
    `git -C coordinator push -u origin <label>-unsent`.
 2. **A new branch**, by the name in your *Partners* line on `origin/state` (no line for your label: tell the owner and stop):
    `git -C coordinator switch --no-track -c <branch> origin/state` (else it follows `state`), `git -C coordinator push -u origin <branch>`, then
-   `git -C coordinator branch -f state origin/state` (step 1 kept your commits; a stale `state` blocks the way back). Read the core again as in B step 3.
-3. `partners/<label>/` as PARTNER *Birth* step 4 makes it (kept when there), with your safety file and the line `swap: C from step 4`; commit, push.
+   `git -C coordinator branch -f state origin/state` (step 1 kept your commits; a stale `state` blocks the way back).
+3. `partners/<label>/` as PARTNER *Birth* step 4 makes it (kept when there), with your safety file and the line `swap: C from step 4`; commit, push. Read the
+   core again as in B step 3.
 4. Typed here by the owner: the yes to a partner's window (PARTNER *Birth* step 5) and the standing word naming the new main.
 5. Claude Code, the logins, the links and the local settings, checked as HANDOFF *On the new machine* says; a session named otherwise takes the name in its
    *Partners* line. Only then a task.
@@ -100,7 +102,7 @@ Whenever this machine next runs its coordinator, the same day or after a year. S
 ## D. The main's machine is gone
 Off, lost or broken, with no hand-over, by the owner's own words in the partner's session.
 1. Ask the owner: is the old main's session closed or its machine off, and no merge queue running there? On but out of reach is not gone: A is typed in its
-   session through Remote Control. Write `swap: D from step 1`.
+   session through Remote Control; no way to it → gone on the owner's word: its next reading of the row stops it. Write `swap: D from step 1`.
 2. Show the owner these three, and wait for the owner's yes:
    - the last push of `state` and its age: `git -C coordinator fetch origin`, `git -C coordinator log -1 --format="%h %cr %s" origin/state`;
    - the open PRs (`gh pr list`) and the project's branches without one (`git fetch origin`, `git branch -r --no-merged origin/<main>`);
