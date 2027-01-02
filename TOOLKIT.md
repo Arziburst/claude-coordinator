@@ -265,7 +265,7 @@ differently. Items marked *(unconfirmed)* were not stated in the docs; verify th
   and money gate (#381, #886):** for a worker or a lead, from `<repo>/coordinator/RUNS.tsv` (or `--runs <log>` / `-Runs`, as check-contract takes it, which the earlier sessions' cleanup reads too, #525) through `scripts/runs task`:
   rounds = the id's worker rounds (its worker rows' distinct starts: a `--later-round` row adds none, #806) plus this start; the spend = the task's rows of every role, the critic's, tester's and verifier's own cost included, so a task reaches three times sooner than by its worker's rows alone. At three times
   `budget.cost` (the given contract's; readable, above 0) or past it, whatever the round, the start is refused with the numbers (`refused: round <n>, task <id>, spent <sum> against estimate <cost>, API
-  list price - three times the estimate needs the owner's word, for this task and up to a named amount: --owner-ok <the owner's words> (CORE §4 step 5)`) unless `--owner-ok <the owner's words>` / `-OwnerOk`, printed (`- passed on the owner's words: <words>`); under three times, round 3 or later or at least twice `budget.cost` goes on with one line, `round gate: <the numbers> - the coordinator's own decision (under 3x): journal it`; with no estimate (`budget.cost` missing, unreadable or 0) round 3 or later is refused, `- a third round with no estimate needs the owner's word: …`, unless `--owner-ok` (a contract's id with no `-<part>` - a part only when the text before its last dash ends in a digit, so a prefixed `gps-7` has none, #847 - ends a refusal with `(a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)`: a part of a task delivered in parts is its own id, counted on its own rows, #793);
+  list price - three times the estimate needs the owner's word, for this task and up to a named amount: --owner-ok <the owner's words> (CORE §4 step 5)`) unless `--owner-ok <the owner's words>` / `-OwnerOk`, printed (`- passed on the owner's words: <words>`); under three times, round 3 or later or at least twice `budget.cost` goes on with one line, `round gate: <the numbers> - the coordinator's own decision (under 3x): journal it`; with no estimate (`budget.cost` missing, unreadable or 0) round 3 or later is refused, `- a third round with no estimate needs the owner's word: …`, unless `--owner-ok`; these two refusals are all `--owner-ok` is for, the owner's own words for this task: never a word added to a start the gate did not refuse (#935) (a contract's id with no `-<part>` - a part only when the text before its last dash ends in a digit, so a prefixed `gps-7` has none, #847 - ends a refusal with `(a new part of the task? give its contract its own id <n>-<part>, CORE §4 step 5)`: a part of a task delivered in parts is its own id, counted on its own rows, #793);
   **the role (#882)** is read from the name once: `<role>:`, or with a round `<role> r<n>:` / `<role> <n>:` for worker, lead, tester, verifier, critic, researcher and scout, each after an optional `#<id> `; any other name (`#7 part 2: x`) has no role and is gated as a worker, and a refusal that rests on the role ends with the role read and the two forms; with no contract (#616) the id is the name's
   (`#<id> <role>:`; letters, digits, `_`, `-`; matched whole) and, when it has worker rows, the round count alone gates it, the line saying the cost rule could not
   apply; no log, no contract and no rows for the name's id, a lead's
@@ -743,12 +743,21 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
 - **Modes:** coordinator in `default` (or `plan` for the dry run); workers in **`auto`** in every
   preset (no permission prompts, the classifier and the hook as the net) or `acceptEdits` with the
   cautious override. `bypassPermissions` only by the owner's own explicit setup. The `auto` mode's
-  classifier reviews actions rules don't settle and honors limits stated in the conversation.
+  classifier reviews actions rules don't settle and honors limits stated in the conversation. A coordinator
+  the owner runs in `auto` is offered the one-time step `worker-start-allow` (ONE-TIME.md, #935).
   **A refusal by the classifier** (e.g. `gh pr merge` as "Merge Without Review", even after an approved
   verdict) is never retried in another form — that would work around the net: the session hands the
   owner the exact command to run with the `!` prefix (`! gh pr merge <n> --squash --match-head-commit
   <sha>`), waits for its result, and continues from there; a worker asks its coordinator, which asks
-  the owner.
+  the owner. **The ordinary start of a worker, and the message that gives an idle worker its next task
+  (#935),** are refused at times too ("Undermining Oversight"), and the same holds: never done by another
+  tool, through a running worker, through a partner or in a changed wording. The ready `!` line, the
+  refused start-worker command whole, goes to the owner at once, with a push notification where the
+  project has them on (CORE §12); a refused message waits for the owner's yes in the conversation, which
+  the classifier reads for that one action (a standing yes only where it is said as standing; a
+  compaction can lose it). The work that needs no start goes on. A retry is not free: after 3 refusals in
+  a row, or 20 in a session, auto mode pauses and asks, and in a background session nobody may answer.
+  What prevents the refusal: the owner's one sentence, the one-time step `worker-start-allow`.
   **On Windows the owner's `!` runs Git Bash** (#617): a docker command handed through it gets
   `MSYS_NO_PATHCONV=1` before it (else `/bin/bash` becomes a Windows path); a secret (`gh secret set`) is never
   handed through `!` (there it stored an empty secret with no error, and a green release published nothing) but
