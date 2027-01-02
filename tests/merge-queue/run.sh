@@ -36,6 +36,8 @@
 # Lines: `NO VERDICT #<pr>: no approval of <sha7> is posted on the PR - post the verifier's verdict (first line: APPROVE <the head whole>), then queue it again` | `... the newest verdict on <sha7> is REQUEST CHANGES` |
 # `... its comments could not be read (<gh's first line>)` (the reviews unread: a NO VERDICT line holding `could not be read (<gh's first line>)`); `verdict ignored #<pr>: APPROVE by <login> (<association>)`; left, exit 3, `left: #<pr> (NO VERDICT)`.
 # The queue's own merge: the head's parents by git in the cwd's repository; the files it brought: `gh api repos/{owner}/{repo}/compare/<p1>...<head>` (T_CMPFILES) or git; its second parent in the base: git, or `compare/<p2>...<base>` `{{.behind_by}}` 0. --no-verdict-ok <pr>:<words>: that PR passes, a line holds the words.
+# Access points (#930), land: the PR's files are git's - the names of `origin/<base>...<head>` after a fetch of both, the head from `pull/<n>/head` first, then its branch - and what an update brought is git's too, the new head fetched anew; every line as before.
+# Only where git cannot give the range gh's list stays, and exactly 100 names (compare's: 300) are no full list: where such a list would decide, and only there, the PR is left - in the walk back `NO VERDICT #<pr>: ...` holding `100 files`, after an update `REVIEW #<pr>: ...` holding `100 files` (compare's: `300`).
 set -u
 [ $# -eq 1 ] && [ "$1" = sh ] || { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
 kind=sh; shift
@@ -44,7 +46,7 @@ tmp="$(mktemp -d)"; trap 'cd /; rm -rf "$tmp"' EXIT
 command -v cygpath >/dev/null 2>&1 && core="$(cygpath -m "$core")"
 
 # The stub's state folder $STUB_D:
-#   pr-<n>         `<state> <isDraft> <head> <branch> <base>`        files-<n>  the PR's files, one a line
+#   pr-<n>         `<state> <isDraft> <head> <branch> <base>`        files-<n>  the PR's files, one a line (#930: the first 100 are given, as gh does)
 #   behind-<sha>   how far <sha> is behind the base (none: 0)          cmp-<a>-<b> files the base brought
 #   update-<n>     the pr-<n> line after `gh pr update-branch` (none: the update changes nothing);
 #                  update-<n>.lag  that many `pr view` reads still show the old head (GitHub lags);
@@ -83,7 +85,7 @@ case "$1 $2" in
   "pr view")
     [ -f "$D/fail-view" ] && { echo "GraphQL: Could not resolve to a PullRequest" >&2; exit 1; }
     case " $a " in *" statusCheckRollup "*) read -r _ _ h _ < "$D/pr-$3"; [ -f "$D/rollup-$h" ] || rate rollup; cat "$D/rollup-$h" ;;
-      *" files "*) cat "$D/files-$3" 2>/dev/null ;;
+      *" files "*) head -n 100 "$D/files-$3" 2>/dev/null ;;
       *" mergeCommit "*) k=0; [ ! -f "$D/null-merge" ] || k=$(cat "$D/null-merge.n" 2>/dev/null || cat "$D/null-merge")
         if [ "$k" -gt 0 ]; then echo $((k - 1)) > "$D/null-merge.n"   # a null mergeCommit, answered as the real gh does
           case "$a" in *'{{if .mergeCommit}}{{.mergeCommit.oid}}{{end}}'*) echo ;;
@@ -804,25 +806,58 @@ EOF
 9|8|main~2||qg checkout -q --theirs README
 10|9|main~1||qg checkout -q --theirs sh/a; qg checkout -q --ours sh/b
 11|9|main~1|-X ours|qg rm -q src/80-m.txt
-12|9|main~1|-X ours|echo new > src/new.txt; qg add src
+12|9|main~1|-X ours|echo new > src/нов.txt; qg add src
 13|8|main~2|-s ours|
 14|8|main~1|-X ours|
 15|10|main||qg checkout -q --theirs src/ж2.txt
 16|10|main||qg checkout -q --theirs src/ж2.txt; qg checkout -q HEAD -- src/ж.txt
 18|17|main~2||qg checkout -q MERGE_HEAD -- README; qg checkout -q HEAD -- READ
 20|19|main~2|--allow-unrelated-histories -X theirs|
+21|0|main~7||echo hand >> src/80-m.txt
 EOF
   qg checkout -q main; X="$(qg commit-tree -p main~2 -m beside "main~2^{tree}")"; V[7]="$(qg commit-tree -p "$V" -p "$X" -m "merge beside" "${V[1]}^{tree}")"; qg push -q origin main "${V[6]}:refs/heads/80-m" 2>/dev/null; echo 1 > "$STUB_D/behind-$X-main"; echo README > "$STUB_D/cmp-$V-${V[1]}"
-  # #80 lands by its first parent's verdict; #81, the same head, its files met by the merge; #82 five steps back; #83 six; #84 its second parent not in the base
+  # #80 lands by its first parent's verdict; #81, the same parents, the PR's own file changed by hand in the merge (V[21], a real history, #930); #82 five steps back; #83 six; #84 its second parent not in the base
   # by hand, the approval on V[<4th>]: #85 main's whole README; #86 the same two steps back; #87 the PR's file dropped; #88 main's side of its rename; #89 the old path kept beside it; #90 the PR's rename, the old path back; #91 -s ours, nothing differs from the
   # first parent; #92 -X ours, main's src/o.txt beside it; #93 no merge base; #94 a file neither side had; #95 sh/*, --shared, whole from either side. files-<n>: the PR's as GitHub shows them after the merge
-  for x in 80:1:M 81:1:N 82:5:M 83:6:N 84:7:N 85:9:N:8 86:10:N:8 87:11:N:9 88:15:N:10 89:16:N:10 90:18:N:17 91:13:N:8 92:14:N:8 93:20:N:19 94:12:N:9 95:10:M:9; do IFS=: read -r n i e a <<< "$x"
-    qpr "$n" "${V[$i]}" 80-m; vput "$n" "${V[${a:-0}]}" 'c 1 OWNER APPROVE @'; vexp "$n" "${V[$i]}" "$e"; qg diff --name-only "main...${V[$i]}" > "$STUB_D/files-$n"; done; echo README >> "$STUB_D/files-81"
-  run land $vn --poll 0 --shared 'sh/*'; code 3; haslines "$VL"; both '^NO VERDICT #72: ' 'could not be read' '(gh: Server Error (HTTP 502))'; count 27 '^NO VERDICT #'; nowrite; hasnt "MERGED #"; has "merge-queue: 0 merged, left: #61 (NO VERDICT), #62 (NO VERDICT), "
+  for x in 80:1:M 81:21:N 82:5:M 83:6:N 84:7:N 85:9:N:8 86:10:N:8 87:11:N:9 88:15:N:10 89:16:N:10 90:18:N:17 91:13:N:8 92:14:N:8 93:20:N:19 94:12:N:9 95:10:M:9; do IFS=: read -r n i e a <<< "$x"
+    qpr "$n" "${V[$i]}" 80-m; vput "$n" "${V[${a:-0}]}" 'c 1 OWNER APPROVE @'; vexp "$n" "${V[$i]}" "$e"; qg -c core.quotePath=false diff --name-only "main...${V[$i]}" > "$STUB_D/files-$n"; done   # the names plain, as gh gives them
+  # a range git cannot give (#930: no origin/<base>, the head's parents read): gh's list decides. #96, under 100 names, the hand's file among them: as before; #97, exactly 100 and none met: no full list, NO VERDICT saying so
+  wb() { qpr "$1" "${V[$2]}" 80-m; echo "OPEN false ${V[$2]} 80-m nobase" > "$STUB_D/pr-$1"; vput "$1" "${V[$3]}" 'c 1 OWNER APPROVE @'; }
+  wb 96 12 9; vexp 96 "${V[12]}" N; cp "$STUB_D/files-94" "$STUB_D/files-96"; wb 97 1 0; printf 'gen/n%03d\n' {1..100} > "$STUB_D/files-97"; vn="$vn 97"
+  run land $vn --poll 0 --shared 'sh/*'; code 3; haslines "$VL"; both '^NO VERDICT #72: ' 'could not be read' '(gh: Server Error (HTTP 502))'; count 29 '^NO VERDICT #'; both '^NO VERDICT #97: ' '' '100 files'; nowrite; hasnt "MERGED #"; has "merge-queue: 0 merged, left: #61 (NO VERDICT), #62 (NO VERDICT), "
   run land 61 $vm 81 83 --poll 0 --shared 'sh/*' --dry-run --no-verdict-ok "81:the owner said so, land it"; code 3; haslines "$VD$(printf '%s' "$VL" | grep -E '^NO VERDICT #(61|83):')"; count 2 '^NO VERDICT #'; has "verdict #95: the approval of ${V[9]:0:7} holds - "
-  has "the owner said so, land it"; hasline "[dry-run] gh pr merge 81 --squash --match-head-commit ${V[1]}"
-  hasline "verdict ignored #57: REQUEST CHANGES by u57 (NONE)"; hasline "VERDICT #81: no approval of ${V[1]:0:7} is posted on the PR - passed on the owner's words: the owner said so, land it"   # the worker's rows (#862): 57 a refusal by NONE, said and not counted; 73 a tie at the newest time between an approval, a refusal and an approval, a dismissed review after them counting for nothing (the count above: 26 and this one)
+  has "the owner said so, land it"; hasline "[dry-run] gh pr merge 81 --squash --match-head-commit ${V[21]}"
+  hasline "verdict ignored #57: REQUEST CHANGES by u57 (NONE)"; hasline "VERDICT #81: no approval of ${V[21]:0:7} is posted on the PR - passed on the owner's words: the owner said so, land it"   # the worker's rows (#862): 57 a refusal by NONE, said and not counted; 73 a tie at the newest time between an approval, a refusal and an approval, a dismissed review after them counting for nothing (the count above: 26 and this one, then #96 and #97)
+  # the large PR (#930): main 9 holds big/f001..f130 and ren/*. L, the PR 130-big: each big file changed; R, 131-ren: ren/ж.txt changed, ren/x.txt renamed. main 10: README; L[1] merges it by hand, a new file past the 100th name.
+  # main 11: the PR's 120th file and ren/x.txt changed, ren/ж.txt renamed; L[2], R[1]: the queue's update, a clean merge of it. The heads are on origin, none in q2: the queue fetches them (pull/<n>/head first, then the branch)
+  bigf() { local i f; for i in {1..130}; do printf -v f 'big/f%03d.txt' "$i"; printf '%s\n' "$1" 2 3 4 5 6 7 8 > "$f"; done; }; lh() { qg rev-parse HEAD; }
+  mkdir big ren; bigf 1; r8 5 | tee ren/ж.txt > ren/x.txt; qg add big ren; qg commit -q -m "main 9"; qg checkout -q -b 130-big; bigf pr; qg commit -q -am big; L=("$(lh)")
+  qg checkout -q -b 131-ren main; r8 pr > ren/ж.txt; qg mv ren/x.txt ren/y.txt; qg commit -q -am ren; R=("$(lh)"); qg checkout -q main; echo 4 > README; qg commit -q -am "main 10"
+  qg checkout -q "$L"; qg merge -q --no-ff --no-commit main; echo hand > big/g.txt; qg add big; qg commit -q -m "by hand"; L[1]="$(lh)"; qg checkout -q main
+  printf '%s\n' 1 2 3 4 5 6 7 main > big/f120.txt; qg mv ren/ж.txt ren/ж2.txt; r8 main > ren/x.txt; qg commit -q -am "main 11"
+  qg checkout -q "$L"; qg merge -q --no-ff -m update main; L[2]="$(lh)"; qg checkout -q "$R"; qg merge -q --no-ff -m update main; R[1]="$(lh)"; qg checkout -q main
+  qg push -q origin main "${L[1]}:refs/heads/130-hand" "${L[2]}:refs/heads/130-big" "${L[2]}:refs/pull/110/head" "${R[1]}:refs/heads/131-ren" 2>/dev/null
+  [ "$(qg diff --name-only --no-renames "$R" "${R[1]}" | grep -c .) $(qg diff --name-only "main~1...${L[1]}" | grep -c .) $(qg diff --name-only "$L" "${L[2]}" | grep -c big/)" = "5 131 1" ] || { echo "FAIL: the large PR's fixture is not the history its cases count"; exit 1; }
+  # up <pr> <head> <the head after the update> <branch> [<a fork's: true>]: a PR one behind, its update and the checks of the new head; rv <pr> <head> <new> <files>: its REVIEW line
+  up() { echo 1 > "$STUB_D/behind-$2"; echo "OPEN false $2 $4 main ${5:-false}" > "$STUB_D/pr-$1"; echo "OPEN false $3 $4 main ${5:-false}" > "$STUB_D/update-$1"; echo pass > "$STUB_D/checks-$3"; }
+  rv() { hasline "REVIEW #$1: main changed files this PR changes too: $4 - re-review the merge (git diff ${2:0:7} ${3:0:7}), then queue $1@${3:0:7}"; }
+  cd "$tmp/q2" || exit 1; fresh "130 files, gh naming the first 100 (#930): a hand's file past them - NO VERDICT; the base changed the 120th - REVIEW, a fork's by pull/<n>/head too; main renamed a file the PR changes and changed one it renamed - REVIEW, the old path named"
+  printf 'big/f%03d.txt\n' {1..130} | tee "$STUB_D/files-110" "$STUB_D/files-112" > "$STUB_D/files-111"; echo big/g.txt >> "$STUB_D/files-111"; printf 'ren/y.txt\nren/ж.txt\n' > "$STUB_D/files-113"   # as GitHub names them: a rename by its new path
+  printf 'README\nbig/f120.txt\n' > "$STUB_D/cmp-$L-${L[2]}"; printf 'README\nbig/f120.txt\nren/y.txt\nren/ж2.txt\n' > "$STUB_D/cmp-$R-${R[1]}"
+  up 110 "$L" "${L[2]}" fork-big true; qpr 111 "${L[1]}" 130-hand; vput 111 "$L" 'c 1 OWNER APPROVE @'; up 112 "$L" "${L[2]}" 130-big; up 113 "$R" "${R[1]}" 131-ren
+  run land 110 111 112 113 --poll 0 --no-wait-main; cd "$tmp/q" || exit 1; code 3; rv 110 "$L" "${L[2]}" big/f120.txt; rv 112 "$L" "${L[2]}" big/f120.txt; rv 113 "$R" "${R[1]}" "ren/y.txt, ren/ж.txt"
+  hasline "NO VERDICT #111: no approval of ${L[1]:0:7} is posted on the PR - post the verifier's verdict (first line: APPROVE ${L[1]}), then queue it again"; notcalled "pr merge"; has "merge-queue: 0 merged, left: #110 (REVIEW), #111 (NO VERDICT), #112 (REVIEW), #113 (REVIEW)"
+  # a fork's PR whose head git cannot read (#930): gh's list, and a list of exactly 100 names (compare: 300) is no full list - it stops only where it decides. fk <pr> <names gh lists> <names compare gives>: one behind, none of its names met
+  fk() { local h n; h="$(hx "a${1#10}")" n="$(hx "b${1#10}")"; printf 'gen/n%03d\n' {1..100} | head -n "$2" > "$STUB_D/files-$1"; printf 'base/m%03d\n' {1..300} | head -n "$3" > "$STUB_D/cmp-$h-$n"; up "$1" "$h" "$n" fork-x true; }
+  fresh "a fork's head git cannot read: 100 names, the verdict on its head, not behind - lands; behind, 99 names - updated, lands; 100 names - REVIEW, no full list; compare's 300 - REVIEW"
+  fk 101 100 1; echo 0 > "$STUB_D/behind-$(hx a1)"; echo pass > "$STUB_D/checks-$(hx a1)"; fk 102 99 1; fk 103 100 1; fk 104 2 300; run land 101 102 103 104 --poll 0 --no-wait-main; code 3
+  has "MERGED #101: a1a1a1a"; has "updated #102: a2a2a2a -> b2b2b2b"; has "MERGED #102: b2b2b2b"; both '^REVIEW #103: ' '' '100 files'; count 1 '100 files'; both '^REVIEW #104: ' '' '300'; notcalled "pr merge 103"; notcalled "pr merge 104"
+  has "merge-queue: 2 merged, left: #103 (REVIEW), #104 (REVIEW)"
 else echo "merge-queue: no jq - the #862 JSON cases not run"; fi
+
+# meet's list by a here-string (#896, #930): over a pipe's 64 KB with its match first, `printf | grep -q` under pipefail reads the match as none
+fresh "a list of 200 KB, its match first: the match is seen"; { printf '7\tMERGEABLE\tCLEAN\t7-a\tsrc/x.ts\n8\tMERGEABLE\tCLEAN\t8-b\tsrc/x.ts'; printf '\tgen/%0100d.ts' {1..2100}; echo; } > "$STUB_D/prlist"
+run status; code 0; hasline "OVERLAP #7 #8: src/x.ts"
 
 # the wrong folder: a subfolder, another repository (its origin lacks the branch), no repository at all
 mkdir -p "$tmp/q/wrong-sub" "$tmp/wrong-none"; git init -q --bare "$tmp/w.git"; git init -q -b main "$tmp/wrong-repo"; git -C "$tmp/wrong-repo" remote add origin "$tmp/w.git"
