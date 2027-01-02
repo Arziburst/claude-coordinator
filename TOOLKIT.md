@@ -779,6 +779,7 @@ One style for every script in `scripts/`, so each runs on a bare Mac and a bare 
   not name `safety-guard.sh` or grows past 80 lines.
 - **Probing the guard by hand:** write each JSON payload to a file first (`printf '%s' '<json>' > <file>`), then pipe the file in: Claude Code's removal check refuses some inline forms (a payload that only echoes `git push` was read as "a shell -c script that runs rm", #589).
 - **A stub folder first on PATH in Git Bash:** `C:/...:$PATH` (the `cygpath -m` form) is not first - the colon splits it; use `/c/...`.
+- **No apostrophe in the word of `${var:-word}` or `${var:+word}` inside double quotes** (`"${x:-it's}"`): bash takes it for an opening quote and fails lines below (`unexpected EOF`, a syntax error elsewhere; measured in Git Bash, #930); set the text apart: `[ -n "$x" ] || x="it's"`.
 - **Run a `.ps1` with its full command** on Windows: `powershell -NoProfile -ExecutionPolicy Bypass
   -File <script> …` (or `pwsh` the same way). A bare `.\script.ps1` or `-File` without `-ExecutionPolicy
   Bypass` is refused under the default execution policy — a lead's cost read failed that way. Briefs

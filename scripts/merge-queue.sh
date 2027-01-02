@@ -57,7 +57,7 @@
 # its first parent (git diff) none of the PR's outside --shared, as the PR stands (git, #930 below) or as its first parent had them since the two parents' merge base (git), and no file outside --shared that the base changed since then differing from the second parent (a merge by hand
 # that kept one side's whole version, #896; a merge base or a diff git cannot give: no step back): the first parent's verdict decides, 5 steps back at most, one line saying so. Else `NO VERDICT #<pr>: no approval of <sha7> is posted on the PR - post the verifier's verdict (first line: APPROVE <full sha>),
 # then queue it again` | `... the newest verdict on <sha7> is REQUEST CHANGES` | `... its comments could not be read (<gh's first line>)` (its reviews too), left, fail-closed. --no-verdict-ok passes that PR's NO VERDICT, `VERDICT #<pr>: ... - passed on the owner's words: ...`; one per run.
-# The PR's files (#930), for the walk back above and for the re-review after an update: git's, not gh's - `gh pr view --json files` gives the first 100 names of a PR and compare 300, so a file past them was never met. The base is fetched, a head that is
+# The PR's files (#930), for the walk back above and for the re-review after an update: git's, not gh's - `gh pr view --json files` gives the first 100 names of a PR and compare 300, so a file past them was never met. The base is fetched, with it (one fetch) a head that is
 # not here from `pull/<n>/head` first (a fork's head is there too), then from the PR's branch, and the files are the names of `origin/<base>...<head>` as vdiff gives them (core.quotePath=false; a rename as its old and its new path: the base touching the old path of
 # a file the PR renamed is REVIEW where it passed before, stricter as meant); what an update brought: the names between the old head and the new one, the new head fetched anew whatever was fetched before. Where git cannot give the range (a fork's head that cannot be
 # fetched, no origin/<base>) gh's list stays, and 100 names of it (compare's: 300) are no full list: only where that list would decide, the PR is left - the walk meeting none of them: `NO VERDICT #<pr>: no approval of <sha7> is posted on the PR, and no full list of its
@@ -139,10 +139,12 @@ vfor() { local t v a l w bt=""; vr=""
     if [[ "$t" > "$bt" ]] || { [ "$t" = "$bt" ] && [ "$w" != APPROVE ]; }; then bt="$t" vr="$w"; fi; done <<< "$vrows"; }
 # vdiff <a> <b>: the files that differ between two commits, a rename as its old and its new path (#896)
 vdiff() { git -c core.quotePath=false diff --name-only --no-renames "$@" 2>/dev/null; }
-# gethead <sha>: the commit here (#930) - fetched from pull/<n>/head first (a fork's head is there too), then from the PR's branch; already here: no fetch
-gethead() { local r; for r in "refs/pull/$pr/head" "$branch"; do git cat-file -e "$1^{commit}" 2>/dev/null && break; git fetch -q origin "$r" >/dev/null 2>&1; done; }
+# gethead <sha> [<base>]: the commit here (#930) - fetched from pull/<n>/head first (a fork's head is there too), then from the PR's branch; already here: no fetch of it. <base>: fetched in the same call (one fetch where
+# origin has the ref; a ref it lacks fails the whole fetch, so the base goes with the next one, and alone when neither took it)
+gethead() { local r b="${2:-}"; for r in "refs/pull/$pr/head" "$branch"; do git cat-file -e "$1^{commit}" 2>/dev/null && break; git fetch -q origin ${b:+"$b"} "$r" >/dev/null 2>&1 && b=""; done
+  [ -z "$b" ] || git fetch -q origin "$b" >/dev/null 2>&1; }
 # prfiles: files, the PR's files (#930, the header) - git's, else gh's list, and fcut the reason a list of 100 names is no full one
-prfiles() { git fetch -q origin "$base" >/dev/null 2>&1; gethead "$head"; fcut=""; files="$(vdiff "origin/$base...$head")" && return
+prfiles() { gethead "$head" "$base"; fcut=""; files="$(vdiff "origin/$base...$head")" && return
   files="$(q pr view "$pr" --json files --template "$T_FILES")" || exit 1; [ "$(grep -c . <<< "$files")" -lt 100 ] || fcut="gh lists only the first 100 files of a PR and git could not give origin/$base...${head:0:7}"; }
 # q <gh args>: gh's output; a failed gh stops the run (exit 1), called as `x="$(q ...)" || exit 1`
 q() { local out; out="$(gh "$@" 2>&1)" || { printf 'gh %s %s failed%s: %s\n' "$1" "$2" "${here:+ (folder $here)}" "$out" >&2; return 1; }; printf '%s\n' "$out"; }
