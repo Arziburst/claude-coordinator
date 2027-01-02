@@ -274,6 +274,12 @@ block	work	git checkout - && git push
 allow	main	git checkout - && git push
 allow	linked	git checkout main README.md && git push
 block	work	git checkout main && git -C . push
+# #939: --conflict's value written apart is no word and no new branch's name: the branch after it is the one named, as with --conflict=<style>
+block	work	git checkout --conflict merge main && git push
+block	work	git checkout --conflict=merge main && git push
+block	ps:work	git checkout --conflict merge main && git push
+block	ps:work	git checkout --conflict=merge main && git push
+allow	main	git checkout --conflict merge 12-fix && git push
 # --- a worktree removed by force (the lead's plain git worktree remove of a clean copy stays: roles/lead.md) ---
 block	work	git worktree remove --force .claude/worktrees/12-fix
 allow	work	git worktree remove -f ../elsewhere
