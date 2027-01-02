@@ -54,13 +54,20 @@
 # COMMENTED review whose first line - CR, the characters * _ ` # and outer blanks removed - starts with `APPROVE <the head whole>` or `REQUEST CHANGES <the head whole>` (a quote, a sha cut short, the token after other words or on a later line: none), or a review
 # APPROVED / CHANGES_REQUESTED whose commit_id is the head (DISMISSED, pending: none); only from OWNER, MEMBER or COLLABORATOR (CORE §1.14), any other said: `verdict ignored #<pr>: APPROVE by <login> (<association>)`. The newest decides, by created_at / submitted_at
 # (an edit keeps its place; a tie: REQUEST CHANGES). None on the head, and the head the queue's own merge - two parents (git, its branch fetched once a run when the commit is not here), the second in the base (git, else compare/<p2>...<base> behind_by 0), the files it changed from
-# its first parent (git diff) none of the PR's outside --shared, as the PR stands (gh) or as its first parent had them since the two parents' merge base (git), and no file outside --shared that the base changed since then differing from the second parent (a merge by hand
+# its first parent (git diff) none of the PR's outside --shared, as the PR stands (git, #930 below) or as its first parent had them since the two parents' merge base (git), and no file outside --shared that the base changed since then differing from the second parent (a merge by hand
 # that kept one side's whole version, #896; a merge base or a diff git cannot give: no step back): the first parent's verdict decides, 5 steps back at most, one line saying so. Else `NO VERDICT #<pr>: no approval of <sha7> is posted on the PR - post the verifier's verdict (first line: APPROVE <full sha>),
 # then queue it again` | `... the newest verdict on <sha7> is REQUEST CHANGES` | `... its comments could not be read (<gh's first line>)` (its reviews too), left, fail-closed. --no-verdict-ok passes that PR's NO VERDICT, `VERDICT #<pr>: ... - passed on the owner's words: ...`; one per run.
+# The PR's files (#930), for the walk back above and for the re-review after an update: git's, not gh's - `gh pr view --json files` gives the first 100 names of a PR and compare 300, so a file past them was never met. The base is fetched, with it (one fetch) a head that is
+# not here from `pull/<n>/head` first (a fork's head is there too), then from the PR's branch, and the files are the names of `origin/<base>...<head>` as vdiff gives them (core.quotePath=false; a rename as its old and its new path: the base touching the old path of
+# a file the PR renamed is REVIEW where it passed before, stricter as meant); what an update brought: the names between the old head and the new one, the new head fetched anew whatever was fetched before. Where git cannot give the range (a fork's head that cannot be
+# fetched, no origin/<base>) gh's list stays, and 100 names of it (compare's: 300) are no full list: only where that list would decide, the PR is left - the walk meeting none of them: `NO VERDICT #<pr>: no approval of <sha7> is posted on the PR, and no full list of its
+# files says its merge left them alone: gh lists only the first 100 files of a PR and git could not give origin/<base>...<sha7> - post the verifier's verdict ...`; the update meeting none: `REVIEW #<pr>: <base> merged in, and no full list says it left this PR's files alone:
+# <those words, or: GitHub's compare lists only the first 300 of the files <base> brought and git could not read <new sha7>> - re-review the merge (git diff <old sha7> <new sha7>), then queue <pr>@<new sha7>`. Under 100 names, a verdict on the head itself, no update: as before.
+# The open PRs' own lists (status; the OVERLAP, TOUCHES and AFFECTED lines, which inform) stay gh's, their first 100 names.
 # The folder (#387), land and --dry-run, checked before any PR merges: the cwd is a repository's root whose origin has each open PR's branch (`git ls-remote`; a fork's PR has no branch there, so only the root holds for it), else a usage error naming the folder,
 # exit 1. Origin unreadable: exit 1, a line saying so, never read as a missing branch. A limit: another repository whose origin has a branch of the same name passes. status: no folder check.
 # Exit codes: 0 every PR merged (status: always 0); 1 usage error or gh failed; 3 a PR was left (its line
-# says why; the queue goes on with the next; with a red main too: 3); 4 main's run RED, timed out or unread (never 2: the shim's no-bash code). gh is called, and git only to read the folder and origin, to fetch the head check-bounds reads and to read a head's parents (#862), and `claude agents` once after a merge for the sessions line.
+# says why; the queue goes on with the next; with a red main too: 3); 4 main's run RED, timed out or unread (never 2: the shim's no-bash code). gh is called, and git only to read the folder and origin, to fetch the head check-bounds reads, to read a head's parents (#862) and to list the PR's files (#930), and `claude agents` once after a merge for the sessions line.
 set -uo pipefail
 
 usage="usage: land <pr>[@<sha>]... [--method squash|merge|rebase] [--shared <glob>]... [--poll <s>] [--timeout <min>] [--over-bounds-ok <pr>:<words>] [--no-verdict-ok <pr>:<words>] [--runs <log>] [--state <folder>] [--no-wait-main] [--dry-run] | status [--shared <glob>]... [--touches <path>]..."
@@ -131,7 +138,14 @@ vfor() { local t v a l w bt=""; vr=""
     case "$a" in OWNER|MEMBER|COLLABORATOR) ;; *) echo "verdict ignored #$pr: $w by $l ($a)"; continue ;; esac
     if [[ "$t" > "$bt" ]] || { [ "$t" = "$bt" ] && [ "$w" != APPROVE ]; }; then bt="$t" vr="$w"; fi; done <<< "$vrows"; }
 # vdiff <a> <b>: the files that differ between two commits, a rename as its old and its new path (#896)
-vdiff() { git -c core.quotePath=false diff --name-only --no-renames "$1" "$2" 2>/dev/null; }
+vdiff() { git -c core.quotePath=false diff --name-only --no-renames "$@" 2>/dev/null; }
+# gethead <sha> [<base>]: the commit here (#930) - fetched from pull/<n>/head first (a fork's head is there too), then from the PR's branch; already here: no fetch of it. <base>: fetched in the same call (one fetch where
+# origin has the ref; a ref it lacks fails the whole fetch, so the base goes with the next one, and alone when neither took it)
+gethead() { local r b="${2:-}"; for r in "refs/pull/$pr/head" "$branch"; do git cat-file -e "$1^{commit}" 2>/dev/null && break; git fetch -q origin ${b:+"$b"} "$r" >/dev/null 2>&1 && b=""; done
+  [ -z "$b" ] || git fetch -q origin "$b" >/dev/null 2>&1; }
+# prfiles: files, the PR's files (#930, the header) - git's, else gh's list, and fcut the reason a list of 100 names is no full one
+prfiles() { gethead "$head" "$base"; fcut=""; files="$(vdiff "origin/$base...$head")" && return
+  files="$(q pr view "$pr" --json files --template "$T_FILES")" || exit 1; [ "$(grep -c . <<< "$files")" -lt 100 ] || fcut="gh lists only the first 100 files of a PR and git could not give origin/$base...${head:0:7}"; }
 # q <gh args>: gh's output; a failed gh stops the run (exit 1), called as `x="$(q ...)" || exit 1`
 q() { local out; out="$(gh "$@" 2>&1)" || { printf 'gh %s %s failed%s: %s\n' "$1" "$2" "${here:+ (folder $here)}" "$out" >&2; return 1; }; printf '%s\n' "$out"; }
 pr_view() { q pr view "$1" --json state,isDraft,headRefOid,headRefName,baseRefName,isCrossRepository --template "$T_PR"; }
@@ -278,16 +292,17 @@ for item in "${prs[@]}"; do
       # this step's own lists (#896): v1 and v2, what the first parent and the base changed since their merge base; vd and v3, what the merge changed from each
       vb="$(git merge-base "$vp1" "$vp2" 2>/dev/null)" && v1="$(vdiff "$vb" "$vp1")" && v2="$(vdiff "$vb" "$vp2")" && vd="$(vdiff "$vp1" "$vs")" && v3="$(vdiff "$vp2" "$vs")" || break
       [ -z "$(meet "$v3" "$v2")" ] || break   # a file the base changed is not the base's here
-      if [ -n "$vd" ]; then [ -n "$vf" ] || { files="$(q pr view "$pr" --json files --template "$T_FILES")" || exit 1; vf=1; }; [ -z "$(meet "$vd" "$files$NL$v1")" ] || break; fi
+      if [ -n "$vd" ]; then [ -n "$vf" ] || { prfiles; vf=1; }; [ -z "$(meet "$vd" "$files$NL$v1")" ] || break
+        [ -z "$fcut" ] || { vno="no approval of ${head:0:7} is posted on the PR, and no full list of its files says its merge left them alone: $fcut - post the verifier's verdict (first line: APPROVE $head), then queue it again"; break; }; fi
       vs="$vp1" vn=$((vn + 1)); vfor "$vs"
     done 3<<< "$x"
     if [ "$vr" = APPROVE ]; then [ $vn = 0 ] || echo "verdict #$pr: the approval of ${vs:0:7} holds - ${head:0:7} is the queue's own merge of $base on it, the PR's files untouched"
     elif [ -n "$vr" ]; then vno="the newest verdict on ${vs:0:7} is REQUEST CHANGES"
-    else vno="no approval of ${head:0:7} is posted on the PR - post the verifier's verdict (first line: APPROVE $head), then queue it again"; fi
+    elif [ -z "$vno" ]; then vno="no approval of ${head:0:7} is posted on the PR - post the verifier's verdict (first line: APPROVE $head), then queue it again"; fi
   fi
   if [ -n "$vno" ] && [ "$nvpr" = "$pr" ]; then echo "VERDICT #$pr: ${vno%% - post the*} - passed on the owner's words: $nvw"
   elif [ -n "$vno" ]; then leave "$pr" "NO VERDICT" "$vno"; continue; fi
-  [ -n "$vf" ] || { files="$(q pr view "$pr" --json files --template "$T_FILES")" || exit 1; }
+  [ -n "$vf" ] || prfiles
   runs="$(q run list --branch "$branch" --limit 50 --json "$J_RUNS" --template "$T_RUNS")" || exit 1
   # runs of this branch on an older head: superseded, they only hold the runners. A run's id is the end of
   # its url: gh's template prints the numeric databaseId as a float (3.88e+10)
@@ -316,8 +331,11 @@ for item in "${prs[@]}"; do
     if [ "${k:-0}" != 0 ]; then
       leave "$pr" CONFLICT "$branch - $base did not merge in; its worker merges $base by hand, runs its checks and pushes, then queue it again"; continue
     fi
-    came="$(q api "repos/{owner}/{repo}/compare/$head...$new" --template "$T_CMPFILES")" || exit 1
+    # what the update brought (#930): git's, the new head fetched anew; else compare's list, 300 names of it no full one
+    gethead "$new"; came="$(vdiff "$head" "$new")" || { came="$(q api "repos/{owner}/{repo}/compare/$head...$new" --template "$T_CMPFILES")" || exit 1
+      [ "$(grep -c . <<< "$came")" -lt 300 ] || [ -n "$fcut" ] || fcut="GitHub's compare lists only the first 300 of the files $base brought and git could not read ${new:0:7}"; }
     both="$(meet "$files" "$came")"
+    [ -n "$both" ] || [ -z "$fcut" ] || { leave "$pr" REVIEW "$base merged in, and no full list says it left this PR's files alone: $fcut - re-review the merge (git diff ${head:0:7} ${new:0:7}), then queue $pr@${new:0:7}"; continue; }
     if [ -n "$both" ]; then
       leave "$pr" REVIEW "$base changed files this PR changes too: $both - re-review the merge (git diff ${head:0:7} ${new:0:7}), then queue $pr@${new:0:7}"; continue
     fi
