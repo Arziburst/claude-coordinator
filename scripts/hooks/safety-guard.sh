@@ -1117,9 +1117,11 @@ checkout_seg() {
   shift
   for t in "$@"; do
     if [ $nx = 1 ]; then newb="$t"; nx=0; continue; fi
+    [ $nx = 2 ] && { nx=0; continue; }   # the value of --conflict written apart: no word, no new branch's name (#939)
     case "$t" in
       --) return ;;
       -b|-c|--create|--force-create|--orphan) nx=1 ;;
+      --conflict) nx=2 ;;
       --detach) newb="(detached)" ;;
       -t|--track|--track=*) track=1 ;;
       -) nargs=$((nargs + 1)); [ -z "$first" ] && first="-" ;;
