@@ -244,8 +244,13 @@ from="${from:-$root}"
 # case is the same branch file and the same worktree folder (show-ref and [ -d ] would say it exists);
 # with packed refs git lets both exist, so another one in another letter case is refused even then
 heads="$(git -C "$root" for-each-ref --format='%(refname)' refs/heads | sed 's#^refs/heads/##')"
-has_branch=0; printf '%s\n' "$heads" | grep -qxF -- "$branch" && has_branch=1
-other="$(printf '%s\n' "$heads" | while IFS= read -r b; do [ -n "$b" ] && [ "$b" != "$branch" ] && [ "$(fold "$b")" = "$(fold "$branch")" ] && printf '%s\n' "$b"; done | head -n 1 || true)"
+# no pipe into grep -q (#930): on a list longer than a pipe holds, grep leaving at its first match killed the writer, the
+# pipeline failed under pipefail and the existing branch was taken as new. The list is folded once, not per branch (minutes on a long one)
+has_branch=0; grep -qxF -- "$branch" <<<"$heads" && has_branch=1
+other="" fb="$(fold "$branch")"
+while IFS= read -r b <&3 && IFS= read -r f <&4; do
+  if [ "$b" != "$branch" ] && [ "$f" = "$fb" ]; then other="$b"; break; fi
+done 3<<<"$heads" 4<<<"$(fold "$heads")"
 [ -z "$other" ] || { echo "branch $branch differs only in letter case from the existing $other: on this file system they are one branch - pick another name" >&2; exit 1; }
 
 # Safety settings: the hook path inside the file must exist and pass its self-test.
@@ -508,7 +513,7 @@ rolef="$(dirname "$0")/../roles/$role.md" roletext="" rolemsg=""
 if [ -n "$role" ] && [ -f "$rolef" ]; then
   body="$(awk 'NR == 1 && /^---/ { f = 1; next } f && /^---/ { f = 0; next } !f' "$rolef")"
   key="$(printf '%s\n' "$body" | grep -m 1 . || true)"
-  if [ -n "$key" ] && tr -d '\r' < "$brief" | grep -qF -- "$key"; then rolemsg="role $role: already in the brief"
+  if [ -n "$key" ] && tr -d '\r' < "$brief" | grep -F -- "$key" >/dev/null; then rolemsg="role $role: already in the brief"   # no -q: grep reads the whole brief (#930, as the branch list)
   else roletext="$body"; rolemsg="role $role: roles/$role.md heads the brief"; fi
 fi
 # a lead's notes (sub-contracts, briefs, run notes, the tester's test copies, evidence) live beside its
