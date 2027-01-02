@@ -27,6 +27,9 @@ Same authority as `CORE.md`; the hard rules of CORE §1 apply.
   - **The coordinator's own background session** — run in the background in the isolating mode, it is
     refused every Edit / Write into `coordinator/`; one-time step `coordinator-bg-isolation`
     (ONE-TIME.md, #283) asks the owner for the project's local `worktree.bgIsolation: "none"`.
+  - **The start of workers in auto mode** — a coordinator the owner runs in permission mode `auto` offers
+    one-time step `worker-start-allow` (ONE-TIME.md, #935): one sentence in the owner's user settings,
+    shown and written only on the owner's typed yes.
   - **The coordinator's compaction window** — one-time step `coordinator-window` (ONE-TIME.md, #421, #519, #887):
     the core writes the main's number, 1000000 or a
     number of the project's own, as `autoCompactWindow` in the same local file; workers keep theirs in

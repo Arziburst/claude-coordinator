@@ -493,6 +493,20 @@ git -C "$tmp/repo" branch 47-a main
 check 0 "start: an existing branch without a worktree" -- start --repo "$tmp/repo" --name "#47 worker: a" --branch 47-a "${W[@]}" --safety "$tmp/safety.json" --worktree-root "$tmp/wt47"
 [ "$(git -C "$tmp/wt47/47-a" rev-parse --abbrev-ref HEAD 2>/dev/null)" = 47-a ] || { echo "FAIL: 47-a was not checked out into its worktree"; fail=1; }
 git -C "$tmp/repo" worktree remove "$tmp/wt47/47-a" 2>/dev/null
+# a branch list over 100 KB (#930 point 4): the existing branch, first in the list, is found (its writer, killed when grep left at
+# the first match, failed the pipeline, and the branch was taken as new); a missing one is new; the list is folded once, so both
+# in seconds (folded per branch: minutes on Windows and macOS)
+awk -v s="$(git -C "$tmp/repo" rev-parse main)" 'BEGIN { for (i = 1; i <= 1100; i++) printf "create refs/heads/z930/%090d-%04d %s\n", 0, i, s }' > "$tmp/refs930"
+git -C "$tmp/repo" update-ref --stdin < "$tmp/refs930" && git -C "$tmp/repo" branch 0-930 main
+l930="$(git -C "$tmp/repo" for-each-ref --format='%(refname)' refs/heads | sed 's#^refs/heads/##')"; n=$((n + 1))
+[ "${#l930}" -gt 100000 ] && [ "${l930%%$'\n'*}" = 0-930 ] || { echo "FAIL (#930): could not make a branch list over 100 KB with 0-930 first"; fail=1; }
+t930=$SECONDS
+check 0 "start: an existing branch, first in a list over 100 KB" -- start --repo "$tmp/repo" --name "#930 worker: a" --branch 0-930 "${W[@]}" --safety "$tmp/safety.json" --worktree-root "$tmp/wt930" --dry-run
+expect_in "/wt930/0-930 0-930"
+check 0 "start: a missing branch in a list over 100 KB" -- start --repo "$tmp/repo" --name "#930 worker: b" --branch 0-931 "${W[@]}" --safety "$tmp/safety.json" --worktree-root "$tmp/wt930" --dry-run
+expect_in "worktree add --no-track -b 0-931 "
+[ $((SECONDS - t930)) -le 60 ] || { echo "FAIL (#930): two dry runs on a branch list over 100 KB took $((SECONDS - t930)) s, over 60"; fail=1; }
+sed 's/^create \(.*\) .*/delete \1/' "$tmp/refs930" | git -C "$tmp/repo" update-ref --stdin; git -C "$tmp/repo" branch -q -D 0-930
 # a --worktree-root through a symlink (macOS: /tmp and /var are links): the second start reuses it
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *)
   mkdir -p "$tmp/real48" && ln -s "$tmp/real48" "$tmp/link48"
