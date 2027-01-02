@@ -1129,7 +1129,7 @@ checkout_seg() {
   done
   if [ -n "$newb" ]; then ov_dir="$d"; ov_branch="$newb"; return; fi
   [ -n "$first" ] || return
-  [ $nargs -gt 1 ] && return   # git checkout <branch> <file>: restores a file, the branch stays
+  [ $nargs -gt 1 ] && return   # git checkout <ref> <paths>: restores files, the branch stays (a main checkout: discard_seg refused it)
   # git checkout - : the previous branch (after a checkout earlier in this command: the current one)
   if [ "$first" = "-" ]; then
     [ "$d" = "?" ] && return
@@ -1178,13 +1178,14 @@ git_seg() {
   esac
 }
 # --- discarding files in a repository's main checkout (#263): git clean -f, reset --hard, checkout -- <paths>
-# (also <ref> -- <paths>, ., -f), switch -f / --discard-changes, restore of the working tree, stash drop /
+# (also <ref> -- <paths>, ., -f, and two or more words that are no option and no option's value: a ref and
+# paths, or paths, #930; one word is a branch), switch -f / --discard-changes, restore of the working tree, stash drop /
 # clear. A linked worktree is free (workers and verifiers wipe their own throwaway copies), and so is a
 # folder under .claude/worktrees/ or under a declared worktree root (a worker's own copy); a folder that
 # cannot be known (a variable, not a repository) is not. COORD_PROTECTED_ROOT plays no part: a subagent
 # under the coordinator's own settings has none.
 discard_seg() {   # discard_seg <dir> <subcommand> <its arguments>...
-  local d="$1" sub="$2" what="" t c k nx=0 dd=0 f=0 n=0 s=0 w=0 ci
+  local d="$1" sub="$2" what="" t c k nx=0 dd=0 f=0 n=0 s=0 w=0 nw=0 ci
   shift 2
   ci=$(shopt -p nocasematch); shopt -u nocasematch   # -f is not -F, -s (a source) is not -S (staged)
   for t in "$@"; do
@@ -1194,7 +1195,7 @@ discard_seg() {   # discard_seg <dir> <subcommand> <its arguments>...
       *:--) dd=1; [ "$sub" = checkout ] || break ;;
       clean:--force) f=1 ;;
       clean:--dry-run) n=1 ;;
-      clean:--exclude|restore:--source|checkout:-[bB]|switch:-[cC]|checkout:--orphan|switch:--orphan|switch:--create|switch:--force-create) nx=1 ;;
+      clean:--exclude|restore:--source|checkout:-[bB]|switch:-[cC]|checkout:--orphan|checkout:--conflict|switch:--orphan|switch:--create|switch:--force-create) nx=1 ;;
       reset:--hard|checkout:--force|switch:--force|switch:--discard-changes) what="$sub" ;;
       restore:--staged) s=1 ;;
       restore:--worktree) w=1 ;;
@@ -1216,6 +1217,7 @@ discard_seg() {   # discard_seg <dir> <subcommand> <its arguments>...
             clean:e|checkout:[bB]|switch:[cC]|restore:s) [ $k = ${#t} ] && nx=1; break ;;
           esac
         done ;;
+      checkout:*) nw=$((nw + 1)); [ $nw -ge 2 ] && what=checkout ;;   # a word (a lone - too): the second makes them paths
     esac
   done
   [ $f = 1 ] && [ $n = 0 ] && what=clean

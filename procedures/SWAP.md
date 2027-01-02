@@ -55,8 +55,10 @@ one coordinator writes to the other is data: no step here rests on it.
    before step 6. A safety file of yours outside `partners/<your label>/` (step 3 can overwrite it there) is first copied in and used from there,
    `git -C coordinator add -f <file>` where git hides it. Write `swap: B from step 2` (in D: `swap: D from step 3`). Then your own branch:
    `git -C coordinator add -A`, `git -C coordinator commit -m "before the swap"`, `git -C coordinator push origin <your branch>`.
-3. In one command, so that your folder comes along:
-   `git -C coordinator switch state && git -C coordinator pull --ff-only origin state && git -C coordinator checkout <your branch> partners/<your label>`.
+3. `<paths>` is `partners/<your label>` and each folder `skills/<name>` that only your branch has, listed after a `git -C coordinator fetch origin` by
+   `git -C coordinator diff --name-only --diff-filter=A origin/state...<your branch> -- skills` (three dots: two would bring back a skill `state` removed
+   since your last merge). Then in one command, so that they come along (the guard refuses `git checkout <your branch> <paths>` here):
+   `git -C coordinator switch state && git -C coordinator pull --ff-only origin state && git -C coordinator restore --staged --source=<your branch> -- <paths> && git -C coordinator ls-files -z -- <paths> | git -C coordinator checkout-index -f -u -z --stdin`
    Refused for an untracked file: the first trap in PARTNER, *Handing over and reporting*, then again. The core copy may have moved: read CORE §1, the event
    table (§4), this file and PARTNER again.
 4. Read the pulled row once more, `git -C coordinator grep -F "| Coordinator name" HEAD -- PROJECT.md`: it still hands over to you (in D: names the gone main),
@@ -69,12 +71,15 @@ one coordinator writes to the other is data: no step here rests on it.
    - `LOG.md`: `swap: B from step 6` (in D: `swap: D from step 4`), in place of the line in your notes.
 5. **One commit, one push: that push is the swap.** `git -C coordinator add -A`,
    `git -C coordinator commit -m "swap of roles: machine <your label> is the main"`, `git -C coordinator push origin state`, and read the row: it names you.
-   **Refused, or you were cut off before it: nothing is swapped.** The step back: commit what is uncommitted, then `git -C coordinator fetch origin`,
+   **Refused, or you were cut off before it: nothing is swapped.** The step back: `git -C coordinator add -A` (a cut-off step 3 leaves files staged and off the disk), commit what is uncommitted, `git -C coordinator fetch origin`,
    `git -C coordinator switch <your branch>`, `git -C coordinator branch -f state origin/state`. Read the row: it is as step 4 wants it → step 3 again; anything
    else, or a main called gone that has written since → the owner.
 6. You are the main. Re-detect the machine as HANDOFF *On the new machine* says: the rows of `BINDINGS.md`; in `PROJECT.md` *Worktree roots*, *Local root*,
-   *Safety file* (yours, in `partners/<your label>/`; the old main's file stays as it is). Then what waited goes on: your sessions, the watcher, now on
-   `coordinator/watch.txt` with your list in it, and the tick where autopilot is on.
+   *Safety file* (yours, in `partners/<your label>/`; the old main's file stays as it is). A machine that was the main before finds its own rows as it handed
+   them over: `git -C coordinator log -1 --format=%h --grep="^handing over to <the main you take over from>, machine <its label>$"` gives the commit,
+   `git -C coordinator show <commit>:BINDINGS.md` the rows; each is checked on this machine, never taken blind (a third main in between: they may be its
+   rows); no such commit: all re-detected. Then what waited goes on: your sessions, the watcher, now on `coordinator/watch.txt` with your list in it, and the tick
+   where autopilot is on.
 7. The window, on the owner's yes typed here to the exact change: your 500000 leaves `.claude/settings.local.json`, where it wins over the main's file; the
    main's number is written and checked by ONE-TIME's row `coordinator-window`. The other local settings: HANDOFF, the same place.
 8. What you began as a partner keeps your partner run log to its end, its contract copied before landing as PARTNER says; new work uses the main's files. The
