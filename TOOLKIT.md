@@ -526,7 +526,7 @@ words, by the `coord-assistant` skill ([skills/coord-assistant/SKILL.md](skills/
   target), `..` after a link going to its target's parent, the rest kept as written —, so a link to them
   is no way around the rules. Discarding files in a repository's main checkout is blocked too (#263),
   by the cwd, a `cd` or `git -C`: `git clean` with `-f` (not with `-n` / `--dry-run`), `git reset
-  --hard`, `git checkout -- <paths>` / `<ref> -- <paths>` / `.` / `-f`, `git switch -f` /
+  --hard`, `git checkout -- <paths>` / `<ref> -- <paths>` / `.` / `-f` / two or more words that are no option and no option's value (`<ref> <paths>` without `--`, #930; one word is a branch), `git switch -f` /
   `--discard-changes`, `git restore` of the working tree (not `--staged` alone), `git stash drop` /
   `clear`; a linked worktree, or a repository whose top folder lies under `.claude/worktrees/` or a
   declared worktree root, passes (a plain folder there belongs to the project and does not); a folder
