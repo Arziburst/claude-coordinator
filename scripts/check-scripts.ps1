@@ -124,6 +124,8 @@ if ($ps51 -and $ps1.Count -gt 0) {
     if ($PSVersionTable.PSVersion.Major -lt 6 -and (Needs7 $f.Path)) {
       if (-not $pwsh) { "skipped $($f.Show): needs PowerShell 7, no pwsh on this machine"; continue }
       $errs = @(& $pwsh -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -ParseFile $f.Path)
+      # a pwsh that ends non-zero did not run (#930): the file is skipped and an error, not counted, as Hand does for a half
+      if ($LASTEXITCODE -ne 0) { "skipped $($f.Show): pwsh did not run ($pwsh)"; $e++; continue }
     } else {
       $errs = @(Parse $f.Path)
     }
