@@ -855,6 +855,18 @@ EOF
   has "merge-queue: 2 merged, left: #103 (REVIEW), #104 (REVIEW)"
 else echo "merge-queue: no jq - the #862 JSON cases not run"; fi
 
+# the update's new head is fetched anew (#930): origin holds it only from `gh pr update-branch` on (a gh before the stub moves the branch there), and compare's list lacks the file, so only git's list of the new head can name it.
+# From q2, which has neither head: the first fetch brings A alone; without the fetch after the update the PR would land
+fresh "after the update the new head is fetched anew: origin holds it only then, compare's list lacks the file - REVIEW by git's list"
+qg checkout -q main; printf '%s\n' 1 2 3 4 5 6 7 8 > anew.txt; qg add anew.txt; qg commit -q -m "main anew"; qg checkout -q -b 120-anew; printf '%s\n' pr 2 3 4 5 6 7 8 > anew.txt; qg commit -q -am anew; A="$(qg rev-parse HEAD)"
+qg checkout -q main; printf '%s\n' 1 2 3 4 5 6 7 main > anew.txt; qg commit -q -am "main anew 2"; qg checkout -q 120-anew; qg merge -q --no-ff -m update main; A2="$(qg rev-parse HEAD)"; qg checkout -q main
+qg push -q origin main "$A:refs/heads/120-anew" "$A2:refs/hidden/anew" 2>/dev/null; mkdir -p "$tmp/bin2"; export ANEW_O="$tmp/q.git" ANEW_N="$A2" ANEW_GH="$tmp/bin/gh"
+printf '%s\n' '#!/usr/bin/env bash' '[ "$1 $2" != "pr update-branch" ] || git -C "$ANEW_O" update-ref refs/heads/120-anew "$ANEW_N"' 'exec "$ANEW_GH" "$@"' > "$tmp/bin2/gh"; chmod +x "$tmp/bin2/gh"
+pr 120 "$A" 120-anew; echo 1 > "$STUB_D/behind-$A"; echo "OPEN false $A2 120-anew main" > "$STUB_D/update-120"; echo pass > "$STUB_D/checks-$A2"; echo README > "$STUB_D/cmp-$A-$A2"
+[ "$(git -C "$tmp/q.git" rev-parse refs/heads/120-anew) $(git -C "$tmp/q2" cat-file -e "$A2^{commit}" 2>/dev/null && echo here)" = "$A " ] || { echo "FAIL: the new head is on origin's branch or in q2 before the update"; exit 1; }
+cd "$tmp/q2" || exit 1; opath="$PATH"; PATH="$tmp/bin2:$PATH"; run land 120 --poll 0 --no-wait-main; PATH="$opath"; cd "$tmp/q" || exit 1
+code 3; hasline "REVIEW #120: main changed files this PR changes too: anew.txt - re-review the merge (git diff ${A:0:7} ${A2:0:7}), then queue 120@${A2:0:7}"; called "pr update-branch 120"; notcalled "pr merge 120"; notcalled "/compare/$A...$A2"
+
 # meet's list by a here-string (#896, #930): over a pipe's 64 KB with its match first, `printf | grep -q` under pipefail reads the match as none
 fresh "a list of 200 KB, its match first: the match is seen"; { printf '7\tMERGEABLE\tCLEAN\t7-a\tsrc/x.ts\n8\tMERGEABLE\tCLEAN\t8-b\tsrc/x.ts'; printf '\tgen/%0100d.ts' {1..2100}; echo; } > "$STUB_D/prlist"
 run status; code 0; hasline "OVERLAP #7 #8: src/x.ts"
