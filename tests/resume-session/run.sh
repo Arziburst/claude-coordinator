@@ -7,6 +7,7 @@
 # `agents --json --all` prints `before`, after a resume `after` (without --all: the live decoy row only; `listfail`:
 # exit 1); `--bg` writes its folder to `pwd`, prints `out` and, on stderr, `err`, and exits 1 with `bgfail` (#796); `stop` /
 # `rm` fail with `fail-<verb>`. The saved options (#916): `cfg/jobs/<short>/state.json`, which `--bg` overwrites with `rewrite`.
+# The n-th `agents` call (#926, counted from `calls`): `read<n>` becomes `before` from then on, `listfail<n>` makes `listfail`.
 set -u
 [ "${1:-sh}" = sh ] || { echo "usage: $0 sh" >&2; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"; core="$(cd "$here/../.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -22,6 +23,7 @@ D="$STUB_D"
 { printf '%s|' "$@"; echo; } >> "$D/calls"
 case "${1:-}" in
   agents)
+    k="$(grep -c '^agents|' "$D/calls")"; [ ! -e "$D/read$k" ] || cp "$D/read$k" "$D/before"; [ ! -e "$D/listfail$k" ] || : > "$D/listfail"
     [ ! -e "$D/listfail" ] || { echo "Error: cannot reach the background daemon" >&2; exit 1; }
     case " $* " in *" --all "*) ;; *) cat "$D/live"; exit 0 ;; esac
     if [ -e "$D/resumed" ]; then cat "$D/after"; else cat "$D/before"; fi ;;
@@ -44,9 +46,9 @@ printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' date task role kind model 
   2026-12-11 787 verifier ordinary sonnet high 1 100 0.20 approved 2026-12-11T09:00:00Z > "$runs"
 cp "$runs" "$tmp/RUNS.orig"
 DECOY='{"pid": 7, "id": "a1111111", "cwd": "'"$JR"'", "kind": "background", "sessionId": "a1111111-0000-4000-8000-000000000001", "name": "#5 other", "status": "busy", "state": "working"}'
-# row <cwd as JSON> <name> [status]: the probed session's row
+# row <cwd as JSON> <name> [status] [state]: the probed session's row (state: done)
 row() { local s=""; [ -z "${3:-}" ] || s=' "status": "'"$3"'",'
-  printf '{\n "id": "f018818b",\n "cwd": "%s",\n "kind": "background",\n "startedAt": 1797451404208,\n "sessionId": "%s",\n "name": "%s",\n%s "state": "done"\n}' "$1" "$SID" "$2" "$s"; }
+  printf '{\n "id": "f018818b",\n "cwd": "%s",\n "kind": "background",\n "startedAt": 1797451404208,\n "sessionId": "%s",\n "name": "%s",\n%s "state": "%s"\n}' "$1" "$SID" "$2" "$s" "${4:-done}"; }
 list() { if [ -n "${2:-}" ]; then printf '[\n%s,\n%s\n]\n' "$DECOY" "$2"; else printf '[\n%s\n]\n' "$DECOY"; fi > "$1"; }
 printed() { printf 'backgrounded · %s · %s\n  claude agents             list sessions\n  claude attach %s    open in this terminal\n  claude logs %s      show recent output\n  claude stop %s      stop this session\n' "$1" "$NAME" "$1" "$1" "$1" > "$D/out"; }
 n=0; fail=0; bad() { echo "FAIL ($what) $1"; fail=1; }
@@ -142,7 +144,7 @@ reap() { local p; for p in $pids; do wait "$p" || fail=1; done; pids=""; }
   asitwas "Probe916 Coordinator"; exit $fail ) & bg
 # as before #916: no coordinator's name, each for its own reason
 for v in "nightly notes" "core coordinator" "pd-105 worker r2: the Coordinator bar" "#7 Coordinator bar" "#7 worker: the Coordinator bar" "worker: x Coordinator" "x Tester: Coordinator" "x lead: Coordinator" \
-  "x verifier: Coordinator" "x critic: Coordinator" "x researcher: Coordinator" "x assistant: Coordinator" "x Probe: Coordinator"; do
+  "x verifier: Coordinator" "x critic: Coordinator" "x researcher: Coordinator" "x assistant: Coordinator" "x Probe: Coordinator" "Coordinators bar"; do
   ( bare "none saved, the name '$v'" "$v"; lost; exit $fail ) & bg
 done
 # as before #916: a coordinator that had --settings (the resume rewrites the file without it: it is read before), or whose file is unread
@@ -155,12 +157,44 @@ done
 ( bare "a coordinator, no respawnFlags" "$CC"; printf '{\n  "state": "done",\n  "name": "%s"\n}\n' "$CC" > "$S"; lost; exit $fail ) & bg
 ( bare "a coordinator, an empty array" "$CC"; state "[]" > "$S"; lost; exit $fail ) & bg
 ( bare "a coordinator, respawnFlags no array" "$CC"; state '"--model opus"' > "$S"; lost; exit $fail ) & bg
+# #926: the reader's other conditions, a case each (the name `Coordinators bar` is in the list above)
+( bare "a coordinator, a state file cut right after the array" "$CC"; printf '{\n  "respawnFlags": %s' "$(items --name "$CC" --model opus)" > "$S"; lost; exit $fail ) & bg
+for v in 5 '["--effort"]'; do
+  ( bare "a coordinator, the array holds $v" "$CC"; state "[\"--name\", \"$CC\", $v]" > "$S"; lost; exit $fail ) & bg
+done
+for v in '"flags": @' '"respawnFlags": {"x": @}' '"respawnFlagsOld": @' '"respawnFlags" @'; do
+  ( bare "a coordinator, the array of strings as ${v/@/[...]}" "$CC"; a="$(items --name "$CC" --model opus)"
+    printf '{\n  "state": "done",\n  %s,\n  "name": "x"\n}\n' "${v/@/$a}" > "$S"; lost; exit $fail ) & bg
+done
 ( bare "a coordinator, --settings saved and named by the woke line" "$CC" --settings /x/s.json; echo "$WOKE" > "$D/err"
   run f018818b "$MSG" --root "$R"; ex 0; isline "RESUMED f018818b $CC"; hasnot "$NOSET"; untouched "stop|rm"; exit $fail ) & bg
 ( bare "a coordinator, none saved, a copy" "$CC"; printed c0ffee12; echo "note: session f018818b is still running; started a copy as c0ffee12." > "$D/err"
   run f018818b "$MSG" --root "$R"; copy c0ffee12; exit $fail ) & bg
 ( bare "a coordinator, none saved, no woke line" "$CC"; : > "$D/err"; run f018818b "$MSG" --root "$R"; kept "$UNREAD"; exit $fail ) & bg
 ( bare "a coordinator, none saved, a non-zero exit" "$CC"; : > "$D/bgfail"; lost; exit $fail ) & bg
+# --- #926: a row `working` with no status is read again, `sleep 1` before each read, at most 15 times. The stub sleep stands first
+# on PATH in these cases only and writes its calls down: nothing here waits in real time
+mkdir "$tmp/slp"; printf '#!/bin/sh\necho "$*" >> "$STUB_D/sleeps"\n' > "$tmp/slp/sleep"; chmod +x "$tmp/slp/sleep"
+# wcase <case> [status]: the row is `working` at every read (with no status unless one is given), until a `read<n>`
+wcase() { new "$1"; export PATH="$tmp/slp:$PATH"; : > "$D/sleeps"; list "$D/before" "$(row "$JR" "$NAME" "${2:-}" working)"; }
+# waited <n>: n listings read before the resume (with no resume: in all), a `sleep 1` before each but the first
+waited() { local r s; r="$(sed '/^--bg|/,$d' "$D/calls" | grep -c '^agents|')"; s="$(grep -cx 1 "$D/sleeps")"
+  [ "$r $s $(grep -c '' "$D/sleeps")" = "$1 $(($1 - 1)) $(($1 - 1))" ] || bad "$r listings read before the resume and $s times 'sleep 1' ($(tr '\n' ' ' < "$D/sleeps")), expected $1 and $(($1 - 1))"; }
+( wcase "working with no status, a status at the 3rd read"; list "$D/read3" "$(row "$JR" "$NAME" busy working)"; run f018818b "$MSG" --root "$R"
+  ex 1; untouched; has "has the status busy"; waited 3; exit $fail ) & bg
+( wcase "working with no status, the full id, another sessionId and a status in the 2nd row"
+  list "$D/read2" "$(SID=0ddba11e-0000-4000-8000-000000000002; row "$JR" "$NAME" idle)"; run "$SID" "$MSG" --root "$R"
+  ex 1; untouched; has "has the status idle"; waited 2; exit $fail ) & bg
+for v in "stopped 2" "done 3"; do
+  ( wcase "working with no status, ${v% *} with none at read ${v#* }"; list "$D/read${v#* }" "$(row "$JR" "$NAME" "" "${v% *}")"; run f018818b "$MSG" --root "$R"
+    ex 0; resumed; isline "RESUMED f018818b $NAME"; waited "${v#* }"; exit $fail ) & bg
+done
+( wcase "working with no status for good"; run f018818b "$MSG" --root "$R"; ex 0; resumed; isline "RESUMED f018818b $NAME"; waited 16; exit $fail ) & bg
+( wcase "working with no status, no row at the 2nd read"; list "$D/read2"; run f018818b "$MSG" --root "$R"; ex 1; untouched; has start-worker; waited 2; exit $fail ) & bg
+( wcase "working with no status, the listing fails at the 2nd read"; : > "$D/listfail2"; run f018818b "$MSG" --root "$R"; ex 4; untouched; waited 2; exit $fail ) & bg
+# no wait (green before #926 too): a row `done` with no status is read once; one `working` with a status is refused at once
+( wcase "done with no status: read once"; list "$D/before" "$(row "$JR" "$NAME")"; run f018818b "$MSG" --root "$R"; ex 0; resumed; waited 1; exit $fail ) & bg
+( wcase "working with a status: no wait" busy; run f018818b "$MSG" --root "$R"; ex 1; untouched; has "has the status busy"; waited 1; exit $fail ) & bg
 reap
 echo "resume-session (sh): $n cases, $([ $fail = 0 ] && echo all pass || echo FAILURES)"
 exit $fail

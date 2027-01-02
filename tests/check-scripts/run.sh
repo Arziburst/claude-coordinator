@@ -10,7 +10,9 @@
 #     next to git is used instead; where none is found, the .sh files are listed as skipped and counted
 #     as an error, never dropped from the count;
 #   - (#927) the other shell's half counts only by exactly one `#count <n> <e>` line and exit 0: anything else is named
-#     and one error; on Windows it is whole with MSYS_NO_PATHCONV=1 set too.
+#     and one error; on Windows it is whole with MSYS_NO_PATHCONV=1 set too;
+#   - (#930) a relative folder given as `../<folder>/x` is shown as given; (the .ps1 under Windows PowerShell 5.1 only) a
+#     `pwsh` that ends non-zero on a `#Requires -Version 7` file did not run: the file listed as skipped, one error.
 #   tests/check-scripts/run.sh sh                  # check-scripts.sh, with the bash running this file
 #   tests/check-scripts/run.sh ps pwsh             # check-scripts.ps1 (or: ps powershell)
 # Exit 1 if any check fails.
@@ -124,6 +126,17 @@ else
     expect "a bash that counts ${b%%|*}" 1 "skipped 1 .sh files: bash did not run (*"
     expect "a bash that counts ${b%%|*}: one error" 1 "check-scripts: 1 files, 1 errors"
   done
+fi
+
+# #930: a relative folder is shown as given, in the error's line (a broken .ps1: the half that gets the folders handed on)
+rel="../${tmp##*/}/rel/x"; mkdir -p "$tmp/rel/x"; printf 'if (\n' > "$tmp/rel/x/bad.ps1"; run "$rel"
+[ -z "$ps1by" ] || expect "a relative folder, shown as given" 1 "$rel/bad.ps1:1: *"
+# #930: the hand-off of a `#Requires -Version 7` file to pwsh (Windows PowerShell 5.1 only): a pwsh that exits 7 did not run
+if [ "$kind" = ps ] && [ -n "$win" ] && [ "${PS[0]}" = powershell ]; then
+  mkdir -p "$tmp/rq"; cp "$here/pwsh7/needs7.ps1" "$tmp/rq/"; printf '@exit /b 7\r\n' > "$tmp/fake/pwsh.cmd"
+  RUNPATH="$tmp/fake:$PATH" run rq
+  expect "a pwsh that exits 7 on a file that needs PowerShell 7" 1 "skipped rq/needs7.ps1: pwsh did not run (*"
+  expect "a pwsh that exits 7: one error, the file not counted" 1 "check-scripts: 0 files, 1 errors"
 fi
 
 echo "check-scripts ($kind): $n checks, $( [ $fail = 0 ] && echo all pass || echo FAILURES )"
