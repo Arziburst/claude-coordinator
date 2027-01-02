@@ -7,7 +7,7 @@
 # In order: (1) claude agents --json --all: a failed listing (or no JSON list) -> exit 4; no row (removed) -> refused, exit 1: a
 # fresh session through start-worker; a cwd outside the root (its .claude/worktrees within) -> refused, exit 5: another project's
 # session (CORE 1.17); a row with a status (running or still stopping) -> refused, exit 1: the stop is the caller's, in another
-# call before this one; (2) its sessionId and name; (3) `claude --bg --resume <sessionId> "<message>"`, no other flag, from the
+# call before this one; a row `working` with no status is first read again, `sleep 1` before each of at most 15 reads (#926); (2) its sessionId and name; (3) `claude --bg --resume <sessionId> "<message>"`, no other flag, from the
 # root, its output through files (a process it leaves running holds no pipe, #770); (4) stderr's `woke session <short> ...` line
 # naming --settings and the same short id printed -> `RESUMED <short> <name>`; the original's id printed (its short id, its
 # full sessionId or a prefix of it) otherwise -> claude stop of it, never rm (#796): a woke line without --settings ->
@@ -56,14 +56,14 @@ canon() {
 pw=-P; [ "$os" = win ] && pw=-W
 phys() { (cd -P -- "$1" 2>/dev/null && pwd $pw) || true; }
 
-# row: the listing's row of this session as `id sessionId name cwd status`, separated by \037 (the status with a `.` after
+# row: the listing's row of this session as `id sessionId name cwd status state`, separated by \037 (the status with a `.` after
 # it when the row has one), read by agents-list.sh (#706); exit 4 when the listing fails or prints no JSON list
 row() {
   local ls rows
   ls="$(claude agents --json --all 2>"$tmp/le" </dev/null)" || return 4
   rows="$(printf '%s' "$ls" | bash "$here/agents-list.sh" --from - 2>/dev/null)" || return 4
   printf '%s\n' "$rows" | awk -F'\t' -v want="$id" '{ for (i = 1; i <= 7; i++) if ($i == "-") $i = "" }
-    $1 != "" && (tolower($1) == want || tolower($2) == want) { print $1 "\037" $2 "\037" $5 "\037" $6 "\037" ($3 != "" ? $3 "." : ""); exit }'
+    $1 != "" && (tolower($1) == want || tolower($2) == want) { print $1 "\037" $2 "\037" $5 "\037" $6 "\037" ($3 != "" ? $3 "." : "") "\037" $4; exit }'
 }
 
 # unsaved <state.json>: true only when its array respawnFlags is read whole, holds strings only, one at least, and none is --settings
@@ -90,12 +90,19 @@ coordinator() {
   ! printf '%s\n' "$w" | LC_ALL=C grep -qiE ' (worker|tester|lead|verifier|critic|researcher|assistant|probe) '
 }
 
-# (1) the row before
-r="$(row)" || { echo "LISTING FAILED: claude agents --json --all failed or printed no JSON list ($(tr -d '\r' < "$tmp/le" | head -n 1)) - nothing resumed" >&2; exit 4; }
-[ -n "$r" ] || { echo "REFUSED: no session $id in claude agents --json --all (removed): nothing to resume - start a fresh session through start-worker" >&2; exit 1; }
-IFS="$(printf '\037')" read -r short sid name cwd status <<EOF
+# (1) the row before. A row `working` with no status (#926: right after a resume, or its process died in mid-turn and Claude Code
+# has not started it again yet) is read again by its short id, as (5) does, `sleep 1` before each read, at most 15 times, until it
+# has a status or another state; the last row read is the one every check below sees. Still so after the 15: the resume goes on
+nr=0
+while :; do
+  r="$(row)" || { echo "LISTING FAILED: claude agents --json --all failed or printed no JSON list ($(tr -d '\r' < "$tmp/le" | head -n 1)) - nothing resumed" >&2; exit 4; }
+  [ -n "$r" ] || { echo "REFUSED: no session $id in claude agents --json --all (removed): nothing to resume - start a fresh session through start-worker" >&2; exit 1; }
+  IFS="$(printf '\037')" read -r short sid name cwd status state <<EOF
 $r
 EOF
+  [ -z "$status" ] && [ "$state" = working ] && [ "$nr" -lt 15 ] || break
+  nr=$((nr + 1)); id="$short"; sleep 1
+done
 own=""
 for c in "$cwd" "$(phys "$(printf '%s' "$cwd" | sed 's#\\\\#\\#g')")"; do
   [ -n "$c" ] || continue; c="$(canon "$c")"
