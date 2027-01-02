@@ -272,7 +272,7 @@ block	work	git checkout --track origin/main && git push
 allow	work	git checkout --track origin/12-fix && git push
 block	work	git checkout - && git push
 allow	main	git checkout - && git push
-allow	work	git checkout main README.md && git push
+allow	linked	git checkout main README.md && git push
 block	work	git checkout main && git -C . push
 # --- a worktree removed by force (the lead's plain git worktree remove of a clean copy stays: roles/lead.md) ---
 block	work	git worktree remove --force .claude/worktrees/12-fix
@@ -581,6 +581,44 @@ block	work	git checkout main -- README.md && git push
 block	work	git checkout .
 block	work	git checkout -f
 allow	work	git checkout -b x
+# #930: git checkout with two or more words that are no option and no option's value discards as with --; one word is a branch (the rows down to git switch)
+block	work	git checkout main README.md
+block	work	git checkout main a.txt b.txt
+block	work	git checkout -q main README.md
+block	work	git checkout HEAD f
+block	work	git checkout - f
+block	work	git checkout a.txt b.txt
+block	work	git checkout main $F
+block	linked	git -C ../work checkout main README.md
+block	work	bash -c "git checkout main README.md"
+block	linked	cd ../work && git checkout main README.md
+allow	work	git checkout main
+allow	work	git checkout origin/main
+allow	work	git checkout 0b4f71d
+allow	work	git checkout -
+allow	work	git checkout main 2>&1
+allow	work	git checkout main > /dev/null
+allow	work	git checkout main 2>$null
+allow	work	git checkout main | tee out.txt
+allow	work	git checkout main # not README.md
+allow	work	git checkout -b x origin/main
+allow	work	git checkout -qb x origin/main
+allow	work	git checkout -B x origin/main
+allow	work	git checkout --orphan x main
+allow	work	git checkout --track origin/x
+allow	work	git checkout --detach origin/main
+allow	work	git checkout --conflict merge main
+allow	linked	git checkout -q main README.md
+allow	work	git -C ../work-wt/14-x checkout main README.md
+allow	work/.claude/worktrees/13-clone	git checkout -q main README.md
+block	ps:work	git checkout main README.md
+block	ps:work	git checkout -q main README.md
+block	ps:work	git checkout - f
+block	ps:work	git checkout main $f
+allow	ps:work	git checkout main
+allow	ps:work	git checkout main 2>$null
+allow	ps:work	git checkout main | Out-Null
+allow	ps:work	git checkout -b x origin/main
 block	work	git switch --discard-changes main
 block	work	git switch -f main
 allow	work	git switch -c x
